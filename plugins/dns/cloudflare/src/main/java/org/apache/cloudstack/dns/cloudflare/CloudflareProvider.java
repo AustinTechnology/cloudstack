@@ -201,6 +201,7 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
                 catch (IllegalArgumentException unsupported) { continue; } // CloudStack's DNS type enum
                 DnsRecord record = new DnsRecord(item.get("name").asText(), type, Collections.singletonList(content(item, type)), item.get("ttl").asInt());
                 record.setExternalId(uid);
+                readProxyState(record, item);
                 out.add(record);
             }
             if (page >= info.path("total_pages").asInt(-1)) {
@@ -260,12 +261,24 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
         return name;
     }
 
+    private static boolean canProxy(DnsRecord.RecordType type, JsonNode item) {
+        return (type == DnsRecord.RecordType.A || type == DnsRecord.RecordType.AAAA || type == DnsRecord.RecordType.CNAME)
+                && item.path("proxiable").isBoolean() && item.get("proxiable").booleanValue()
+                && item.path("proxied").isBoolean() && !item.path("locked").asBoolean(false);
+    }
+
+    private static void readProxyState(DnsRecord record, JsonNode item) {
+        record.setProxiable(canProxy(record.getType(), item));
+        record.setProxied(item.path("proxied").isBoolean() ? item.get("proxied").booleanValue() : null);
+    }
+
     private void readBack(DnsServer server, String path, DnsRecord record, String uid, String name) throws DnsProviderException {
         JsonNode actual = request(server, "GET", path, null).get("result");
         verifyRecord(actual, uid, name, record.getType().name());
         record.setExternalId(uid);
         record.setContents(Collections.singletonList(content(actual, record.getType())));
         record.setTtl(actual.get("ttl").asInt());
+        readProxyState(record, actual);
     }
 
     @Override
@@ -274,10 +287,23 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
         String path = recordsPath(server, zone) + "/" + uid;
         String name = fqdn(zone, record.getName());
         String type = record.getType().name();
-        verifyRecord(request(server, "GET", path, null).get("result"), uid, name, type);
-        // PATCH only edited fields. Never replace the RRset, proxy flag, comments or tags.
-        verifyRecord(request(server, "PATCH", path, payload(record)).get("result"), uid, name, type);
+        JsonNode current = request(server, "GET", path, null).get("result");
+        verifyRecord(current, uid, name, type);
+        Boolean desired = record.getRequestedProxied();
+        ObjectNode body;
+        if (desired != null) {
+            if (!canProxy(record.getType(), current)) {
+                throw new DnsProviderException("Cloudflare does not allow proxy changes for this record");
+            }
+            body = JSON.createObjectNode().put("proxied", desired.booleanValue());
+        } else {
+            body = payload(record);
+        }
+        verifyRecord(request(server, "PATCH", path, body).get("result"), uid, name, type);
         readBack(server, path, record, uid, name);
+        if (desired != null && !desired.equals(record.getProxied())) {
+            throw new DnsProviderException("Cloudflare did not confirm the requested proxy status; refresh the record");
+        }
         return name;
     }
 

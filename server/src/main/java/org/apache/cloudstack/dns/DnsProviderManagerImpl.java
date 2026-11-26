@@ -634,8 +634,10 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
             throw new InvalidParameterValueException("This DNS server does not support editing by provider record ID");
         }
         DnsRecord.RecordType type = cmd.getType();
-        List<String> contents = cmd.getContents().stream().map(v -> DnsProviderUtil.normalizeDnsRecordValue(v, type)).collect(Collectors.toList());
+        List<String> values = cmd.getContents();
+        List<String> contents = values == null ? null : values.stream().map(v -> DnsProviderUtil.normalizeDnsRecordValue(v, type)).collect(Collectors.toList());
         DnsRecord record = new DnsRecord(cmd.getName(), type, contents, cmd.getTtl());
+        record.setRequestedProxied(cmd.getProxied());
         record.setExternalId(cmd.getExternalId());
         try {
             record.setName(getProviderByType(server.getProviderType()).updateRecord(server, zone, record));
@@ -886,6 +888,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         res.setType(record.getType());
         res.setContent(record.getContents());
         res.setExternalId(record.getExternalId());
+        res.setProxiable(record.getProxiable());
+        res.setProxied(record.getProxied());
         res.setTtl(record.getTtl());
         return res;
     }

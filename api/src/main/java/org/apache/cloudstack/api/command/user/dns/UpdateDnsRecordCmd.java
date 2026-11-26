@@ -74,7 +74,17 @@ public class UpdateDnsRecordCmd extends BaseAsyncCmd {
     @Parameter(name = "value", type = CommandType.STRING, description = "One literal record value (alternative to contents; preserves commas in TXT)")
     private String value;
 
+    @Parameter(name = "proxied", type = CommandType.BOOLEAN, description = "Toggle proxy status for an eligible Cloudflare record; omit value, contents and ttl")
+    private Boolean proxied;
+    public Boolean getProxied() { return proxied; }
+
     public List<String> getContents() {
+        if (proxied != null) {
+            if (contents != null || value != null || ttl != null) {
+                throw new InvalidParameterValueException("Change proxy status separately from content and TTL");
+            }
+            return null;
+        }
         if ((value != null) == (contents != null)) {
             throw new InvalidParameterValueException("Specify either value or contents");
         }

@@ -41,8 +41,19 @@ public class DnsRecordResponse extends BaseResponse {
     private List<String> contents;
 
     @SerializedName("ttl")
-    @Param(description = "Time to live (TTL) in seconds")
+    @Param(description = "Time to live in seconds; Cloudflare uses 1 for Auto")
     private Integer ttl;
+
+    @SerializedName("proxiable")
+    @Param(description = "Whether this Cloudflare record supports switching proxy status")
+    private Boolean proxiable;
+
+    @SerializedName("proxied")
+    @Param(description = "Current Cloudflare proxy status, if reported")
+    private Boolean proxied;
+
+    public void setProxiable(Boolean value) { proxiable = value; }
+    public void setProxied(Boolean value) { proxied = value; }
 
     @SerializedName("externalid")
     @Param(description = "Provider record identifier")

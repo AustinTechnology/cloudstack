@@ -43,6 +43,16 @@ public class DnsRecord {
     private int ttl;
 
     private String externalId;
+    private Boolean proxiable;
+    private Boolean proxied;
+    private Boolean requestedProxied;
+
+    public Boolean getProxiable() { return proxiable; }
+    public void setProxiable(Boolean value) { proxiable = value; }
+    public Boolean getProxied() { return proxied; }
+    public void setProxied(Boolean value) { proxied = value; }
+    public Boolean getRequestedProxied() { return requestedProxied; }
+    public void setRequestedProxied(Boolean value) { requestedProxied = value; }
 
     public String getExternalId() { return externalId; }
     public void setExternalId(String id) { externalId = id; }
