@@ -29,6 +29,7 @@ import org.apache.cloudstack.api.command.user.dns.DisassociateDnsZoneFromNetwork
 import org.apache.cloudstack.api.command.user.dns.ListDnsRecordsCmd;
 import org.apache.cloudstack.api.command.user.dns.ListDnsServersCmd;
 import org.apache.cloudstack.api.command.user.dns.ListDnsZonesCmd;
+import org.apache.cloudstack.api.command.user.dns.UpdateDnsRecordCmd;
 import org.apache.cloudstack.api.command.user.dns.UpdateDnsServerCmd;
 import org.apache.cloudstack.api.command.user.dns.UpdateDnsZoneCmd;
 import org.apache.cloudstack.api.response.DnsRecordResponse;
@@ -59,6 +60,7 @@ public interface DnsProviderManager extends Manager, PluggableService {
     ListResponse<DnsZoneResponse> listDnsZones(ListDnsZonesCmd cmd);
 
     DnsRecordResponse createDnsRecord(CreateDnsRecordCmd cmd);
+    DnsRecordResponse updateDnsRecord(UpdateDnsRecordCmd cmd);
     boolean deleteDnsRecord(DeleteDnsRecordCmd cmd);
     ListResponse<DnsRecordResponse> listDnsRecords(ListDnsRecordsCmd cmd);
 

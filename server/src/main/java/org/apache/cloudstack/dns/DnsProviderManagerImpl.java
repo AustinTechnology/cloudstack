@@ -49,6 +49,7 @@ import org.apache.cloudstack.api.command.user.dns.ListDnsProvidersCmd;
 import org.apache.cloudstack.api.command.user.dns.ListDnsRecordsCmd;
 import org.apache.cloudstack.api.command.user.dns.ListDnsServersCmd;
 import org.apache.cloudstack.api.command.user.dns.ListDnsZonesCmd;
+import org.apache.cloudstack.api.command.user.dns.UpdateDnsRecordCmd;
 import org.apache.cloudstack.api.command.user.dns.UpdateDnsServerCmd;
 import org.apache.cloudstack.api.command.user.dns.UpdateDnsZoneCmd;
 import org.apache.cloudstack.api.response.DnsRecordResponse;
@@ -190,6 +191,9 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         }
 
         boolean isDnsPublic = cmd.isPublic();
+        if (isDnsPublic && cmd.getProvider() == DnsProviderType.Cloudflare) {
+            throw new InvalidParameterValueException("Use a private Cloudflare DNS server");
+        }
         String publicDomainSuffix = cmd.getPublicDomainSuffix();
         if (!accountMgr.isRootAdmin(caller.getId()) && !accountMgr.isDomainAdmin(caller.getId())) {
             logger.info("Only root admin and domain admin users are allowed to configure a public DNS server");
@@ -266,6 +270,9 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
 
         accountMgr.checkAccess(caller, null, true, dnsServer);
 
+        if (dnsServer.getProviderType() == DnsProviderType.Cloudflare && Boolean.TRUE.equals(cmd.isPublic())) {
+            throw new InvalidParameterValueException("Use a private Cloudflare DNS server");
+        }
         boolean validationRequired = false;
         String originalUrl = dnsServer.getUrl();
         String originalKey = dnsServer.getDnsApiKey();
@@ -277,6 +284,9 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         if (StringUtils.isNotBlank(cmd.getUrl())) {
             String dnsUrl = StringUtils.trim(cmd.getUrl());
             if (!dnsUrl.equals(originalUrl)) {
+                if (dnsServer.getProviderType() == DnsProviderType.Cloudflare) {
+                    throw new InvalidParameterValueException("Add a new DNS server to change Cloudflare accounts");
+                }
                 validateDnsServerUrl(dnsUrl);
                 DnsServer duplicate = dnsServerDao.findByUrlAndAccount(dnsUrl, dnsServer.getAccountId());
                 if (duplicate != null && duplicate.getId() != dnsServer.getId()) {
@@ -517,7 +527,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         try {
             DnsRecord.RecordType type = cmd.getType();
             DnsProvider provider = getProviderByType(server.getProviderType());
-            if (provider.dnsRecordExists(server, dnsZone, recordName, type.name())) {
+            if (server.getProviderType() != DnsProviderType.Cloudflare && provider.dnsRecordExists(server, dnsZone, recordName, type.name())) {
                 throw new CloudRuntimeException(String.format(
                         "DNS record '%s' of type '%s' already exists in DNS zone '%s' (provider: %s). Overwriting is not permitted.",
                         recordName, type.name(), dnsZone.getName(), provider.getName()
@@ -534,6 +544,30 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         } catch (Exception ex) {
             logger.error("Failed to add DNS record via provider", ex);
             throw new CloudRuntimeException(String.format("Failed to add DNS record: %s", recordName));
+        }
+    }
+
+    @Override
+    @ActionEvent(eventType = EventTypes.EVENT_DNS_RECORD_UPDATE, eventDescription = "Updating a provider DNS record")
+    public DnsRecordResponse updateDnsRecord(UpdateDnsRecordCmd cmd) {
+        DnsZoneVO zone = dnsZoneDao.findById(cmd.getDnsZoneId());
+        if (zone == null) {
+            throw new InvalidParameterValueException("DNS zone not found");
+        }
+        accountMgr.checkAccess(CallContext.current().getCallingAccount(), null, true, zone);
+        DnsServerVO server = dnsServerDao.findById(zone.getDnsServerId());
+        if (server == null || server.getProviderType() != DnsProviderType.Cloudflare) {
+            throw new InvalidParameterValueException("This DNS server does not support editing by provider record ID");
+        }
+        DnsRecord.RecordType type = cmd.getType();
+        List<String> contents = cmd.getContents().stream().map(v -> DnsProviderUtil.normalizeDnsRecordValue(v, type)).collect(Collectors.toList());
+        DnsRecord record = new DnsRecord(cmd.getName(), type, contents, cmd.getTtl());
+        record.setExternalId(cmd.getExternalId());
+        try {
+            record.setName(getProviderByType(server.getProviderType()).updateRecord(server, zone, record));
+            return createDnsRecordResponse(record);
+        } catch (DnsProviderException ex) {
+            throw new CloudRuntimeException(ex.getMessage());
         }
     }
 
@@ -672,9 +706,13 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         try {
             DnsProvider provider = getProviderByType(server.getProviderType());
             if (isExistingZone) {
-                if (!provider.dnsZoneExists(server, dnsZone)) {
-                    throw new CloudRuntimeException(
-                            String.format("DNS zone '%s' cannot be imported because it does not exist in the DNS provider", dnsZone.getName()));
+                if (server.getProviderType() == DnsProviderType.Cloudflare) {
+                    dnsZone.setExternalReference(provider.resolveExistingZone(server, dnsZone));
+                } else {
+                    if (!provider.dnsZoneExists(server, dnsZone)) {
+                        throw new CloudRuntimeException(
+                                String.format("DNS zone '%s' cannot be imported because it does not exist in the DNS provider", dnsZone.getName()));
+                    }
                 }
             } else {
                 String externalReferenceId = provider.provisionZone(server, dnsZone);
@@ -743,6 +781,10 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         response.setAccountName(zone.getAccountName());
         response.setDomainId(zone.getDomainUuid());
         response.setDomainName(zone.getDomainName());
+        DnsServerVO server = dnsServerDao.findByUuid(zone.getDnsServerUuid());
+        if (server != null && server.getProviderType() != null) {
+            response.setProvider(server.getProviderType().name());
+        }
         response.setDnsServerName(zone.getDnsServerName());
         response.setDnsServerAccountName(zone.getDnsServerAccountName());
         response.setState(zone.getState());
@@ -756,6 +798,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         res.setName(record.getName());
         res.setType(record.getType());
         res.setContent(record.getContents());
+        res.setExternalId(record.getExternalId());
         res.setTtl(record.getTtl());
         return res;
     }
@@ -771,6 +814,9 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         DnsServerVO dnsServer = dnsServerDao.findById(dnsZone.getDnsServerId());
         if (dnsServer == null) {
             throw new CloudRuntimeException("The underlying DNS server for this DNS zone is missing.");
+        }
+        if (dnsServer.getProviderType() == DnsProviderType.Cloudflare) {
+            throw new InvalidParameterValueException("Cloudflare zones support manual record management only");
         }
         NetworkVO network = networkDao.findById(cmd.getNetworkId());
         if (network == null) {
@@ -875,6 +921,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         cmdList.add(DisassociateDnsZoneFromNetworkCmd.class);
 
         // DNS Record Commands
+        cmdList.add(UpdateDnsRecordCmd.class);
         cmdList.add(CreateDnsRecordCmd.class);
         cmdList.add(ListDnsRecordsCmd.class);
         cmdList.add(DeleteDnsRecordCmd.class);

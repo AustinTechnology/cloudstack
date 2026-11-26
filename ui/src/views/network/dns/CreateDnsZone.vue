@@ -72,7 +72,8 @@
           <template #label>
             <tooltip-label :title="$t('label.existing')" :tooltip="apiParams.existing?.description" />
           </template>
-          <a-switch v-model:checked="form.existing" />
+          <a-switch v-if="cloudflare" checked disabled />
+          <a-switch v-else v-model:checked="form.existing" />
         </a-form-item>
 
         <div class="action-button">
@@ -115,6 +116,11 @@ export default {
       dnsServers: []
     }
   },
+  computed: {
+    cloudflare () {
+      return this.dnsServers.find(s => s.id === this.form.dnsserverid)?.provider === 'Cloudflare'
+    }
+  },
   created () {
     this.apiParams = this.$getApiParams('createDnsZone') || {}
     this.rules = {
@@ -144,7 +150,7 @@ export default {
           name: this.form.name.trim(),
           dnsserverid: this.form.dnsserverid,
           description: this.form.description?.trim(),
-          existing: this.form.existing
+          existing: this.cloudflare || this.form.existing
         }
 
         const response = await postAPI('createDnsZone', params)

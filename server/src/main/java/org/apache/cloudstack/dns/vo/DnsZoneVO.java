@@ -158,6 +158,9 @@ public class DnsZoneVO implements DnsZone {
         this.description = description;
     }
 
+    @Override
+    public String getExternalReference() { return externalReference; }
+
     public void setExternalReference(String externalReference) {
         this.externalReference = externalReference;
     }

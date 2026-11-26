@@ -18,6 +18,5 @@
 package org.apache.cloudstack.dns;
 
 public enum DnsProviderType {
-    PowerDNS;
-//    Cloudflare
+    PowerDNS, Cloudflare;
 }

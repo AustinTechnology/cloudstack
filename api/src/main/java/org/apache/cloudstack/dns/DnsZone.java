@@ -31,6 +31,8 @@ public interface DnsZone extends InternalIdentity, Identity, ControlledEntity {
         Active, Inactive
     }
 
+    String getExternalReference();
+
     String getName();
 
     long getDnsServerId();

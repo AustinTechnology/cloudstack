@@ -26,7 +26,7 @@
           allow-clear />
         <a-button
           shape="round"
-          @click="() => { showAddForm = true }">
+          @click="() => { editRecord = null; showAddForm = true }">
           {{ $t('label.dns.create.record') }}
           <plus-outlined style="margin-left: 5px;" />
         </a-button>
@@ -37,7 +37,7 @@
         style="overflow-y: auto; width: 100%;"
         :columns="columns"
         :dataSource="filteredRecords"
-        :rowKey="item => `${item.name}-${item.type}`"
+        :rowKey="item => item.externalid || `${item.name}-${item.type}`"
         :pagination="tablePagination">
 
         <template #bodyCell="{ column, record }">
@@ -48,7 +48,10 @@
             {{ record.ttl }}
           </template>
           <template v-if="column.key === 'actions'">
-            <a-popconfirm
+            <tooltip-button
+              v-if="record.externalid && 'updateDnsRecord' in $store.getters.apis"
+              :tooltip="$t('label.edit')" icon="edit-outlined" @click="() => { editRecord = record; showAddForm = true }" />
+            <a-popconfirm v-if="!record.externalid"
               :title="$t('message.confirm.delete.dns.record')"
               @confirm="handleDeleteRecord(record)"
               :okText="$t('label.yes')"
@@ -68,7 +71,7 @@
     <a-modal
       v-if="showAddForm"
       :visible="showAddForm"
-      :title="$t('label.dns.create.record')"
+      :title="editRecord ? $t('label.edit') : $t('label.dns.create.record')"
       :maskClosable="false"
       :closable="true"
       :footer="null"
@@ -77,6 +80,7 @@
       width="auto">
       <CreateDnsRecord
         :resource="resource"
+        :record="editRecord"
         @close-action="handleCloseCreateForm" />
     </a-modal>
   </div>
@@ -108,6 +112,7 @@ export default {
       fetchLoading: false,
       deleteLoading: false,
       showAddForm: false,
+      editRecord: null,
       searchText: '',
       records: [],
       tablePagination: {
@@ -159,25 +164,28 @@ export default {
   },
   watch: {
     'resource.id' (newId) {
+      this.showAddForm = false
+      this.editRecord = null
+      this.records = []
       if (!newId) return
       this.fetchData()
     }
   },
   methods: {
     fetchData () {
-      if (this.fetchLoading) return
 
       const params = {
         dnszoneid: this.resource.id
       }
       this.fetchLoading = true
       getAPI('listDnsRecords', params).then(json => {
+        if (params.dnszoneid !== this.resource.id) return
         const response = json.listdnsrecordsresponse || {}
         this.records = response.dnsrecord || []
       }).catch(error => {
         this.$notifyError(error)
       }).finally(() => {
-        this.fetchLoading = false
+        if (params.dnszoneid === this.resource.id) this.fetchLoading = false
       })
     },
     handleDeleteRecord (record) {
@@ -233,24 +241,25 @@ export default {
     },
     handleCloseCreateForm (payload) {
       this.showAddForm = false
+      const action = this.editRecord ? this.$t('label.edit') : this.$t('label.dns.create.record')
       const jobId = payload?.jobId
       if (!jobId) return
       const recordName = payload?.recordName || ''
       this.$pollJob({
         jobId,
-        title: this.$t('label.dns.create.record'),
+        title: action,
         description: recordName,
         successMethod: () => {
           this.$notification.success({
-            message: this.$t('label.dns.create.record'),
-            description: `${this.$t('message.success.create.dns.record')} ${recordName}`
+            message: action,
+            description: `${action}: ${recordName}`
           })
           this.fetchData()
         },
         errorMethod: () => {
           this.fetchData()
         },
-        loadingMessage: `${this.$t('label.dns.create.record')} ${recordName} ${this.$t('label.in.progress')}`,
+        loadingMessage: `${action} ${recordName} ${this.$t('label.in.progress')}`,
         catchMessage: this.$t('error.fetching.async.job.result'),
         action: {
           isFetchData: false

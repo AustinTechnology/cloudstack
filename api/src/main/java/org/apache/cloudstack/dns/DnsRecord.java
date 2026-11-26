@@ -42,6 +42,11 @@ public class DnsRecord {
     private List<String> contents;
     private int ttl;
 
+    private String externalId;
+
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String id) { externalId = id; }
+
     public DnsRecord() {}
 
     public DnsRecord(String name, RecordType type, List<String> contents, int ttl) {

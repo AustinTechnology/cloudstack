@@ -116,6 +116,12 @@ public class DnsZoneResponse extends BaseResponse {
         this.description = description;
     }
 
+    @SerializedName("provider")
+    @Param(description = "DNS provider for this zone")
+    private String provider;
+
+    public void setProvider(String provider) { this.provider = provider; }
+
     public void setDnsServerName(String dnsServerName) {
         this.dnsServerName = dnsServerName;
     }

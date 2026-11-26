@@ -896,6 +896,7 @@ public class EventTypes {
     public static final String EVENT_DNS_ZONE_UPDATE = "DNS.ZONE.UPDATE";
     public static final String EVENT_DNS_ZONE_DELETE = "DNS.ZONE.DELETE";
     public static final String EVENT_DNS_RECORD_CREATE = "DNS.RECORD.CREATE";
+    public static final String EVENT_DNS_RECORD_UPDATE = "DNS.RECORD.UPDATE";
     public static final String EVENT_DNS_RECORD_DELETE = "DNS.RECORD.DELETE";
     public static final String EVENT_DNS_NAME_COLLISION = "DNS.NAME.COLLISION";
 
@@ -1466,6 +1467,7 @@ public class EventTypes {
         entityEventDetails.put(EVENT_DNS_ZONE_UPDATE, DnsZone.class);
         entityEventDetails.put(EVENT_DNS_ZONE_DELETE, DnsZone.class);
         entityEventDetails.put(EVENT_DNS_RECORD_CREATE, DnsRecord.class);
+        entityEventDetails.put(EVENT_DNS_RECORD_UPDATE, DnsRecord.class);
         entityEventDetails.put(EVENT_DNS_RECORD_DELETE, DnsRecord.class);
 
     }

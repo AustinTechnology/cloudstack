@@ -56,7 +56,7 @@ public class CreateDnsRecordCmd extends BaseAsyncCmd {
     @Parameter(name = ApiConstants.TYPE, type = CommandType.STRING, required = true, description = "DNS record type (e.g., A, AAAA, CNAME, MX, TXT, etc.)")
     private String type;
 
-    @Parameter(name = ApiConstants.CONTENTS, type = CommandType.LIST, collectionType = CommandType.STRING, required = true,
+    @Parameter(name = ApiConstants.CONTENTS, type = CommandType.LIST, collectionType = CommandType.STRING,
             description = "The content of the record (IP address for A/AAAA, FQDN for CNAME/NS, quoted string for TXT, etc.)")
     private List<String> contents;
 
@@ -67,7 +67,15 @@ public class CreateDnsRecordCmd extends BaseAsyncCmd {
     public Long getDnsZoneId() { return dnsZoneId; }
     public String getName() { return name; }
 
-    public List<String> getContents() { return contents; }
+    @Parameter(name = "value", type = CommandType.STRING, description = "One literal record value (alternative to contents; preserves commas in TXT)")
+    private String value;
+
+    public List<String> getContents() {
+        if ((value != null) == (contents != null)) {
+            throw new InvalidParameterValueException("Specify either value or contents");
+        }
+        return value == null ? contents : java.util.Collections.singletonList(value);
+    }
     public Integer getTtl() { return (ttl == null) ? 3600 : ttl; }
 
     public DnsRecord.RecordType getType() {

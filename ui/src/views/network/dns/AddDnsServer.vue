@@ -37,7 +37,7 @@
             v-focus="true" />
         </a-form-item>
 
-        <a-form-item name="url" ref="url">
+        <a-form-item v-if="form.provider !== 'Cloudflare'" name="url" ref="url">
           <template #label>
             <tooltip-label
               :title="$t('label.url')"
@@ -68,7 +68,7 @@
           </a-select>
         </a-form-item>
 
-        <a-form-item name="port" ref="port">
+        <a-form-item v-if="form.provider !== 'Cloudflare'" name="port" ref="port">
           <template #label>
             <tooltip-label
               :title="$t('label.port')"
@@ -92,6 +92,10 @@
             :placeholder="apiParams.dnsapikey?.description || 'Enter API Key'" />
         </a-form-item>
 
+        <a-form-item v-if="form.provider === 'Cloudflare'" name="cloudflareAccount" label="Cloudflare account ID" :rules="[{ required: true, pattern: /^[0-9a-f]{32}$/, message: 'Enter a 32-character Cloudflare account ID' }]">
+          <a-input v-model:value="form.cloudflareAccount" />
+        </a-form-item>
+
         <a-form-item v-if="form.provider === 'PowerDNS'" name="pdnsserverid" ref="pdnsserverid">
           <template #label>
             <tooltip-label
@@ -104,7 +108,7 @@
         </a-form-item>
 
         <Transition name="slide-down">
-          <a-form-item v-if="isAdminOrDomainAdmin() && form.ispublic" name="publicdomainsuffix" ref="publicdomainsuffix">
+          <a-form-item v-if="form.provider !== 'Cloudflare' && isAdminOrDomainAdmin() && form.ispublic" name="publicdomainsuffix" ref="publicdomainsuffix">
             <template #label>
               <tooltip-label
                 :title="$t('label.dns.publicdomainsuffix')"
@@ -116,7 +120,7 @@
           </a-form-item>
         </Transition>
 
-        <a-form-item name="nameservers" ref="nameservers">
+        <a-form-item v-if="form.provider !== 'Cloudflare'" name="nameservers" ref="nameservers">
           <template #label>
             <tooltip-label
               :title="$t('label.nameservers')"
@@ -132,7 +136,7 @@
             @change="onNameserversChange" />
         </a-form-item>
 
-        <a-form-item v-if="isAdminOrDomainAdmin()" name="ispublic" ref="ispublic">
+        <a-form-item v-if="form.provider !== 'Cloudflare' && isAdminOrDomainAdmin()" name="ispublic" ref="ispublic">
           <template #label>
             <tooltip-label :title="$t('label.ispublic')" :tooltip="apiParams.ispublic?.description" />
           </template>
@@ -234,10 +238,16 @@ export default {
           nameservers: this.form.nameservers || [],
           ispublic: this.form.ispublic
         }
+        if (params.provider === 'Cloudflare') {
+          params.url = `https://api.cloudflare.com/client/v4/accounts/${this.form.cloudflareAccount}`
+          params.ispublic = false
+          params.port = 443
+          delete params.nameservers
+        }
         if (this.form.publicdomainsuffix) {
           params.publicdomainsuffix = this.form.publicdomainsuffix?.toLowerCase().trim()
         }
-        if (this.form.pdnsserverid) {
+        if (params.provider === 'PowerDNS' && this.form.pdnsserverid) {
           params['details[0].pdnsServerId'] = this.form.pdnsserverid?.trim()
         }
         const response = await postAPI('addDnsServer', params)

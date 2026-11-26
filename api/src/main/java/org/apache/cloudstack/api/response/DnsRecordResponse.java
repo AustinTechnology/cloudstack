@@ -44,6 +44,13 @@ public class DnsRecordResponse extends BaseResponse {
     @Param(description = "Time to live (TTL) in seconds")
     private Integer ttl;
 
+    @SerializedName("externalid")
+    @Param(description = "Provider record identifier")
+    private String externalId;
+
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String id) { externalId = id; }
+
     public DnsRecordResponse() {
         super();
         setObjectName("dnsrecord");

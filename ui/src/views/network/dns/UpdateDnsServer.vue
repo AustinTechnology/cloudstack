@@ -37,7 +37,7 @@
             v-focus />
         </a-form-item>
 
-        <a-form-item name="url" ref="url">
+        <a-form-item v-if="resource.provider !== 'Cloudflare'" name="url" ref="url">
           <template #label>
             <tooltip-label
               :title="$t('label.url')"
@@ -48,7 +48,7 @@
             :placeholder="apiParams.url?.description" />
         </a-form-item>
 
-        <a-form-item name="port" ref="port">
+        <a-form-item v-if="resource.provider !== 'Cloudflare'" name="port" ref="port">
           <template #label>
             <tooltip-label
               :title="$t('label.port')"
@@ -69,7 +69,7 @@
         </a-form-item>
 
         <Transition name="slide-down">
-          <a-form-item v-if="isAdminOrDomainAdmin() && form.ispublic" name="publicdomainsuffix">
+          <a-form-item v-if="resource.provider !== 'Cloudflare' && isAdminOrDomainAdmin() && form.ispublic" name="publicdomainsuffix">
             <template #label>
               <tooltip-label :title="$t('label.dns.publicdomainsuffix')" :tooltip="apiParams.publicdomainsuffix?.description" />
             </template>
@@ -77,7 +77,7 @@
           </a-form-item>
         </Transition>
 
-        <a-form-item name="nameservers" ref="nameservers">
+        <a-form-item v-if="resource.provider !== 'Cloudflare'" name="nameservers" ref="nameservers">
           <template #label>
             <tooltip-label
               :title="$t('label.nameservers')"
@@ -93,7 +93,7 @@
             @change="onNameserversChange"/>
         </a-form-item>
 
-        <a-form-item v-if="isAdminOrDomainAdmin()" name="ispublic">
+        <a-form-item v-if="resource.provider !== 'Cloudflare' && isAdminOrDomainAdmin()" name="ispublic">
           <template #label>
             <tooltip-label :title="$t('label.ispublic')" :tooltip="apiParams.ispublic?.description" />
           </template>
@@ -202,6 +202,7 @@ export default {
           nameservers: this.form.nameservers || [],
           ispublic: this.form.ispublic
         }
+        if (this.resource.provider === 'Cloudflare') delete params.nameservers
         const dnsapikey = this.form.dnsapikey?.trim()
         if (dnsapikey) {
           params.dnsapikey = dnsapikey

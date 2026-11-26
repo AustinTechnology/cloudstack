@@ -82,8 +82,7 @@ public class AddDnsServerCmd extends BaseCmd {
     private String publicDomainSuffix;
 
     @Parameter(name = ApiConstants.NAME_SERVERS, type = CommandType.LIST, collectionType = CommandType.STRING,
-            required = true,
-            description = "Comma separated list of name servers; used to create NS records for the DNS Zone (for example, ns1.example.com, ns2.example.com)")
+            description = "For providers requiring delegation. Comma separated list of name servers; used to create NS records for the DNS Zone (for example, ns1.example.com, ns2.example.com)")
     private List<String> nameServers;
 
     @Parameter(name = ApiConstants.DETAILS, type = CommandType.MAP, description = "Details in key/value pairs using " +
@@ -115,6 +114,12 @@ public class AddDnsServerCmd extends BaseCmd {
     }
 
     public List<String> getNameServers() {
+        if (nameServers == null && getProvider() == DnsProviderType.Cloudflare) {
+            return java.util.Collections.emptyList();
+        }
+        if (nameServers == null || nameServers.isEmpty()) {
+            throw new InvalidParameterValueException("Name servers required for this provider");
+        }
         return nameServers;
     }
 

@@ -32,6 +32,7 @@
               :tooltip="$t('label.dns.record.name.tooltip')" />
           </template>
           <a-input
+            :disabled="!!record"
             v-model:value="form.name"
             :placeholder="$t('placeholder.dns.record.name')"
             v-focus="true" />
@@ -44,6 +45,7 @@
               :tooltip="$t('label.dns.record.type.tooltip')" />
           </template>
           <a-select
+            :disabled="!!record"
             v-model:value="form.type"
             :placeholder="$t('placeholder.dns.record.type')"
             showSearch>
@@ -56,7 +58,10 @@
           </a-select>
         </a-form-item>
 
-        <a-form-item name="contents" ref="contents">
+        <a-form-item v-if="resource.provider === 'Cloudflare' || record" name="value" :label="$t('label.contents')" :rules="[{ required: true }]">
+          <a-input v-model:value="form.value" />
+        </a-form-item>
+        <a-form-item v-else name="contents" ref="contents">
           <template #label>
             <tooltip-label
               :title="$t('label.contents')"
@@ -109,6 +114,7 @@ export default {
     TooltipLabel
   },
   props: {
+    record: { type: Object, default: null },
     resource: {
       type: Object,
       required: true
@@ -128,6 +134,11 @@ export default {
     }
   },
   created () {
+    if (this.record) {
+      Object.assign(this.form, { name: this.record.name, type: this.record.type, value: this.record.contents[0], ttl: this.record.ttl })
+    } else if (this.resource.provider === 'Cloudflare') {
+      this.form.ttl = 1 // Cloudflare automatic TTL
+    }
     this.rules = {
       name: [{ required: true, message: this.$t('message.error.required.input') }],
       type: [{ required: true, message: this.$t('message.error.required.input') }],
@@ -158,12 +169,18 @@ export default {
           contents: this.form.contents.join(','),
           ttl: this.form.ttl
         }
-        const response = await postAPI('createDnsRecord', params)
-        const jobId = response.creatednsrecordresponse.jobid
+        if (this.resource.provider === 'Cloudflare' || this.record) {
+          delete params.contents
+          params.value = this.form.value
+        }
+        const command = this.record ? 'updateDnsRecord' : 'createDnsRecord'
+        if (this.record) params.externalid = this.record.externalid
+        const response = await postAPI(command, params)
+        const jobId = response[`${command.toLowerCase()}response`]?.jobid
         if (!jobId) {
           this.$notification.error({
             message: this.$t('message.request.failed'),
-            description: 'Failed to get jobid for createDnsRecord',
+            description: `Failed to get job ID for ${command}`,
             duration: 0
           })
           this.loading = false
