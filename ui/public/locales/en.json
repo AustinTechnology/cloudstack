@@ -4467,5 +4467,16 @@
 "GB*Month": "GB * Month",
 "IP*Month": "IP * Month",
 "Policy*Month": "Policy * Month",
-"message.kms.key.optional": "Optional: Select a KMS key for encryption. If not selected, legacy passphrase encryption will be used."
+"message.kms.key.optional": "Optional: Select a KMS key for encryption. If not selected, legacy passphrase encryption will be used.",
+"label.dns.ttl.auto": "Auto",
+"label.dns.ttl.manual": "Manual",
+"message.dns.ttl.proxied": "Cloudflare manages TTL while proxying is enabled.",
+"label.dns.proxy": "Proxy",
+"label.dns.proxy.enabled": "Proxied",
+"label.dns.proxy.disabled": "DNS only",
+"label.dns.proxy.turn.off": "Turn off proxy",
+"label.dns.proxy.turn.on": "Turn on proxy",
+"message.dns.proxy.disable.confirm": "Turn off Cloudflare proxy? Traffic will connect directly to the origin and its IP may be exposed; Cloudflare proxy protections will no longer apply. Cached DNS answers may delay the change.",
+"message.dns.proxy.enable.confirm": "Turn on Cloudflare proxy? Traffic will pass through Cloudflare and its proxy settings and protections will apply. Confirm that the origin supports this; cached DNS answers may delay the change.",
+"message.dns.proxy.job.missing": "The proxy update did not return a job ID. Refresh the record and check its state."
 }

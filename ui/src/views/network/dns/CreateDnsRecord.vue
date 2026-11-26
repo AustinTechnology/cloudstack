@@ -81,9 +81,15 @@
               :title="$t('label.ttl')"
               :tooltip="$t('label.dns.record.ttl.tooltip')" />
           </template>
+          <a-select v-if="isCloudflare" v-model:value="ttlMode" :disabled="isProxied" style="width: 100%">
+            <a-select-option value="auto">{{ $t('label.dns.ttl.auto') }}</a-select-option>
+            <a-select-option value="manual">{{ $t('label.dns.ttl.manual') }}</a-select-option>
+          </a-select>
+          <div v-if="isProxied" class="ttl-note">{{ $t('message.dns.ttl.proxied') }}</div>
           <a-input-number
+            v-if="!isCloudflare || (ttlMode === 'manual' && !isProxied)"
             v-model:value="form.ttl"
-            :min="1"
+            :min="isCloudflare ? 2 : 1"
             :max="2147483647"
             style="width: 100%" />
         </a-form-item>
@@ -123,6 +129,7 @@ export default {
   data () {
     return {
       loading: false,
+      ttlMode: 'auto',
       form: {
         name: '',
         type: 'A',
@@ -133,12 +140,22 @@ export default {
       recordTypes: ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'PTR', 'NS']
     }
   },
+  computed: {
+    isCloudflare () { return this.resource.provider === 'Cloudflare' },
+    isProxied () { return this.isCloudflare && this.record?.proxied === true }
+  },
+  watch: {
+    ttlMode (mode) {
+      if (mode === 'manual' && this.form.ttl === 1) this.form.ttl = 3600
+    }
+  },
   created () {
     if (this.record) {
       Object.assign(this.form, { name: this.record.name, type: this.record.type, value: this.record.contents[0], ttl: this.record.ttl })
     } else if (this.resource.provider === 'Cloudflare') {
       this.form.ttl = 1 // Cloudflare automatic TTL
     }
+    if (this.isCloudflare && this.form.ttl !== 1 && !this.isProxied) this.ttlMode = 'manual'
     this.rules = {
       name: [{ required: true, message: this.$t('message.error.required.input') }],
       type: [{ required: true, message: this.$t('message.error.required.input') }],
@@ -152,6 +169,7 @@ export default {
   methods: {
     async handleSubmit () {
       if (this.loading) return
+      if (this.isCloudflare && this.ttlMode === 'auto') this.form.ttl = 1
       try {
         await this.$refs.formRef.validate()
       } catch (error) {
@@ -169,6 +187,8 @@ export default {
           contents: this.form.contents.join(','),
           ttl: this.form.ttl
         }
+        // The update API defaults an omitted TTL to 3600; proxied records require Auto.
+        if (this.isProxied) params.ttl = 1
         if (this.resource.provider === 'Cloudflare' || this.record) {
           delete params.contents
           params.value = this.form.value
@@ -197,7 +217,7 @@ export default {
       }
     },
     async validateNumber (rule, value) {
-      if (value && (isNaN(value) || value <= 0)) {
+      if (value && (isNaN(value) || value <= 0 || (this.isCloudflare && this.ttlMode === 'manual' && value === 1))) {
         return Promise.reject(this.$t('message.error.number'))
       }
       return Promise.resolve()
@@ -214,6 +234,7 @@ export default {
   }
 }
 
+.ttl-note { margin-top: 4px; }
 .action-button {
   text-align: right;
   margin-top: 20px;
