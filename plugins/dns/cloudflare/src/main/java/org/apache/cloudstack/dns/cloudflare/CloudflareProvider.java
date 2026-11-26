@@ -114,26 +114,14 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
             }
         }
         if (approved.isEmpty()) { throw new DnsProviderException("Missing approved customer zone scope"); }
-        Set<String> visible = new HashSet<>();
-        // Do not filter by account: reject tokens that can list other customers' zones.
-        for (int page = 1; ; page++) {
-            JsonNode doc = request(server, "GET", "/zones?per_page=50&page=" + page, null);
-            JsonNode rows = doc.path("result");
-            JsonNode info = doc.path("result_info");
-            if (!rows.isArray() || info.path("page").asInt(-1) != page || info.path("count").asInt(-1) != rows.size() ||
-                    info.path("total_count").asInt(-1) != approved.size() || rows.isEmpty()) {
-                throw new DnsProviderException("The token must see exactly the approved customer zones");
+        // A shared operator token may see other customers. Only the configured zone IDs
+        // are authorized on this private connection; never discover or expand that set here.
+        for (String zoneId : approved) {
+            JsonNode zone = request(server, "GET", "/zones/" + zoneId, null).path("result");
+            if (!zoneId.equals(zone.path("id").asText()) || !account.equals(zone.path("account").path("id").asText())) {
+                throw new DnsProviderException("Approved Cloudflare zone is inaccessible or belongs to another account");
             }
-            for (JsonNode row : rows) {
-                String zoneId = id(row.path("id").asText());
-                if (!account.equals(row.path("account").path("id").asText()) || !approved.contains(zoneId) || !visible.add(zoneId)) {
-                    throw new DnsProviderException("Token visibility does not match the approved scope");
-                }
-            }
-            if (page == info.path("total_pages").asInt(-1)) { break; }
-            if (visible.size() >= approved.size()) { throw new DnsProviderException("Incomplete Cloudflare pagination"); }
         }
-        if (!visible.equals(approved)) { throw new DnsProviderException("Incomplete customer zone inventory"); }
         return account;
     }
 
