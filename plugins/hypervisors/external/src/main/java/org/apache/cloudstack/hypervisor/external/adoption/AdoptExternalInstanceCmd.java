@@ -17,7 +17,9 @@
 package org.apache.cloudstack.hypervisor.external.adoption;
 
 import javax.inject.Inject;
+import java.util.List;
 import org.apache.cloudstack.acl.RoleType;
+import org.apache.cloudstack.affinity.AffinityGroupResponse;
 import org.apache.cloudstack.api.APICommand;
 import org.apache.cloudstack.api.ApiConstants;
 import org.apache.cloudstack.api.BaseCmd;
@@ -55,11 +57,15 @@ public class AdoptExternalInstanceCmd extends BaseCmd {
     private Integer cpuSpeed;
     @Parameter(name = "dryrun", type = CommandType.BOOLEAN, description = "Report what would be adopted without writing; defaults to true")
     private Boolean dryRun;
+    @Parameter(name = ApiConstants.AFFINITY_GROUP_IDS, type = CommandType.LIST, collectionType = CommandType.UUID,
+            entityType = AffinityGroupResponse.class, description = "Affinity groups of the instance, such as the owner's explicit "
+            + "dedication group when the instance is on dedicated hosts. They take effect at its next start")
+    private List<Long> affinityGroupIds;
 
     @Override public long getEntityOwnerId() { return Account.ACCOUNT_ID_SYSTEM; }
     @Override public void execute() {
         NativeInstanceAdoption.Request request = new NativeInstanceAdoption.Request(hostId, vmid == null ? 0 : vmid, serviceOfferingId,
-                templateId, accountName, domainId, name, cpuSpeed, dryRun == null || dryRun);
+                templateId, accountName, domainId, name, cpuSpeed, dryRun == null || dryRun, affinityGroupIds);
         ExternalAdoptionResponse response = manager.adopt(request);
         response.setResponseName(getCommandName());
         setResponseObject(response);

@@ -206,4 +206,27 @@ public class NativeInstanceAdoptionTest {
                 + "\"project_id\":null},\"placement\":{\"cluster\":\"lab\",\"node\":\"pve2\"},\"status\":\"running\",\"vmid\":105}", manifest);
         AdoptionRegistry.manifest(manifest, NativeInstanceAdoption.sha256(manifest), "lab", "pve2", 105);
     }
+
+    @Test public void affinityGroupsMustBelongToTheOwner() {
+        a.affinityGroupDao = mock(org.apache.cloudstack.affinity.dao.AffinityGroupDao.class);
+        a.affinityGroupService = mock(org.apache.cloudstack.affinity.AffinityGroupService.class);
+        Account customer = mock(Account.class); when(customer.getAccountId()).thenReturn(30L); when(customer.getDomainId()).thenReturn(7L);
+        org.apache.cloudstack.affinity.AffinityGroupVO own = mock(org.apache.cloudstack.affinity.AffinityGroupVO.class);
+        when(own.getAclType()).thenReturn(org.apache.cloudstack.acl.ControlledEntity.ACLType.Account); when(own.getAccountId()).thenReturn(30L);
+        org.apache.cloudstack.affinity.AffinityGroupVO other = mock(org.apache.cloudstack.affinity.AffinityGroupVO.class);
+        when(other.getAclType()).thenReturn(org.apache.cloudstack.acl.ControlledEntity.ACLType.Account); when(other.getAccountId()).thenReturn(31L);
+        org.apache.cloudstack.affinity.AffinityGroupVO domain = mock(org.apache.cloudstack.affinity.AffinityGroupVO.class);
+        when(domain.getAclType()).thenReturn(org.apache.cloudstack.acl.ControlledEntity.ACLType.Domain); when(domain.getId()).thenReturn(42L);
+        when(a.affinityGroupDao.findById(40L)).thenReturn(own); when(a.affinityGroupDao.findById(41L)).thenReturn(other);
+        when(a.affinityGroupDao.findById(42L)).thenReturn(domain);
+        when(a.affinityGroupService.isAffinityGroupAvailableInDomain(42L, 7L)).thenReturn(true);
+        a.requireAffinityGroups(List.of(40L, 42L), customer);
+        for (Long bad : new Long[] {41L, 43L}) {
+            try { a.requireAffinityGroups(List.of(bad), customer); fail("group " + bad + " accepted"); }
+            catch (IllegalArgumentException expected) { }
+        }
+        when(a.affinityGroupService.isAffinityGroupAvailableInDomain(42L, 7L)).thenReturn(false);
+        try { a.requireAffinityGroups(List.of(42L), customer); fail("domain group of another domain accepted"); }
+        catch (IllegalArgumentException expected) { }
+    }
 }

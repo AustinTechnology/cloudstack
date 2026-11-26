@@ -104,6 +104,9 @@ public class NativeInstanceAdoption {
     @Inject ExternalVmRefreshManager refreshManager;
     @Inject NativeManagedAdoptionVerifier verifier;
     @Inject org.apache.cloudstack.hypervisor.external.storage.ExternalVolumeSync volumeSync;
+    @Inject org.apache.cloudstack.affinity.dao.AffinityGroupDao affinityGroupDao;
+    @Inject org.apache.cloudstack.affinity.dao.AffinityGroupVMMapDao affinityGroupVMMapDao;
+    @Inject org.apache.cloudstack.affinity.AffinityGroupService affinityGroupService;
 
     public static final class Request {
         final Long hostId, serviceOfferingId, templateId, domainId;
@@ -111,14 +114,32 @@ public class NativeInstanceAdoption {
         final String accountName, name;
         final Integer cpuSpeed;
         final boolean dryRun;
+        final List<Long> affinityGroupIds;
         public Request(Long hostId, int vmid, Long serviceOfferingId, Long templateId, String accountName, Long domainId,
                 String name, Integer cpuSpeed, boolean dryRun) {
+            this(hostId, vmid, serviceOfferingId, templateId, accountName, domainId, name, cpuSpeed, dryRun, null);
+        }
+        public Request(Long hostId, int vmid, Long serviceOfferingId, Long templateId, String accountName, Long domainId,
+                String name, Integer cpuSpeed, boolean dryRun, List<Long> affinityGroupIds) {
             this.hostId = hostId; this.vmid = vmid; this.serviceOfferingId = serviceOfferingId; this.templateId = templateId;
             this.accountName = accountName; this.domainId = domainId; this.name = name; this.cpuSpeed = cpuSpeed; this.dryRun = dryRun;
+            this.affinityGroupIds = affinityGroupIds == null ? List.of() : List.copyOf(affinityGroupIds);
         }
     }
 
     private static IllegalArgumentException reject(String why) { return new IllegalArgumentException(why); }
+
+    /** The same ownership rules as changing the affinity groups of an instance. */
+    void requireAffinityGroups(List<Long> ids, Account owner) {
+        for (Long id : ids) {
+            org.apache.cloudstack.affinity.AffinityGroupVO group = affinityGroupDao.findById(id);
+            if (group == null) throw reject("affinity group " + id + " does not exist");
+            boolean usable = group.getAclType() == org.apache.cloudstack.acl.ControlledEntity.ACLType.Domain
+                    ? affinityGroupService.isAffinityGroupAvailableInDomain(group.getId(), owner.getDomainId())
+                    : group.getAccountId() == owner.getAccountId();
+            if (!usable) throw reject("affinity group " + group.getName() + " does not belong to the owner's account or domain");
+        }
+    }
 
     AdoptionRegistry registry() { return new AdoptionRegistry(); }
 
@@ -261,6 +282,7 @@ public class NativeInstanceAdoption {
         final Account owner = accountService.finalizeOwner(caller, request.accountName, request.domainId, null);
         if (owner == null || owner.getType() == Account.Type.PROJECT) throw reject("an account owner is required; projects are not supported");
         final String domainUuid = domainDao.findById(owner.getDomainId()).getUuid();
+        requireAffinityGroups(request.affinityGroupIds, owner);
 
         final DataCenterVO zone = dataCenterDao.findById(host.getDataCenterId());
         final VMTemplateVO template = request.templateId == null ? null : templateDao.findById(request.templateId);
@@ -363,6 +385,7 @@ public class NativeInstanceAdoption {
                 device++;
             }
             registry.bind(claim, vm.getUuid(), vm.getInstanceName());
+            if (!request.affinityGroupIds.isEmpty()) affinityGroupVMMapDao.updateMap(vm.getId(), request.affinityGroupIds);
             AdoptionRegistry.Identity identity = new AdoptionRegistry.Identity(claim.claimId, claim.generation, cluster, request.vmid,
                     hash, vm.getUuid(), vm.getInstanceName());
             registry.activate(identity, verifier.forAdoption(row -> {
