@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,9 +37,11 @@ import org.apache.cloudstack.siteconnection.SiteConnectionProviderVO;
 import org.apache.cloudstack.siteconnection.SiteConnectionVO;
 import org.apache.cloudstack.siteconnection.driver.Action;
 import org.apache.cloudstack.siteconnection.driver.ActionResult;
+import org.apache.cloudstack.siteconnection.driver.Outage;
 import org.apache.cloudstack.siteconnection.driver.PlanOptions;
 import org.apache.cloudstack.siteconnection.driver.RemoteService;
 import org.apache.cloudstack.siteconnection.driver.SiteConnectionDriver;
+import org.apache.cloudstack.siteconnection.driver.UsageDay;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -61,7 +64,7 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
     /** Tests that interrupt the service. Everything else Carbon lists is treated as read-only. */
     static final Set<String> FINAL_STATUSES = Set.of("completed", "complete", "passed", "success", "succeeded");
 
-    static final Set<String> DISRUPTIVE = Set.of("kick", "portreset", "dpuportreset", "ncdportreset", "ncdreset", "stabilityprofile");
+    public static final Set<String> DISRUPTIVE = Set.of("kick", "portreset", "dpuportreset", "ncdportreset", "ncdreset", "stabilityprofile");
 
     /** Carbon service fields kept as connection details (cost and billing fields are left out). */
     private static final String[] DETAIL_FIELDS = {"nbn_sla", "support_pack", "poi_name", "cvc_name", "ntd_id", "ntd_port", "c_tag",
@@ -397,6 +400,181 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
         res.result = StringUtils.defaultIfBlank(text(t, "result"), status);
         res.outputJson = t.toString();
         return res;
+    }
+
+    // ---------------------------------------------------------------- monitoring
+
+    @Override
+    public Boolean checkSession(SiteConnectionProviderVO provider, SiteConnectionVO connection) {
+        CarbonResponse r = call(provider, "GET", "/broadband/" + connection.getExternalId() + "/connection", null);
+        if (r.status == 429 || r.status >= 500) {
+            throw new CloudRuntimeException("Carbon session check: HTTP " + r.status);
+        }
+        if (!r.ok() || r.body == null || !r.body.has("connected")) {
+            return null;
+        }
+        JsonNode c = r.body.get("connected");
+        return c.isBoolean() ? c.asBoolean() : c.asInt(0) == 1;
+    }
+
+    @Override
+    public List<Outage> listOutages(SiteConnectionProviderVO provider, SiteConnectionVO connection) {
+        JsonNode body = require(call(provider, "GET", "/service/" + connection.getExternalId() + "/outages", null), "outages");
+        List<Outage> out = new ArrayList<>();
+        for (Iterator<Map.Entry<String, JsonNode>> it = body.fields(); it.hasNext();) {
+            Map.Entry<String, JsonNode> e = it.next();
+            String group = e.getKey();
+            String g = group.toLowerCase(Locale.ROOT);
+            if (g.startsWith("resolved") || !e.getValue().isArray()) {
+                continue;
+            }
+            String kind = g.startsWith("scheduled") ? "Scheduled" : g.startsWith("current") ? "Current"
+                    : g.startsWith("aussie") ? "Carrier" : "NetworkEvent";
+            for (JsonNode o : e.getValue()) {
+                Outage x = outage(group, kind, o);
+                // Aussie Broadband publishes its own planned works as network events titled "Network Maintenance"
+                if ("NetworkEvent".equals(kind) && (StringUtils.containsIgnoreCase(x.title, "maint") || StringUtils.containsIgnoreCase(x.summary, "maintenance"))) {
+                    x.kind = "Scheduled";
+                }
+                out.add(x);
+            }
+        }
+        return out;
+    }
+
+    Outage outage(String group, String kind, JsonNode o) {
+        Outage x = new Outage();
+        x.kind = kind;
+        x.title = first(o, "title", "reference", "summary", "type");
+        if (x.title == null) {
+            x.title = "Scheduled".equals(kind) ? "Scheduled NBN maintenance" : "Outage";
+        }
+        x.summary = first(o, "summary", "comments", "description", "reason", "impact");
+        x.status = first(o, "status", "state");
+        x.start = parseTime(first(o, "start_date", "start_time", "startDate", "start", "created"));
+        x.end = parseTime(first(o, "end_date", "end_time", "endDate", "end", "restored_at"));
+        if (x.end == null && x.start != null && o.hasNonNull("duration")) {
+            x.end = new Date(x.start.getTime() + o.get("duration").asLong() * 60_000L);
+        }
+        String id = first(o, "id", "reference", "ticket", "outage_id");
+        x.key = group + ":" + (id != null ? id : DigestUtils.sha1Hex(String.valueOf(x.title) + "|" + (x.start == null ? "" : x.start.getTime())));
+        return x;
+    }
+
+    private static String first(JsonNode o, String... fields) {
+        for (String f : fields) {
+            String v = text(o, f);
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /** Carbon writes ISO times with a zone, or local "yyyy-MM-dd HH:mm:ss" which is taken as Melbourne time (Aussie Broadband's). */
+    static Date parseTime(String s) {
+        if (StringUtils.isBlank(s)) {
+            return null;
+        }
+        try {
+            return Date.from(java.time.OffsetDateTime.parse(s).toInstant());
+        } catch (java.time.format.DateTimeParseException e) {
+            // fall through
+        }
+        try {
+            return Date.from(java.time.Instant.parse(s));
+        } catch (java.time.format.DateTimeParseException e) {
+            // fall through
+        }
+        try {
+            String v = s.length() == 10 ? s + " 00:00:00" : s.replace('T', ' ');
+            java.time.LocalDateTime l = java.time.LocalDateTime.parse(v.substring(0, Math.min(19, v.length())),
+                    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            return Date.from(l.atZone(java.time.ZoneId.of("Australia/Melbourne")).toInstant());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public List<UsageDay> listUsage(SiteConnectionProviderVO provider, SiteConnectionVO connection, Date dayInMonth) {
+        java.time.LocalDate d = dayInMonth.toInstant().atZone(java.time.ZoneId.of("Australia/Perth")).toLocalDate();
+        java.time.LocalDate now = java.time.LocalDate.now(java.time.ZoneId.of("Australia/Perth"));
+        String path = d.getYear() == now.getYear() && d.getMonthValue() == now.getMonthValue()
+                ? "/broadband/" + connection.getExternalId() + "/usage/current"
+                : String.format("/broadband/%s/usage/%d/%02d", connection.getExternalId(), d.getYear(), d.getMonthValue());
+        CarbonResponse r = call(provider, "GET", path, null);
+        List<UsageDay> out = new ArrayList<>();
+        if (!r.ok() || r.body == null) {
+            return out;
+        }
+        for (JsonNode u : r.body.path("data")) {
+            String day = text(u, "date");
+            if (day == null) {
+                continue;
+            }
+            UsageDay x = new UsageDay();
+            x.day = Date.from(java.time.LocalDate.parse(day.substring(0, 10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+            // Carbon reports usage in megabytes
+            x.download = u.hasNonNull("download") ? u.get("download").asLong() * 1_000_000L : null;
+            x.upload = u.hasNonNull("upload") ? u.get("upload").asLong() * 1_000_000L : null;
+            out.add(x);
+        }
+        return out;
+    }
+
+    @Override
+    public Map<String, Double> metrics(String actionId, String outputJson) {
+        Map<String, Double> m = new java.util.LinkedHashMap<>();
+        if (!"linestate".equals(actionId) || StringUtils.isBlank(outputJson)) {
+            return m;
+        }
+        try {
+            JsonNode o = mapper.readTree(outputJson).path("output");
+            pair(m, o, "currentSyncRate", "sync");
+            pair(m, o, "attainableRate", "attainable");
+            pair(m, o, "noiseMarginAverage", "snr");
+            pair(m, o, "attenuationAverage", "attenuation");
+            pair(m, o, "loopAttenuationAverage", "loop_attenuation");
+            Double dist = number(o.get("estimatedDistanceToNodeMeters"));
+            if (dist != null) {
+                m.put("distance_m", dist);
+            }
+            String op = text(o, "operationalStatus");
+            if (op != null) {
+                m.put("line_up", op.toLowerCase(Locale.ROOT).contains("up") ? 1.0 : 0.0);
+            }
+        } catch (IOException e) {
+            // no metrics from unreadable output
+        }
+        return m;
+    }
+
+    private static void pair(Map<String, Double> m, JsonNode o, String field, String name) {
+        JsonNode n = o.path(field);
+        Double down = number(n.get("downstream"));
+        Double up = number(n.get("upstream"));
+        if (down != null) {
+            m.put(name + "_down", down);
+        }
+        if (up != null) {
+            m.put(name + "_up", up);
+        }
+    }
+
+    private static Double number(JsonNode n) {
+        if (n == null || n.isNull()) {
+            return null;
+        }
+        if (n.isNumber()) {
+            return n.asDouble();
+        }
+        String s = n.asText().replaceAll("[^0-9.\\-]", "");
+        try {
+            return s.isEmpty() ? null : Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------- plans

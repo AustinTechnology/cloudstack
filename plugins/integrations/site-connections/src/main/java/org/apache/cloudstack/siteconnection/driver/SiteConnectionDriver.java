@@ -56,6 +56,18 @@ public interface SiteConnectionDriver extends Adapter {
     /** Request a speed-tier change; returns the carrier's acknowledgement text. */
     String changePlan(SiteConnectionProviderVO provider, SiteConnectionVO connection, String planRef, boolean now);
 
+    /** Whether the carrier sees the service's session up; null when it cannot tell. Must be cheap: it is polled. */
+    Boolean checkSession(SiteConnectionProviderVO provider, SiteConnectionVO connection);
+
+    /** Current and upcoming outages or maintenance the carrier has recorded for the service (resolved ones excluded). */
+    List<Outage> listOutages(SiteConnectionProviderVO provider, SiteConnectionVO connection);
+
+    /** Daily usage for the month containing the given day. */
+    List<UsageDay> listUsage(SiteConnectionProviderVO provider, SiteConnectionVO connection, Date dayInMonth);
+
+    /** Numeric metrics to record from a finished action's output (for example DSL sync rates from a line state test). */
+    java.util.Map<String, Double> metrics(String actionId, String outputJson);
+
     /** Cancel the service on the given date. */
     String cancel(SiteConnectionProviderVO provider, SiteConnectionVO connection, Date closeDate, String reason);
 }

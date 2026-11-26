@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -42,7 +45,9 @@ import java.util.stream.Collectors;
 import javax.inject.Inject;
 import javax.naming.ConfigurationException;
 
+import org.apache.cloudstack.alert.AlertService;
 import org.apache.cloudstack.context.CallContext;
+import org.apache.cloudstack.framework.config.dao.ConfigurationDao;
 import org.apache.cloudstack.framework.config.ConfigKey;
 import org.apache.cloudstack.framework.config.Configurable;
 import org.apache.cloudstack.managed.context.ManagedContextRunnable;
@@ -60,9 +65,19 @@ import org.apache.cloudstack.siteconnection.api.command.ResetSiteConnectionCmd;
 import org.apache.cloudstack.siteconnection.api.command.RunSiteConnectionTestCmd;
 import org.apache.cloudstack.siteconnection.api.command.SyncSiteConnectionsCmd;
 import org.apache.cloudstack.siteconnection.api.command.UpdateSiteConnectionProviderCmd;
+import org.apache.cloudstack.siteconnection.api.command.UpdateSiteConnectionCmd;
+import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionMetricsCmd;
+import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionUsageCmd;
+import org.apache.cloudstack.siteconnection.api.command.CreateSiteConnectionScheduleCmd;
+import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionSchedulesCmd;
+import org.apache.cloudstack.siteconnection.api.command.UpdateSiteConnectionScheduleCmd;
+import org.apache.cloudstack.siteconnection.api.command.DeleteSiteConnectionScheduleCmd;
+import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionMaintenanceCmd;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionActionResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionIpResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionJobResponse;
+import org.apache.cloudstack.siteconnection.api.response.SiteConnectionMaintenanceResponse;
+import org.apache.cloudstack.siteconnection.api.response.SiteConnectionScheduleResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionPlanResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionPlansResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionProviderResponse;
@@ -75,8 +90,14 @@ import org.apache.cloudstack.siteconnection.driver.ActionResult;
 import org.apache.cloudstack.siteconnection.driver.PlanOptions;
 import org.apache.cloudstack.siteconnection.driver.RemoteService;
 import org.apache.cloudstack.siteconnection.driver.SiteConnectionDriver;
+import org.apache.cloudstack.utils.mailing.MailAddress;
+import org.apache.cloudstack.utils.mailing.SMTPMailProperties;
+import org.apache.cloudstack.utils.mailing.SMTPMailSender;
 import org.apache.commons.lang3.StringUtils;
 
+import com.cloud.alert.AlertManager;
+import com.cloud.dc.DataCenterVO;
+import com.cloud.dc.dao.DataCenterDao;
 import com.cloud.domain.DomainVO;
 import com.cloud.domain.dao.DomainDao;
 import com.cloud.exception.InvalidParameterValueException;
@@ -104,6 +125,32 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     public static final ConfigKey<String> HaloClientId = new ConfigKey<>("Advanced", String.class, "halo.client.id", "",
             "HaloPSA client ID of the customer this domain belongs to (Halo is the customer source of truth).", true, ConfigKey.Scope.Domain);
 
+    static final ConfigKey<Integer> PingInterval = new ConfigKey<>("Advanced", Integer.class, "site.connection.ping.interval", "120",
+            "Seconds between ICMP checks of each site connection's address from the management server. 0 disables ping.", true);
+    static final ConfigKey<Integer> SessionInterval = new ConfigKey<>("Advanced", Integer.class, "site.connection.session.interval", "300",
+            "Seconds between carrier session checks (connected/disconnected) of each site connection. 0 disables them.", true);
+    static final ConfigKey<Integer> SessionIntervalPreferPing = new ConfigKey<>("Advanced", Integer.class, "site.connection.session.interval.preferping", "1800",
+            "Seconds between carrier session checks for connections set to prefer ping, while ping answers.", true);
+    static final ConfigKey<Integer> OutageInterval = new ConfigKey<>("Advanced", Integer.class, "site.connection.outage.interval", "1800",
+            "Seconds between reads of carrier outages and scheduled maintenance for each site connection.", true);
+    public static final ConfigKey<String> NotificationEmails = new ConfigKey<>("Advanced", String.class, "site.connection.notification.emails", "",
+            "Notification Emails: comma-separated addresses that receive an email when the carrier schedules maintenance on one of this "
+                    + "customer's site connections.", true, ConfigKey.Scope.Domain);
+    static final ConfigKey<String> NotificationSignature = new ConfigKey<>("Advanced", String.class, "site.connection.notification.signature",
+            "Austin Technology", "Signature and sender name used in site connection maintenance emails.", true);
+    static final ConfigKey<Integer> MetricsPort = new ConfigKey<>("Advanced", Integer.class, "site.connection.metrics.port", "0",
+            "TCP port of the Prometheus endpoint (/metrics) for site connection state, latency, line sync and usage. 0 disables it. "
+                    + "Takes effect after a management server restart.", false);
+    public static final ConfigKey<String> MetricsAllowed = new ConfigKey<>("Advanced", String.class, "site.connection.metrics.allowed", "127.0.0.1",
+            "Comma-separated IP addresses allowed to read the site connection Prometheus endpoint.", true);
+
+    static final ConfigKey<Integer> CarrierCallsPerMinute = new ConfigKey<>("Advanced", Integer.class, "site.connection.carrier.calls.per.minute", "15",
+            "Most carrier API calls the monitor makes per minute (session checks first, then outages and usage). Carbon answers 429 when it is exceeded.", true);
+    static final ConfigKey<Integer> SyncDropPercent = new ConfigKey<>("Advanced", Integer.class, "site.connection.sync.drop.percent", "20",
+            "Alert when a line state test's downstream sync is this many percent below the connection's 7-day median.", true);
+
+    static final AlertService.AlertType ALERT_TYPE = AlertService.AlertType.generateAlert((short) 120, "ALERT.SITE.CONNECTION");
+
     private static final Set<String> QUEUE_STATUSES = Set.of("waitingtobequeued", "queued", "inprogress", "pending", "running");
 
     private static final String SCHEMA = "/org/apache/cloudstack/siteconnection/schema.sql";
@@ -120,6 +167,21 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     private UserDao userDao;
     @Inject
     private AccountManager accountManager;
+    @Inject
+    private AlertManager alertManager;
+    @Inject
+    private DataCenterDao dataCenterDao;
+    @Inject
+    private ConfigurationDao configDao;
+
+    private final SiteConnectionStore store = new SiteConnectionStore();
+    private ScheduledExecutorService monitorExecutor;
+    private ExecutorService pingPool;
+    private ExecutorService schedulePool;
+    private SiteConnectionMonitor monitor;
+    private SiteConnectionMetricsServer metricsServer;
+    private SMTPMailSender mailSender;
+    private String mailFrom;
 
     private List<SiteConnectionDriver> drivers = new ArrayList<>();
     private final ObjectMapper mapper = new ObjectMapper();
@@ -135,6 +197,11 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     public boolean configure(String name, Map<String, Object> params) throws ConfigurationException {
         super.configure(name, params);
         ensureSchema();
+        Map<String, String> configs = configDao.getConfiguration("management-server", params);
+        if (StringUtils.isNotBlank(configs.get("alert.smtp.host"))) {
+            mailSender = new SMTPMailSender(configs, "alert.smtp");
+            mailFrom = configs.get("alert.email.sender");
+        }
         return true;
     }
 
@@ -150,6 +217,34 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
                 }
             }, 2, minutes, TimeUnit.MINUTES);
         }
+        pingPool = Executors.newFixedThreadPool(8, new NamedThreadFactory("SiteConnectionPing"));
+        schedulePool = Executors.newSingleThreadExecutor(new NamedThreadFactory("SiteConnectionSchedule"));
+        monitor = new SiteConnectionMonitor(this, store, pingPool, schedulePool);
+        monitorExecutor = Executors.newScheduledThreadPool(1, new NamedThreadFactory("SiteConnectionMonitor"));
+        monitorExecutor.scheduleWithFixedDelay(new ManagedContextRunnable() {
+            @Override
+            protected void runInContext() {
+                GlobalLock lock = GlobalLock.getInternLock("site.connection.monitor");
+                try {
+                    if (lock.lock(0)) {
+                        try {
+                            monitor.tick();
+                        } finally {
+                            lock.unlock();
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    logger.warn("Site connection monitor pass failed: {}", e.getMessage(), e);
+                } finally {
+                    lock.releaseRef();
+                }
+            }
+        }, 90, 60, TimeUnit.SECONDS);
+        Integer port = MetricsPort.value();
+        if (port != null && port > 0) {
+            metricsServer = new SiteConnectionMetricsServer(this, store, port);
+            metricsServer.start();
+        }
         return true;
     }
 
@@ -157,6 +252,14 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     public boolean stop() {
         if (executor != null) {
             executor.shutdownNow();
+        }
+        for (ExecutorService e : Arrays.asList(monitorExecutor, pingPool, schedulePool)) {
+            if (e != null) {
+                e.shutdownNow();
+            }
+        }
+        if (metricsServer != null) {
+            metricsServer.stop();
         }
         return true;
     }
@@ -564,24 +667,29 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         SiteConnectionVO c = findAccessible(id);
         SiteConnectionProviderVO p = providerOf(c);
         SiteConnectionDriver d = driver(p.getProviderType());
-        List<Action> actions = d.listActions(p, c);
-        Action action = null;
-        for (Action a : actions) {
-            if (a.id.equalsIgnoreCase(actionId)) {
-                action = a;
-            }
-        }
-        if (action == null) {
-            throw new InvalidParameterValueException("Action " + actionId + " is not available for this connection. Available: "
-                    + actions.stream().map(a -> a.id).collect(Collectors.joining(", ")));
-        }
+        Action action = findAction(d, p, c, actionId);
         if (action.disruptive != disruptive) {
             throw new InvalidParameterValueException(action.disruptive
                     ? action.name + " interrupts the service; run it with resetSiteConnection"
                     : action.name + " does not interrupt the service; run it with runSiteConnectionTest");
         }
         User user = CallContext.current().getCallingUser();
-        SiteConnectionJobVO job = jobDao.persist(new SiteConnectionJobVO(c.getId(), action.id, action.name, user.getId(), caller().getId()));
+        return execute(c, p, d, action, user.getId(), caller().getId());
+    }
+
+    private Action findAction(SiteConnectionDriver d, SiteConnectionProviderVO p, SiteConnectionVO c, String actionId) {
+        List<Action> actions = d.listActions(p, c);
+        for (Action a : actions) {
+            if (a.id.equalsIgnoreCase(actionId)) {
+                return a;
+            }
+        }
+        throw new InvalidParameterValueException("Action " + actionId + " is not available for this connection. Available: "
+                + actions.stream().map(a -> a.id).collect(Collectors.joining(", ")));
+    }
+
+    private SiteConnectionJobVO execute(SiteConnectionVO c, SiteConnectionProviderVO p, SiteConnectionDriver d, Action action, Long userId, Long accountId) {
+        SiteConnectionJobVO job = jobDao.persist(new SiteConnectionJobVO(c.getId(), action.id, action.name, userId, accountId));
         try {
             ActionResult r = d.startAction(p, c, action);
             long deadline = System.currentTimeMillis() + Math.max(30, ActionTimeout.value()) * 1000L;
@@ -605,15 +713,72 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         return jobDao.findById(job.getId());
     }
 
+    /** Runs one recurring diagnostic (from the monitor's schedule thread). */
+    void runScheduled(SiteConnectionStore.Schedule s) {
+        try {
+            SiteConnectionVO c = connectionDao.findById(s.connectionId);
+            if (c == null || c.getRemoved() != null) {
+                return;
+            }
+            SiteConnectionProviderVO p = providerOf(c);
+            SiteConnectionDriver d = driver(p.getProviderType());
+            SiteConnectionJobVO job = execute(c, p, d, findAction(d, p, c, s.action), s.userId, s.accountId);
+            SiteConnectionStore.Schedule fresh = store.scheduleByUuid(s.uuid);
+            if (fresh != null) {
+                fresh.lastJobId = job.getId();
+                store.updateSchedule(fresh);
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Scheduled {} on site connection {} failed: {}", s.action, s.connectionId, e.getMessage());
+        }
+    }
+
     private void record(SiteConnectionJobVO job, ActionResult r, boolean last) {
         job.setState(r.state);
         job.setResult(StringUtils.abbreviate(r.result, 64));
         job.setExternalRef(r.externalRef);
         job.setOutput(r.outputJson);
+        boolean completedNow = last && r.isFinished() && job.getCompleted() == null;
         if (last && r.isFinished()) {
             job.setCompleted(new Date());
         }
         jobDao.update(job.getId(), job);
+        if (completedNow && "Completed".equals(r.state)) {
+            recordMetrics(job);
+        }
+    }
+
+    /** Stores numeric results (line sync, noise margin...) and alerts on a sudden sync drop. */
+    private void recordMetrics(SiteConnectionJobVO job) {
+        try {
+            SiteConnectionVO c = connectionDao.findByIdIncludingRemoved(job.getConnectionId());
+            SiteConnectionProviderVO p = providerOf(c);
+            Map<String, Double> m = driver(p.getProviderType()).metrics(job.getAction(), job.getOutput());
+            if (m.isEmpty()) {
+                return;
+            }
+            Date now = new Date();
+            Double sync = m.get("sync_down");
+            if (sync != null) {
+                List<Double> past = new ArrayList<>();
+                for (SiteConnectionStore.Sample s : store.samples(c.getId(), List.of("sync_down"), new Date(now.getTime() - 7L * 24 * 3600_000L), now)) {
+                    if (s.value != null) {
+                        past.add(s.value);
+                    }
+                }
+                if (past.size() >= 3) {
+                    Collections.sort(past);
+                    double median = past.get(past.size() / 2);
+                    if (median > 0 && sync < median * (1 - SyncDropPercent.value() / 100.0) && !"Maintenance".equals(store.getState(c.getId()).state)) {
+                        sendAlert(c, "Line sync dropped on " + c.getName(), String.format("Downstream sync is %.0f kbps against a 7-day median of %.0f kbps (%s).",
+                                sync, median, StringUtils.defaultString(c.getTechnology())));
+                    }
+                }
+            }
+            store.addSamples(c.getId(), now, m);
+        } catch (RuntimeException e) {
+            logger.warn("Could not record metrics of run {}: {}", job.getUuid(), e.getMessage(), e);
+        }
     }
 
     private void fail(SiteConnectionJobVO job, String message) {
@@ -669,6 +834,318 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
                 logger.debug("Could not refresh site connection run {}: {}", j.getUuid(), e.getMessage());
             }
         }
+    }
+
+    // ------------------------------------------------------------------ monitoring support
+
+    List<SiteConnectionVO> activeConnections() {
+        return connectionDao.listAll();
+    }
+
+    SiteConnectionProviderVO providerFor(SiteConnectionVO c) {
+        return providerDao.findById(c.getProviderId());
+    }
+
+    SiteConnectionDriver driverFor(SiteConnectionProviderVO p) {
+        return driver(p.getProviderType());
+    }
+
+    int pingIntervalSeconds() {
+        return PingInterval.value() == null ? 0 : PingInterval.value();
+    }
+
+    int sessionIntervalSeconds() {
+        return SessionInterval.value() == null ? 0 : SessionInterval.value();
+    }
+
+    int sessionIntervalPreferPingSeconds() {
+        return SessionIntervalPreferPing.value() == null ? 1800 : SessionIntervalPreferPing.value();
+    }
+
+    int carrierCallsPerPass() {
+        return CarrierCallsPerMinute.value() == null ? 15 : Math.max(1, CarrierCallsPerMinute.value());
+    }
+
+    int outageIntervalSeconds() {
+        return OutageInterval.value() == null ? 1800 : Math.max(300, OutageInterval.value());
+    }
+
+    /** First routed IPv4 address on the service (the WAN interface). */
+    String defaultPingTarget(SiteConnectionVO c) {
+        String[] v = addresses(c);
+        return v[0];
+    }
+
+    /** {IPv4, IPv6 address, IPv6 prefix} from the stored carrier IP list. */
+    String[] addresses(SiteConnectionVO c) {
+        String[] out = new String[3];
+        if (StringUtils.isBlank(c.getIpAddresses())) {
+            return out;
+        }
+        try {
+            for (JsonNode ip : mapper.readTree(c.getIpAddresses())) {
+                String a = ip.path("ip").asText(null);
+                String type = ip.path("type").asText("").toLowerCase(Locale.ROOT);
+                if (a == null) {
+                    continue;
+                }
+                String bare = a.contains("/") ? a.substring(0, a.indexOf('/')) : a;
+                if (!a.contains(":")) {
+                    if (out[0] == null) {
+                        out[0] = bare;
+                    }
+                } else if (type.contains("pd")) {
+                    out[2] = a;
+                } else if (out[1] == null) {
+                    out[1] = a;
+                }
+            }
+        } catch (IOException e) {
+            logger.debug("Unreadable IP list on {}", c);
+        }
+        return out;
+    }
+
+    static String awst(Date d) {
+        if (d == null) {
+            return "";
+        }
+        SimpleDateFormat f = new SimpleDateFormat("d MMM yyyy HH:mm");
+        f.setTimeZone(TimeZone.getTimeZone("Australia/Perth"));
+        return f.format(d) + " AWST";
+    }
+
+    void stateChanged(SiteConnectionVO c, String from, String to, String reason) {
+        logger.info("Site connection {} changed from {} to {}: {}", c, from, to, reason);
+        if ("Maintenance".equals(from) && "Connected".equals(to)) {
+            return;
+        }
+        if ("Down".equals(to) || "Issue".equals(to)) {
+            sendAlert(c, "Site connection " + to.toLowerCase(Locale.ROOT) + ": " + c.getName(), reason);
+        } else if (("Down".equals(from) || "Issue".equals(from)) && "Connected".equals(to)) {
+            sendAlert(c, "Site connection restored: " + c.getName(), reason);
+        }
+    }
+
+    private void sendAlert(SiteConnectionVO c, String subject, String body) {
+        try {
+            List<DataCenterVO> zones = dataCenterDao.listAll();
+            if (zones.isEmpty()) {
+                return;
+            }
+            DomainVO d = c.getDomainId() == null ? null : domainDao.findById(c.getDomainId());
+            String full = body + (d != null ? "\nCustomer: " + d.getPath() : "") + "\nService: " + c.getExternalId() + " " + StringUtils.defaultString(c.getServiceIdentifier());
+            alertManager.sendAlert(ALERT_TYPE, zones.get(0).getId(), null, StringUtils.abbreviate(subject, 250), full);
+        } catch (RuntimeException e) {
+            logger.warn("Could not raise site connection alert: {}", e.getMessage());
+        }
+    }
+
+    /** Emails the customer's Notification Emails about new carrier maintenance; returns true when sent. */
+    boolean notifyMaintenance(SiteConnectionVO c, SiteConnectionStore.Maintenance m) {
+        if (c.getDomainId() == null || mailSender == null) {
+            return false;
+        }
+        String list = NotificationEmails.valueIn(c.getDomainId());
+        if (StringUtils.isBlank(list)) {
+            return false;
+        }
+        Set<MailAddress> to = new HashSet<>();
+        for (String a : list.split("[,;\\s]+")) {
+            if (a.contains("@")) {
+                to.add(new MailAddress(a.trim()));
+            }
+        }
+        if (to.isEmpty()) {
+            return false;
+        }
+        String signature = StringUtils.defaultIfBlank(NotificationSignature.value(), "Austin Technology");
+        String window = (m.start != null ? awst(m.start) : "to be confirmed") + " to " + (m.end != null ? awst(m.end) : "to be confirmed");
+        StringBuilder b = new StringBuilder();
+        b.append("Hello,\n\n");
+        b.append("The carrier has scheduled maintenance that will affect one of your internet services. The service may be unavailable during the window below.\n\n");
+        b.append("Service: ").append(StringUtils.defaultString(c.getName())).append('\n');
+        if (StringUtils.isNotBlank(c.getAddress())) {
+            b.append("Address: ").append(c.getAddress()).append('\n');
+        }
+        if (StringUtils.isNotBlank(c.getServiceIdentifier())) {
+            b.append("Circuit: ").append(c.getServiceIdentifier()).append('\n');
+        }
+        b.append("Window: ").append(window).append('\n');
+        b.append("Details: ").append(StringUtils.defaultString(m.title));
+        if (StringUtils.isNotBlank(m.summary) && !m.summary.equals(m.title)) {
+            b.append(" - ").append(m.summary);
+        }
+        b.append("\n\nNo action is needed from you. We will be monitoring the service during the window.\n\nRegards,\n").append(signature).append('\n');
+        try {
+            SMTPMailProperties props = new SMTPMailProperties();
+            props.setSender(new MailAddress(StringUtils.defaultIfBlank(mailFrom, "noreply@localhost")));
+            props.setFrom(new MailAddress(StringUtils.defaultIfBlank(mailFrom, "noreply@localhost"), signature));
+            props.setRecipients(to);
+            props.setSubject("Scheduled maintenance: " + StringUtils.abbreviate(StringUtils.defaultString(c.getName()), 80) + " - " + (m.start != null ? awst(m.start) : ""));
+            props.setContent(b.toString());
+            props.setContentType("text/plain; charset=utf-8");
+            mailSender.sendMail(props);
+            logger.info("Sent maintenance notice for {} to {} recipient(s)", c, to.size());
+            return true;
+        } catch (RuntimeException e) {
+            logger.warn("Could not send the maintenance notice for {}: {}", c, e.getMessage());
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ monitoring APIs
+
+    @Override
+    public SiteConnectionVO updateConnection(String id, Boolean preferPing, String pingTarget) {
+        SiteConnectionVO c = findAccessible(id);
+        SiteConnectionStore.State st = store.getState(c.getId());
+        if (preferPing != null) {
+            st.preferPing = preferPing;
+        }
+        if (pingTarget != null) {
+            st.pingTarget = StringUtils.isBlank(pingTarget) ? null : pingTarget.trim();
+        }
+        store.saveState(st);
+        return c;
+    }
+
+    @Override
+    public List<SiteConnectionStore.Sample> listMetrics(String id, List<String> metrics, Date from, Date to) {
+        SiteConnectionVO c = findAccessible(id);
+        Date end = to == null ? new Date() : to;
+        Date start = from == null ? new Date(end.getTime() - 24 * 3600_000L) : from;
+        return store.samples(c.getId(), metrics, start, end);
+    }
+
+    @Override
+    public List<SiteConnectionStore.Usage> listUsage(String id, Date from, Date to) {
+        SiteConnectionVO c = findAccessible(id);
+        Date end = to == null ? new Date() : to;
+        Date start = from == null ? new Date(end.getTime() - 31L * 24 * 3600_000L) : from;
+        return store.usage(c.getId(), start, end);
+    }
+
+    @Override
+    public SiteConnectionStore.Schedule createSchedule(String id, String action, int intervalHours, Date firstRun) {
+        SiteConnectionVO c = findAccessible(id);
+        if (intervalHours < 1) {
+            throw new InvalidParameterValueException("The interval must be at least 1 hour");
+        }
+        SiteConnectionProviderVO p = providerOf(c);
+        Action a = findAction(driver(p.getProviderType()), p, c, action);
+        if (a.disruptive && !accountManager.isRootAdmin(caller().getId())) {
+            throw new PermissionDeniedException(a.name + " interrupts the service; only administrators can schedule it");
+        }
+        Date next = firstRun != null && firstRun.after(new Date()) ? firstRun : new Date(System.currentTimeMillis() + 60_000L);
+        return store.createSchedule(c.getId(), a.id, intervalHours, next, CallContext.current().getCallingUserId(), caller().getId());
+    }
+
+    @Override
+    public List<SiteConnectionStore.Schedule> listSchedules(String connectionId) {
+        return store.schedules(findAccessible(connectionId).getId());
+    }
+
+    private SiteConnectionStore.Schedule accessibleSchedule(String id) {
+        SiteConnectionStore.Schedule s = store.scheduleByUuid(id);
+        if (s == null) {
+            throw new InvalidParameterValueException("No site connection schedule with ID " + id);
+        }
+        SiteConnectionVO c = connectionDao.findById(s.connectionId);
+        if (c == null) {
+            throw new InvalidParameterValueException("The schedule's connection no longer exists");
+        }
+        findAccessible(c.getUuid());
+        if (org.apache.cloudstack.siteconnection.carbon.CarbonDriver.DISRUPTIVE.contains(s.action) && !accountManager.isRootAdmin(caller().getId())) {
+            throw new PermissionDeniedException("Only administrators can change a schedule that interrupts the service");
+        }
+        return s;
+    }
+
+    @Override
+    public SiteConnectionStore.Schedule updateSchedule(String id, Integer intervalHours, Boolean enabled) {
+        SiteConnectionStore.Schedule s = accessibleSchedule(id);
+        if (intervalHours != null) {
+            if (intervalHours < 1) {
+                throw new InvalidParameterValueException("The interval must be at least 1 hour");
+            }
+            s.intervalHours = intervalHours;
+        }
+        if (enabled != null) {
+            s.enabled = enabled;
+            if (enabled && s.nextRun.before(new Date())) {
+                s.nextRun = new Date(System.currentTimeMillis() + 60_000L);
+            }
+        }
+        store.updateSchedule(s);
+        return store.scheduleByUuid(id);
+    }
+
+    @Override
+    public void deleteSchedule(String id) {
+        store.removeSchedule(accessibleSchedule(id).id);
+    }
+
+    @Override
+    public List<SiteConnectionStore.Maintenance> listMaintenance(String connectionId, boolean includePast) {
+        Date since = includePast ? new Date(System.currentTimeMillis() - 90L * 24 * 3600_000L) : new Date();
+        if (StringUtils.isNotBlank(connectionId)) {
+            return store.maintenance(findAccessible(connectionId).getId(), since, false);
+        }
+        Set<Long> visible = new HashSet<>();
+        for (SiteConnectionVO c : listConnections(null, null, null, null, null, null, null, null).first()) {
+            visible.add(c.getId());
+        }
+        List<SiteConnectionStore.Maintenance> out = new ArrayList<>();
+        for (SiteConnectionStore.Maintenance m : store.maintenance(null, since, false)) {
+            if (visible.contains(m.connectionId)) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public SiteConnectionScheduleResponse createScheduleResponse(SiteConnectionStore.Schedule s) {
+        SiteConnectionScheduleResponse r = new SiteConnectionScheduleResponse();
+        r.setId(s.uuid);
+        SiteConnectionVO c = connectionDao.findByIdIncludingRemoved(s.connectionId);
+        r.setConnectionId(c == null ? null : c.getUuid());
+        r.setAction(s.action);
+        r.setIntervalHours(s.intervalHours);
+        r.setEnabled(s.enabled);
+        r.setNextRun(s.nextRun);
+        r.setLastRun(s.lastRun);
+        r.setCreated(s.created);
+        return r;
+    }
+
+    @Override
+    public SiteConnectionMaintenanceResponse createMaintenanceResponse(SiteConnectionStore.Maintenance m) {
+        SiteConnectionMaintenanceResponse r = new SiteConnectionMaintenanceResponse();
+        r.setId(m.uuid);
+        SiteConnectionVO c = connectionDao.findByIdIncludingRemoved(m.connectionId);
+        if (c != null) {
+            r.setConnectionId(c.getUuid());
+            r.setConnectionName(c.getName());
+        }
+        r.setKind(m.kind);
+        r.setTitle(m.title);
+        r.setSummary(m.summary);
+        r.setStatus(m.status);
+        r.setStart(m.start);
+        r.setEnd(m.end);
+        r.setNotified(m.notified);
+        return r;
+    }
+
+    DomainVO domainOf(SiteConnectionVO c) {
+        return c.getDomainId() == null ? null : domainDao.findById(c.getDomainId());
+    }
+
+    @Override
+    public SiteConnectionVO findById(long id) {
+        return connectionDao.findByIdIncludingRemoved(id);
     }
 
     // ------------------------------------------------------------------ plans
@@ -788,6 +1265,28 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
                 r.setDomainPath(d.getPath());
             }
         }
+        String[] addr = addresses(c);
+        r.setIpv6Address(addr[1]);
+        r.setIpv6Prefix(addr[2]);
+        SiteConnectionStore.State st = store.getState(c.getId());
+        r.setState(st.state);
+        r.setStateReason(st.reason);
+        r.setStateChanged(st.changed);
+        r.setSessionConnected(st.sessionConnected);
+        r.setLastConnected(st.lastConnected);
+        r.setPingOk(st.pingOk);
+        r.setPingRtt(st.pingRttMs == null ? null : Math.round(st.pingRttMs * 10) / 10.0);
+        r.setLastPingOk(st.lastPingOk);
+        r.setPingTarget(StringUtils.defaultIfBlank(st.pingTarget, addr[0]));
+        r.setPreferPing(st.preferPing);
+        for (SiteConnectionStore.Maintenance m : store.maintenance(c.getId(), new Date(), false)) {
+            if (m.end == null || m.end.after(new Date())) {
+                r.setNextMaintenanceStart(m.start);
+                r.setNextMaintenanceEnd(m.end);
+                r.setNextMaintenance(m.title);
+                break;
+            }
+        }
         r.setAssignment(c.getAssignment().name());
         r.setAssignmentNote(c.getAssignmentNote());
         r.setLastSynced(c.getLastSynced());
@@ -876,6 +1375,14 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         cmds.add(ListSiteConnectionPlansCmd.class);
         cmds.add(ChangeSiteConnectionPlanCmd.class);
         cmds.add(CancelSiteConnectionCmd.class);
+        cmds.add(UpdateSiteConnectionCmd.class);
+        cmds.add(ListSiteConnectionMetricsCmd.class);
+        cmds.add(ListSiteConnectionUsageCmd.class);
+        cmds.add(CreateSiteConnectionScheduleCmd.class);
+        cmds.add(ListSiteConnectionSchedulesCmd.class);
+        cmds.add(UpdateSiteConnectionScheduleCmd.class);
+        cmds.add(DeleteSiteConnectionScheduleCmd.class);
+        cmds.add(ListSiteConnectionMaintenanceCmd.class);
         return cmds;
     }
 
@@ -886,6 +1393,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
 
     @Override
     public ConfigKey<?>[] getConfigKeys() {
-        return new ConfigKey<?>[] {SyncInterval, ActionTimeout, HaloClientId};
+        return new ConfigKey<?>[] {SyncInterval, ActionTimeout, HaloClientId, PingInterval, SessionInterval, SessionIntervalPreferPing,
+            OutageInterval, NotificationEmails, NotificationSignature, MetricsPort, MetricsAllowed, SyncDropPercent, CarrierCallsPerMinute};
     }
 }

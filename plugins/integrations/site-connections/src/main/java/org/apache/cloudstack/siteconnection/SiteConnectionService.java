@@ -38,6 +38,8 @@ public interface SiteConnectionService extends PluggableService {
     String EVENT_RESET = "SITECONNECTION.RESET";
     String EVENT_PLAN_CHANGE = "SITECONNECTION.PLAN.CHANGE";
     String EVENT_CANCEL = "SITECONNECTION.CANCEL";
+    String EVENT_UPDATE = "SITECONNECTION.UPDATE";
+    String EVENT_SCHEDULE = "SITECONNECTION.SCHEDULE";
 
     SiteConnectionProviderVO addProvider(String name, String type, String url, String username, String password, Boolean enabled);
 
@@ -74,4 +76,26 @@ public interface SiteConnectionService extends PluggableService {
     SiteConnectionJobResponse createJobResponse(SiteConnectionJobVO job);
 
     SiteConnectionVO findAccessible(String id);
+
+    SiteConnectionVO findById(long id);
+
+    SiteConnectionVO updateConnection(String id, Boolean preferPing, String pingTarget);
+
+    List<SiteConnectionStore.Sample> listMetrics(String id, List<String> metrics, Date from, Date to);
+
+    List<SiteConnectionStore.Usage> listUsage(String id, Date from, Date to);
+
+    SiteConnectionStore.Schedule createSchedule(String id, String action, int intervalHours, Date firstRun);
+
+    List<SiteConnectionStore.Schedule> listSchedules(String connectionId);
+
+    SiteConnectionStore.Schedule updateSchedule(String id, Integer intervalHours, Boolean enabled);
+
+    void deleteSchedule(String id);
+
+    List<SiteConnectionStore.Maintenance> listMaintenance(String connectionId, boolean includePast);
+
+    org.apache.cloudstack.siteconnection.api.response.SiteConnectionScheduleResponse createScheduleResponse(SiteConnectionStore.Schedule s);
+
+    org.apache.cloudstack.siteconnection.api.response.SiteConnectionMaintenanceResponse createMaintenanceResponse(SiteConnectionStore.Maintenance m);
 }

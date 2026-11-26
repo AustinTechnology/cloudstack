@@ -194,6 +194,7 @@ export default {
           }
           break
         case 'created':
+        case 'issue':
         case 'maintenance':
         case 'pending':
         case 'unsecure':

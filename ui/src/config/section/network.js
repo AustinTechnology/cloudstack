@@ -1672,14 +1672,16 @@ export default {
       permission: ['listSiteConnections'],
       searchFilters: ['type', 'domainid'],
       columns: () => {
-        const fields = ['name', 'status', 'type', 'technology', 'planname', 'primaryip', 'locationid']
+        const fields = ['name', 'state', 'status', 'type', 'technology', 'planname', 'primaryip', 'pingrtt', 'nextmaintenancestart', 'locationid']
         if (isAdminOrDomainAdmin(store.getters.userInfo.roletype)) {
           fields.push('domain')
         }
         return fields
       },
-      details: ['name', 'id', 'externalid', 'status', 'type', 'accesstype', 'technology', 'planname', 'speeddown', 'speedup',
-        'serviceidentifier', 'locationid', 'address', 'tags', 'providername', 'domainpath', 'assignment', 'assignmentnote', 'lastsynced', 'created'],
+      details: ['name', 'id', 'externalid', 'state', 'statereason', 'statechanged', 'lastconnected', 'status', 'type', 'accesstype', 'technology',
+        'planname', 'speeddown', 'speedup', 'serviceidentifier', 'locationid', 'address', 'primaryip', 'ipv6address', 'ipv6prefix', 'pingtarget',
+        'pingrtt', 'lastpingok', 'preferping', 'nextmaintenance', 'nextmaintenancestart', 'nextmaintenanceend', 'tags', 'providername', 'domainpath',
+        'assignment', 'assignmentnote', 'lastsynced', 'created'],
       tabs: [
         {
           name: 'details',
@@ -1693,6 +1695,15 @@ export default {
           name: 'siteconnection.diagnostics',
           component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionDiagnosticsTab.vue'))),
           show: (record) => { return record.status !== 'closed' }
+        },
+        {
+          name: 'siteconnection.metrics',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionMetricsTab.vue')))
+        },
+        {
+          name: 'siteconnection.schedules',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionSchedulesTab.vue'))),
+          show: (record) => { return record.status === 'active' && 'listSiteConnectionSchedules' in store.getters.apis }
         },
         {
           name: 'siteconnection.plan',
@@ -1721,6 +1732,14 @@ export default {
               params: { listall: true, details: 'min' }
             }
           },
+          show: () => { return isAdmin() }
+        },
+        {
+          api: 'updateSiteConnection',
+          icon: 'edit-outlined',
+          label: 'label.siteconnection.monitoring',
+          dataView: true,
+          args: ['preferping', 'pingtarget'],
           show: () => { return isAdmin() }
         },
         {

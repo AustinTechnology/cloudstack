@@ -87,4 +87,30 @@ public class CarbonDriverTest {
         assertTrue(CarbonDriver.DISRUPTIVE.contains("portreset"));
         assertFalse(CarbonDriver.DISRUPTIVE.contains("loopback"));
     }
+
+    @Test
+    public void lineStateMetrics() {
+        java.util.Map<String, Double> m = driver.metrics("linestate", "{\"id\": 1, \"status\": \"Completed\", \"output\": {\"operationalStatus\": \"Up\","
+                + "\"currentSyncRate\": {\"downstream\": 104000, \"upstream\": 41000}, \"attainableRate\": {\"downstream\": 120000, \"upstream\": 45000},"
+                + "\"noiseMarginAverage\": {\"downstream\": \"6.1 dB\", \"upstream\": \"8\"}, \"estimatedDistanceToNodeMeters\": 420}}");
+        assertEquals(Double.valueOf(104000), m.get("sync_down"));
+        assertEquals(Double.valueOf(45000), m.get("attainable_up"));
+        assertEquals(Double.valueOf(6.1), m.get("snr_down"));
+        assertEquals(Double.valueOf(1.0), m.get("line_up"));
+        assertEquals(Double.valueOf(420), m.get("distance_m"));
+        assertTrue(driver.metrics("loopback", "{}").isEmpty());
+    }
+
+    @Test
+    public void scheduledOutage() throws Exception {
+        org.apache.cloudstack.siteconnection.driver.Outage o = driver.outage("scheduledNbnOutages", "Scheduled",
+                mapper.readTree("{\"start_date\": \"2026-12-01 00:00:00\", \"end_date\": \"2026-12-01 06:00:00\", \"duration\": 360}"));
+        assertEquals("Scheduled", o.kind);
+        assertEquals("Scheduled NBN maintenance", o.title);
+        // 00:00 Melbourne summer time (UTC+11) is 13:00 UTC the previous day
+        assertEquals(java.time.Instant.parse("2026-11-30T13:00:00Z"), o.start.toInstant());
+        assertEquals(6 * 3600_000L, o.end.getTime() - o.start.getTime());
+        assertTrue(o.key.startsWith("scheduledNbnOutages:"));
+        assertEquals(java.time.Instant.parse("2026-11-26T11:44:12Z"), CarbonDriver.parseTime("2026-11-26T11:44:12Z").toInstant());
+    }
 }

@@ -134,6 +134,66 @@ public class SiteConnectionResponse extends BaseResponse {
     @Param(description = "When CloudStack first saw the connection")
     private Date created;
 
+    @SerializedName("state")
+    @Param(description = "Live state: Connected, Down, Issue, Maintenance, Unknown or Inactive")
+    private String state;
+
+    @SerializedName("statereason")
+    @Param(description = "Why the connection is in this state")
+    private String stateReason;
+
+    @SerializedName("statechanged")
+    @Param(description = "When the state last changed")
+    private Date stateChanged;
+
+    @SerializedName("sessionconnected")
+    @Param(description = "Carrier session check result")
+    private Boolean sessionConnected;
+
+    @SerializedName("lastconnected")
+    @Param(description = "When the carrier last reported the session up")
+    private Date lastConnected;
+
+    @SerializedName("pingok")
+    @Param(description = "Whether the last ping from the management server was answered")
+    private Boolean pingOk;
+
+    @SerializedName("pingrtt")
+    @Param(description = "Last ping round-trip time in ms")
+    private Double pingRtt;
+
+    @SerializedName("lastpingok")
+    @Param(description = "When ping last answered")
+    private Date lastPingOk;
+
+    @SerializedName("pingtarget")
+    @Param(description = "Address that is pinged")
+    private String pingTarget;
+
+    @SerializedName("preferping")
+    @Param(description = "Check the carrier session less often while ping answers")
+    private Boolean preferPing;
+
+    @SerializedName("ipv6address")
+    @Param(description = "IPv6 WAN address (IA_NA)")
+    private String ipv6Address;
+
+    @SerializedName("ipv6prefix")
+    @Param(description = "Delegated IPv6 prefix (IA_PD)")
+    private String ipv6Prefix;
+
+    @SerializedName("nextmaintenance")
+    @Param(description = "Current or next carrier outage or maintenance")
+    private String nextMaintenance;
+
+    @SerializedName("nextmaintenancestart")
+    @Param(description = "Start of the current or next maintenance")
+    private Date nextMaintenanceStart;
+
+    @SerializedName("nextmaintenanceend")
+    @Param(description = "End of the current or next maintenance")
+    private Date nextMaintenanceEnd;
+
     public SiteConnectionResponse() {
         setObjectName("siteconnection");
     }
@@ -352,5 +412,125 @@ public class SiteConnectionResponse extends BaseResponse {
 
     public Date getCreated() {
         return created;
+    }
+
+    public void setState(String state) {
+        this.state = state;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public void setStateReason(String stateReason) {
+        this.stateReason = stateReason;
+    }
+
+    public String getStateReason() {
+        return stateReason;
+    }
+
+    public void setStateChanged(Date stateChanged) {
+        this.stateChanged = stateChanged;
+    }
+
+    public Date getStateChanged() {
+        return stateChanged;
+    }
+
+    public void setSessionConnected(Boolean sessionConnected) {
+        this.sessionConnected = sessionConnected;
+    }
+
+    public Boolean getSessionConnected() {
+        return sessionConnected;
+    }
+
+    public void setLastConnected(Date lastConnected) {
+        this.lastConnected = lastConnected;
+    }
+
+    public Date getLastConnected() {
+        return lastConnected;
+    }
+
+    public void setPingOk(Boolean pingOk) {
+        this.pingOk = pingOk;
+    }
+
+    public Boolean getPingOk() {
+        return pingOk;
+    }
+
+    public void setPingRtt(Double pingRtt) {
+        this.pingRtt = pingRtt;
+    }
+
+    public Double getPingRtt() {
+        return pingRtt;
+    }
+
+    public void setLastPingOk(Date lastPingOk) {
+        this.lastPingOk = lastPingOk;
+    }
+
+    public Date getLastPingOk() {
+        return lastPingOk;
+    }
+
+    public void setPingTarget(String pingTarget) {
+        this.pingTarget = pingTarget;
+    }
+
+    public String getPingTarget() {
+        return pingTarget;
+    }
+
+    public void setPreferPing(Boolean preferPing) {
+        this.preferPing = preferPing;
+    }
+
+    public Boolean getPreferPing() {
+        return preferPing;
+    }
+
+    public void setIpv6Address(String ipv6Address) {
+        this.ipv6Address = ipv6Address;
+    }
+
+    public String getIpv6Address() {
+        return ipv6Address;
+    }
+
+    public void setIpv6Prefix(String ipv6Prefix) {
+        this.ipv6Prefix = ipv6Prefix;
+    }
+
+    public String getIpv6Prefix() {
+        return ipv6Prefix;
+    }
+
+    public void setNextMaintenance(String nextMaintenance) {
+        this.nextMaintenance = nextMaintenance;
+    }
+
+    public String getNextMaintenance() {
+        return nextMaintenance;
+    }
+
+    public void setNextMaintenanceStart(Date nextMaintenanceStart) {
+        this.nextMaintenanceStart = nextMaintenanceStart;
+    }
+
+    public Date getNextMaintenanceStart() {
+        return nextMaintenanceStart;
+    }
+
+    public void setNextMaintenanceEnd(Date nextMaintenanceEnd) {
+        this.nextMaintenanceEnd = nextMaintenanceEnd;
+    }
+
+    public Date getNextMaintenanceEnd() {
+        return nextMaintenanceEnd;
     }
 }
