@@ -300,5 +300,14 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
     @Override
     public void deleteZone(DnsServer s, DnsZone z) throws DnsProviderException { throw new DnsProviderException("Use unmanage to unlink a Cloudflare zone"); }
     @Override
-    public String deleteRecord(DnsServer s, DnsZone z, DnsRecord rec) throws DnsProviderException { throw new DnsProviderException("Deletion by name/type is not supported for Cloudflare records"); }
+    public String deleteRecord(DnsServer server, DnsZone zone, DnsRecord record) throws DnsProviderException {
+        String uid = id(record.getExternalId());
+        String path = recordsPath(server, zone) + "/" + uid;
+        String name = fqdn(zone, record.getName());
+        verifyRecord(request(server, "GET", path, null).get("result"), uid, name, record.getType().name());
+        if (!uid.equals(request(server, "DELETE", path, null).path("result").path("id").asText())) {
+            throw new DnsProviderException("Cloudflare did not confirm deletion of the selected record; refresh before retrying");
+        }
+        return name;
+    }
 }

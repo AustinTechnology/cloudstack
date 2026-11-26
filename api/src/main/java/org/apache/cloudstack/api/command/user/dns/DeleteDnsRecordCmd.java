@@ -55,6 +55,11 @@ public class DeleteDnsRecordCmd extends BaseAsyncCmd {
     @Parameter(name = ApiConstants.TYPE, type = CommandType.STRING, required = true)
     private String type;
 
+    @Parameter(name = "externalid", type = CommandType.STRING, description = "Exact record ID from listDnsRecords; required for Cloudflare only")
+    private String externalId;
+
+    public String getExternalId() { return externalId; }
+
     // Getters
     public DnsRecord.RecordType getType() {
         DnsRecord.RecordType dnsRecordType = EnumUtils.getEnumIgnoreCase(DnsRecord.RecordType.class, type);

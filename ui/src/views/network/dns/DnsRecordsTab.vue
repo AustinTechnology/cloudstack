@@ -51,8 +51,8 @@
             <tooltip-button
               v-if="record.externalid && 'updateDnsRecord' in $store.getters.apis"
               :tooltip="$t('label.edit')" icon="edit-outlined" @click="() => { editRecord = record; showAddForm = true }" />
-            <a-popconfirm v-if="!record.externalid"
-              :title="$t('message.confirm.delete.dns.record')"
+            <a-popconfirm v-if="'deleteDnsRecord' in $store.getters.apis"
+              :title="`${$t('message.confirm.delete.dns.record')} ${record.name} ${record.type}: ${(record.contents || []).join(', ')}`"
               @confirm="handleDeleteRecord(record)"
               :okText="$t('label.yes')"
               :cancelText="$t('label.no')">
@@ -198,6 +198,8 @@ export default {
         type: record.type
       }
 
+      if (record.externalid) params.externalid = record.externalid
+
       postAPI('deleteDnsRecord', params).then(response => {
         const jobId = response?.deletednsrecordresponse?.jobid
         if (!jobId) {
@@ -218,10 +220,11 @@ export default {
               message: this.$t('message.success.delete.dns.record'),
               description: `${this.$t('message.success.delete.dns.record')} ${record.name}`
             })
-            this.records = this.records.filter(r => !(r.name === record.name && r.type === record.type))
+            if (params.dnszoneid === this.resource.id) this.fetchData()
             this.deleteLoading = false
           },
           errorMethod: () => {
+            if (params.dnszoneid === this.resource.id) this.fetchData()
             this.deleteLoading = false
           },
           loadingMessage: `${this.$t('label.dns.delete.record')} ${record.name} ${this.$t('label.in.progress')}`,

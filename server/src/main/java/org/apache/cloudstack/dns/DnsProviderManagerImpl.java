@@ -636,9 +636,16 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         if (server == null) {
             throw new CloudRuntimeException("The underlying DNS server for this DNS Record is missing.");
         }
+        if (cmd.getExternalId() != null && server.getProviderType() != DnsProviderType.Cloudflare) {
+            throw new InvalidParameterValueException("This DNS provider does not support deletion by record ID");
+        }
+        if (cmd.getExternalId() == null && server.getProviderType() == DnsProviderType.Cloudflare) {
+            throw new InvalidParameterValueException("Cloudflare deletion requires the externalid from listDnsRecords");
+        }
         DnsRecord.RecordType recordType = cmd.getType();
         try {
             DnsRecord record = new DnsRecord();
+            record.setExternalId(cmd.getExternalId());
             record.setName(cmd.getName());
             record.setType(recordType);
             DnsProvider provider = getProviderByType(server.getProviderType());
