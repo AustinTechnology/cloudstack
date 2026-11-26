@@ -21,6 +21,8 @@ import java.util.UUID;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
+import javax.persistence.EnumType;
+import javax.persistence.Enumerated;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
@@ -102,7 +104,8 @@ public class SiteConnectionVO implements Identity, InternalIdentity {
     private Long domainId;
 
     @Column(name = "assignment")
-    private String assignment = Assignment.NONE.name();
+    @Enumerated(EnumType.STRING)
+    private Assignment assignment = Assignment.NONE;
 
     @Column(name = "assignment_note")
     private String assignmentNote;
@@ -166,8 +169,8 @@ public class SiteConnectionVO implements Identity, InternalIdentity {
     public void setDetails(String details) { this.details = details; }
     public Long getDomainId() { return domainId; }
     public void setDomainId(Long domainId) { this.domainId = domainId; }
-    public Assignment getAssignment() { return assignment == null ? Assignment.NONE : Assignment.valueOf(assignment); }
-    public void setAssignment(Assignment assignment) { this.assignment = assignment.name(); }
+    public Assignment getAssignment() { return assignment == null ? Assignment.NONE : assignment; }
+    public void setAssignment(Assignment assignment) { this.assignment = assignment; }
     public String getAssignmentNote() { return assignmentNote; }
     public void setAssignmentNote(String assignmentNote) { this.assignmentNote = assignmentNote; }
     public Date getLastSynced() { return lastSynced; }

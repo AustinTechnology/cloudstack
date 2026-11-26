@@ -1663,6 +1663,130 @@ export default {
           groupMap: (selection) => { return selection.map(x => { return { id: x } }) }
         }
       ]
+    },
+    {
+      name: 'siteconnection',
+      title: 'label.site.connections',
+      icon: 'wifi-outlined',
+      docHelp: '',
+      permission: ['listSiteConnections'],
+      searchFilters: ['type', 'domainid'],
+      columns: () => {
+        const fields = ['name', 'status', 'type', 'technology', 'planname', 'primaryip', 'locationid']
+        if (isAdminOrDomainAdmin(store.getters.userInfo.roletype)) {
+          fields.push('domain')
+        }
+        return fields
+      },
+      details: ['name', 'id', 'externalid', 'status', 'type', 'accesstype', 'technology', 'planname', 'speeddown', 'speedup',
+        'serviceidentifier', 'locationid', 'address', 'tags', 'providername', 'domainpath', 'assignment', 'assignmentnote', 'lastsynced', 'created'],
+      tabs: [
+        {
+          name: 'details',
+          component: shallowRef(defineAsyncComponent(() => import('@/components/view/DetailsTab.vue')))
+        },
+        {
+          name: 'siteconnection.addresses',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionInfoTab.vue')))
+        },
+        {
+          name: 'siteconnection.diagnostics',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionDiagnosticsTab.vue'))),
+          show: (record) => { return record.status !== 'closed' }
+        },
+        {
+          name: 'siteconnection.plan',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionPlanTab.vue')))
+        }
+      ],
+      actions: [
+        {
+          api: 'syncSiteConnections',
+          icon: 'sync-outlined',
+          label: 'label.siteconnection.sync',
+          message: 'message.siteconnection.sync',
+          listView: true,
+          show: () => { return isAdmin() }
+        },
+        {
+          api: 'assignSiteConnection',
+          icon: 'team-outlined',
+          label: 'label.siteconnection.assign',
+          message: 'message.siteconnection.assign',
+          dataView: true,
+          args: ['domainid'],
+          mapping: {
+            domainid: {
+              api: 'listDomains',
+              params: { listall: true, details: 'min' }
+            }
+          },
+          show: () => { return isAdmin() }
+        },
+        {
+          api: 'cancelSiteConnection',
+          icon: 'stop-outlined',
+          label: 'label.siteconnection.cancel',
+          message: 'message.siteconnection.cancel',
+          dataView: true,
+          args: ['closedate', 'reason'],
+          show: (record) => { return isAdmin() && record.status === 'active' }
+        }
+      ]
+    },
+    {
+      name: 'siteconnectionprovider',
+      title: 'label.site.connection.providers',
+      icon: 'api-outlined',
+      permission: ['listSiteConnectionProviders'],
+      columns: ['name', 'providertype', 'enabled', 'connectioncount', 'lastsync', 'lastsyncresult'],
+      details: ['name', 'id', 'providertype', 'url', 'username', 'enabled', 'connectioncount', 'lastsync', 'lastsyncresult', 'created'],
+      related: [{
+        name: 'siteconnection',
+        title: 'label.site.connections',
+        param: 'providerid'
+      }],
+      actions: [
+        {
+          api: 'addSiteConnectionProvider',
+          icon: 'plus-outlined',
+          label: 'label.siteconnection.add.provider',
+          listView: true,
+          args: ['name', 'providertype', 'url', 'username', 'password', 'enabled'],
+          mapping: {
+            providertype: {
+              options: ['carbon']
+            }
+          }
+        },
+        {
+          api: 'updateSiteConnectionProvider',
+          icon: 'edit-outlined',
+          label: 'label.siteconnection.update.provider',
+          dataView: true,
+          args: ['name', 'url', 'username', 'password', 'enabled']
+        },
+        {
+          api: 'syncSiteConnections',
+          icon: 'sync-outlined',
+          label: 'label.siteconnection.sync',
+          message: 'message.siteconnection.sync',
+          dataView: true,
+          args: ['providerid'],
+          mapping: {
+            providerid: {
+              value: (record) => { return record.id }
+            }
+          }
+        },
+        {
+          api: 'deleteSiteConnectionProvider',
+          icon: 'delete-outlined',
+          label: 'label.siteconnection.delete.provider',
+          message: 'message.siteconnection.delete.provider',
+          dataView: true
+        }
+      ]
     }
   ]
 }

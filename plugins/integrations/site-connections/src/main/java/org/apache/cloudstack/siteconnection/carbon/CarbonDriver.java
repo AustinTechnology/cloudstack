@@ -39,6 +39,7 @@ import org.apache.cloudstack.siteconnection.driver.ActionResult;
 import org.apache.cloudstack.siteconnection.driver.PlanOptions;
 import org.apache.cloudstack.siteconnection.driver.RemoteService;
 import org.apache.cloudstack.siteconnection.driver.SiteConnectionDriver;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import com.cloud.utils.component.AdapterBase;
@@ -69,7 +70,8 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NEVER).build();
-    private final Map<Long, Session> sessions = new ConcurrentHashMap<>();
+    /** Keyed by API URL, username and password, so validation and later calls share one login (Carbon rate-limits logins). */
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
 
     private static class Session {
         final String token;
@@ -131,27 +133,26 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
         // Renew an hour early, or halfway for short tokens.
         long margin = Math.min(3600, expiresIn / 2);
         Session s = new Session(r.body.get("accessToken").asText(), System.currentTimeMillis() + (expiresIn - margin) * 1000L);
-        sessions.put(p.getId(), s);
+        sessions.put(sessionKey(p), s);
         return s;
     }
 
+    private String sessionKey(SiteConnectionProviderVO p) {
+        return base(p) + "|" + p.getUsername() + "|" + DigestUtils.sha256Hex(StringUtils.defaultString(p.getPassword()));
+    }
+
     private String token(SiteConnectionProviderVO p) {
-        Session s = sessions.get(p.getId());
+        Session s = sessions.get(sessionKey(p));
         if (s == null || System.currentTimeMillis() > s.expiresAtMillis) {
             s = login(p);
         }
         return s.token;
     }
 
-    /** Forget the cached session, e.g. after the credentials change. */
-    public void forget(long providerId) {
-        sessions.remove(providerId);
-    }
-
     CarbonResponse call(SiteConnectionProviderVO p, String method, String path, JsonNode body) {
         CarbonResponse r = send(p, method, path, body, token(p));
         if (r.status == 401) {
-            sessions.remove(p.getId());
+            sessions.remove(sessionKey(p));
             r = send(p, method, path, body, token(p));
         }
         return r;
@@ -202,8 +203,6 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
 
     @Override
     public void validate(SiteConnectionProviderVO provider) {
-        sessions.remove(provider.getId());
-        login(provider);
         require(call(provider, "GET", "/carbon/services?page=1&per_page=1", null), "service list");
     }
 
