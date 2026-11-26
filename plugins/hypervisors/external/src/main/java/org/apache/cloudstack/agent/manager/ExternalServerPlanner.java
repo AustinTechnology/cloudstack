@@ -113,13 +113,25 @@ public class ExternalServerPlanner extends AdapterBase implements DeploymentPlan
 
         String haVmTag = (String)vmProfile.getParameter(VirtualMachineProfile.Param.HaTag);
 
+        // The avoid set carries what the deployment manager excluded: dedicated pods, clusters and hosts the
+        // owner may not use, explicit dedication, disabled resources and hosts already tried. Honour it as the
+        // other planners do.
+        Long lastHostClusterId = null;
         if (vm.getLastHostId() != null) {
             HostVO h = hostDao.findById(vm.getLastHostId());
-            DataCenter dc = dcDao.findById(h.getDataCenterId());
-            Pod pod = podDao.findById(h.getPodId());
-            Cluster c = clusterDao.findById(h.getClusterId());
-            logger.debug("Start external {} on last used {}", vm, h);
-            return new DeployDestination(dc, pod, c, h);
+            if (h != null && !avoid.shouldAvoid(h)) {
+                DataCenter dc = dcDao.findById(h.getDataCenterId());
+                Pod pod = podDao.findById(h.getPodId());
+                Cluster c = clusterDao.findById(h.getClusterId());
+                logger.debug("Start external {} on last used {}", vm, h);
+                return new DeployDestination(dc, pod, c, h);
+            }
+            if (h != null) {
+                // The instance exists in the external system behind its last host's cluster, so it can only
+                // move to another host of that cluster.
+                lastHostClusterId = h.getClusterId();
+                logger.debug("Last used {} of external {} is in the avoid set; looking at the other hosts of its cluster", h, vm);
+            }
         }
 
         String hostTag = null;
@@ -150,12 +162,16 @@ public class ExternalServerPlanner extends AdapterBase implements DeploymentPlan
         } else if (plan.getPodId() != null) {
             clusterIds.removeIf(clusterId -> !plan.getPodId().equals(clusterDao.findById(clusterId).getPodId()));
         }
+        if (lastHostClusterId != null) {
+            clusterIds.retainAll(List.of(lastHostClusterId));
+        }
         logger.debug("Found {} clusters associated with {}", clusterIds.size(), fromIso ? "extensions that create from an ISO" : extensionVO);
         HostVO target = null;
         List<HostVO> hosts;
         for (Long clusterId : clusterIds) {
             hosts = resourceMgr.listAllUpAndEnabledHosts(Host.Type.Routing, clusterId, null,
                     vm.getDataCenterId());
+            hosts.removeIf(host -> avoid.shouldAvoid(host));
             if (plan.getHostId() != null) {
                 hosts.removeIf(host -> host.getId() != plan.getHostId());
             }
