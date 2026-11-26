@@ -60,7 +60,10 @@ public class ListDnsServersCmd  extends BaseListAccountResourcesCmd {
     }
 
     public DnsProviderType getProviderType() {
-        DnsProviderType dnsProviderType = EnumUtils.getEnumIgnoreCase(DnsProviderType.class, providerType, DnsProviderType.PowerDNS);
+        if (providerType == null) {
+            return null; // No provider filter requested.
+        }
+        DnsProviderType dnsProviderType = EnumUtils.getEnumIgnoreCase(DnsProviderType.class, providerType);
         if (dnsProviderType == null) {
             throw new InvalidParameterValueException(String.format("Invalid value passed for provider type, valid values are: %s",
                     EnumUtils.listValues(DnsProviderType.values())));

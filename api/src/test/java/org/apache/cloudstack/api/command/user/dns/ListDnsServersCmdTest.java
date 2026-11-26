@@ -46,7 +46,7 @@ public class ListDnsServersCmdTest extends BaseDnsCmdTest {
     public void testGetProviderTypeNull() throws Exception {
         ListDnsServersCmd cmd = createCmd();
         setField(cmd, "providerType", null);
-        assertEquals(DnsProviderType.PowerDNS, cmd.getProviderType());
+        org.junit.Assert.assertNull(cmd.getProviderType());
     }
 
     @Test

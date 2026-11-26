@@ -100,6 +100,7 @@ import com.cloud.utils.StringUtils;
 import com.cloud.utils.UriUtils;
 import com.cloud.utils.component.ManagerBase;
 import com.cloud.utils.component.PluggableService;
+import com.cloud.utils.db.SearchCriteria;
 import com.cloud.utils.db.GlobalLock;
 import com.cloud.utils.db.Filter;
 import com.cloud.utils.db.Transaction;
@@ -305,6 +306,26 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         Account caller = CallContext.current().getCallingAccount();
         Set<Long> parentDomainIds = domainDao.getDomainParentIds(caller.getDomainId());
         Filter searchFilter = new Filter(DnsServerVO.class, ApiConstants.ID, true, cmd.getStartIndex(), cmd.getPageSizeVal());
+        if (accountMgr.isRootAdmin(caller.getId())) {
+            SearchCriteria<DnsServerVO> sc = dnsServerDao.createSearchCriteria();
+            sc.addAnd("state", SearchCriteria.Op.EQ, DnsServer.State.Enabled);
+            if (cmd.getId() != null) { sc.addAnd("id", SearchCriteria.Op.EQ, cmd.getId()); }
+            if (cmd.getProviderType() != null) { sc.addAnd("providerType", SearchCriteria.Op.EQ, cmd.getProviderType()); }
+            if (cmd.getKeyword() != null) { sc.addAnd("name", SearchCriteria.Op.LIKE, "%" + cmd.getKeyword() + "%"); }
+            if (cmd.getAccountName() != null) {
+                if (cmd.getDomainId() == null) { throw new InvalidParameterValueException("Specify the account's domain"); }
+                Account owner = accountDao.findActiveAccount(cmd.getAccountName(), cmd.getDomainId());
+                if (owner == null) { return new Pair<>(java.util.Collections.emptyList(), 0); }
+                sc.addAnd("accountId", SearchCriteria.Op.EQ, owner.getId());
+            } else if (cmd.getDomainId() != null) {
+                if (cmd.isRecursive()) {
+                    sc.addAnd("domainId", SearchCriteria.Op.IN, domainDao.getDomainAndChildrenIds(cmd.getDomainId()).toArray());
+                } else {
+                    sc.addAnd("domainId", SearchCriteria.Op.EQ, cmd.getDomainId());
+                }
+            }
+            return dnsServerDao.searchAndCount(sc, searchFilter);
+        }
         return dnsServerDao.searchDnsServer(cmd.getId(), caller.getAccountId(), parentDomainIds, cmd.getProviderType(), cmd.getKeyword(), searchFilter);
     }
 
@@ -550,13 +571,14 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
             }
             accountMgr.checkAccess(caller, null, true, dnsServer);
         }
-        List<Long> ownDnsServerIds = dnsServerDao.listDnsServerIdsByAccountId(caller.getAccountId());
+        Long ownerId = accountMgr.isRootAdmin(caller.getId()) ? null : Long.valueOf(caller.getAccountId());
+        List<Long> ownDnsServerIds = ownerId == null ? java.util.Collections.emptyList() : dnsServerDao.listDnsServerIdsByAccountId(ownerId);
         String keyword = cmd.getKeyword();
         if (cmd.getName() != null) {
             keyword = cmd.getName();
         }
         Filter searchFilter = new Filter(DnsZoneVO.class, ApiConstants.ID, true, cmd.getStartIndex(), cmd.getPageSizeVal());
-        return dnsZoneDao.searchZones(cmd.getId(), caller.getAccountId(), ownDnsServerIds, cmd.getDnsServerId(), keyword, searchFilter);
+        return dnsZoneDao.searchZones(cmd.getId(), ownerId, ownDnsServerIds, cmd.getDnsServerId(), keyword, searchFilter);
     }
 
     @Override
