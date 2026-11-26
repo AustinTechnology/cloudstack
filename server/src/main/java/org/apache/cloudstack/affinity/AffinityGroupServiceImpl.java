@@ -47,7 +47,6 @@ import com.cloud.kubernetes.cluster.KubernetesServiceHelper;
 import com.cloud.utils.component.ComponentContext;
 import com.cloud.exception.InvalidParameterValueException;
 import com.cloud.exception.PermissionDeniedException;
-import com.cloud.hypervisor.Hypervisor;
 import com.cloud.user.Account;
 import com.cloud.user.AccountManager;
 import com.cloud.user.DomainManager;
@@ -446,13 +445,6 @@ public class AffinityGroupServiceImpl extends ManagerBase implements AffinityGro
         } catch (NoSuchBeanDefinitionException ignored) {
             logger.debug("No KubernetesServiceHelper bean found");
         }
-        if (Hypervisor.HypervisorType.External.equals(vmInstance.getHypervisorType())) {
-            logger.error("Update VM Affinity Group not supported for {} as it is {} hypervisor instance",
-                    vmInstance, Hypervisor.HypervisorType.External.name());
-            throw new InvalidParameterValueException(String.format("Operation not supported for instance: %s",
-                    vmInstance.getName()));
-        }
-
         // Check that the VM is stopped
         if (!vmInstance.getState().equals(State.Stopped)) {
             logger.warn("Unable to update affinity groups of the virtual machine " + vmInstance.toString() + " in state " + vmInstance.getState());

@@ -277,6 +277,19 @@ public class AffinityGroupServiceImplTest {
         _affinityService.updateVMAffinityGroups(10L, affinityGroupIds);
     }
 
+    @Test
+    public void updateAffinityGroupExternalVMStopped() {
+        UserVmVO vm = new UserVmVO(11L, "test", "test", 101L, HypervisorType.External, 21L, false, false, DOMAIN_ID, 200L, 1, 5L, "", null, null, "test");
+        vm.setState(VirtualMachine.State.Stopped);
+        when(_vmDao.findById(11L)).thenReturn(vm);
+
+        List<Long> affinityGroupIds = new ArrayList<Long>();
+        affinityGroupIds.add(20L);
+
+        assertNotNull(_affinityService.updateVMAffinityGroups(11L, affinityGroupIds));
+        Mockito.verify(_affinityGroupVMMapDao).updateMap(11L, affinityGroupIds);
+    }
+
     @Configuration
     @ComponentScan(basePackageClasses = {AffinityGroupServiceImpl.class, ActionEventUtils.class}, includeFilters = {@Filter(value = TestConfiguration.Library.class, type = FilterType.CUSTOM)}, useDefaultFilters = false)
     public static class TestConfiguration extends SpringUtils.CloudStackTestConfiguration {
