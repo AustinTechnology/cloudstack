@@ -1,0 +1,71 @@
+-- Site Connections tables. Applied idempotently by SiteConnectionManagerImpl at start-up
+-- (fork-only; not wired into the CloudStack upgrade path). Times are UTC.
+CREATE TABLE IF NOT EXISTS `cloud`.`site_connection_provider` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `provider_type` varchar(32) NOT NULL,
+  `url` varchar(255) NOT NULL,
+  `username` varchar(255) DEFAULT NULL,
+  `password` varchar(1024) DEFAULT NULL,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `last_sync` datetime DEFAULT NULL,
+  `last_sync_result` varchar(1024) DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `removed` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uc_site_connection_provider__uuid` (`uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `cloud`.`site_connection` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `provider_id` bigint unsigned NOT NULL,
+  `external_id` varchar(64) NOT NULL,
+  `name` varchar(512) DEFAULT NULL,
+  `connection_type` varchar(16) NOT NULL,
+  `access_type` varchar(32) DEFAULT NULL,
+  `technology` varchar(32) DEFAULT NULL,
+  `status` varchar(32) DEFAULT NULL,
+  `plan_name` varchar(255) DEFAULT NULL,
+  `speed_down` int DEFAULT NULL,
+  `speed_up` int DEFAULT NULL,
+  `service_identifier` varchar(64) DEFAULT NULL,
+  `location_id` varchar(32) DEFAULT NULL,
+  `address` varchar(512) DEFAULT NULL,
+  `tags` varchar(1024) DEFAULT NULL,
+  `ip_addresses` varchar(1024) DEFAULT NULL,
+  `details` mediumtext,
+  `domain_id` bigint unsigned DEFAULT NULL,
+  `assignment` varchar(16) NOT NULL DEFAULT 'NONE',
+  `assignment_note` varchar(512) DEFAULT NULL,
+  `last_synced` datetime DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `removed` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uc_site_connection__uuid` (`uuid`),
+  UNIQUE KEY `uc_site_connection__provider_external` (`provider_id`, `external_id`),
+  KEY `i_site_connection__domain_id` (`domain_id`),
+  KEY `i_site_connection__location_id` (`location_id`),
+  CONSTRAINT `fk_site_connection__provider_id` FOREIGN KEY (`provider_id`) REFERENCES `site_connection_provider` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `cloud`.`site_connection_job` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `connection_id` bigint unsigned NOT NULL,
+  `action` varchar(64) NOT NULL,
+  `action_name` varchar(128) DEFAULT NULL,
+  `external_ref` varchar(64) DEFAULT NULL,
+  `state` varchar(32) NOT NULL,
+  `result` varchar(64) DEFAULT NULL,
+  `output` mediumtext,
+  `user_id` bigint unsigned DEFAULT NULL,
+  `account_id` bigint unsigned DEFAULT NULL,
+  `created` datetime NOT NULL,
+  `completed` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uc_site_connection_job__uuid` (`uuid`),
+  KEY `i_site_connection_job__connection_id` (`connection_id`),
+  CONSTRAINT `fk_site_connection_job__connection_id` FOREIGN KEY (`connection_id`) REFERENCES `site_connection` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
