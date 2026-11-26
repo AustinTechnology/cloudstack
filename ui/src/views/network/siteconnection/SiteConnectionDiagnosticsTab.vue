@@ -98,6 +98,7 @@ export default {
       loadingActions: false,
       loadingJobs: false,
       running: null,
+      refreshTimer: null,
       columns: [
         { title: this.$t('label.action'), dataIndex: 'actionname' },
         { title: this.$t('label.state'), dataIndex: 'state' },
@@ -109,6 +110,9 @@ export default {
   },
   created () {
     this.fetchAll()
+  },
+  beforeUnmount () {
+    clearTimeout(this.refreshTimer)
   },
   watch: {
     resource: {
@@ -141,6 +145,11 @@ export default {
       this.loadingJobs = true
       getAPI('listSiteConnectionJobs', { siteconnectionid: this.resource.id }).then(json => {
         this.jobs = json.listsiteconnectionjobsresponse.siteconnectionjob || []
+        clearTimeout(this.refreshTimer)
+        if (this.jobs.some(j => j.state === 'Running' || j.state === 'TimedOut')) {
+          // the carrier is still working on a queued test; listing reads it again
+          this.refreshTimer = setTimeout(() => this.fetchJobs(), 15000)
+        }
       }).catch(error => {
         this.$notifyError(error)
       }).finally(() => {

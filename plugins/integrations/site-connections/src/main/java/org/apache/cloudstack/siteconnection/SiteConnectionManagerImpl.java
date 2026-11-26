@@ -104,6 +104,8 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     public static final ConfigKey<String> HaloClientId = new ConfigKey<>("Advanced", String.class, "halo.client.id", "",
             "HaloPSA client ID of the customer this domain belongs to (Halo is the customer source of truth).", true, ConfigKey.Scope.Domain);
 
+    private static final Set<String> QUEUE_STATUSES = Set.of("waitingtobequeued", "queued", "inprogress", "pending", "running");
+
     private static final String SCHEMA = "/org/apache/cloudstack/siteconnection/schema.sql";
 
     @Inject
@@ -637,7 +639,36 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             throw new InvalidParameterValueException("Pass siteconnectionid or id");
         }
         SiteConnectionVO c = findAccessible(connectionId);
+        List<SiteConnectionJobVO> jobs = jobDao.listByConnection(c.getId(), 50);
+        refreshUnfinished(c, jobs);
         return jobDao.listByConnection(c.getId(), 50);
+    }
+
+    /** Carrier tests can sit in a queue longer than the API waits; read unfinished runs from the last day again. */
+    private void refreshUnfinished(SiteConnectionVO c, List<SiteConnectionJobVO> jobs) {
+        long dayAgo = System.currentTimeMillis() - 24L * 3600 * 1000;
+        SiteConnectionProviderVO p = null;
+        for (SiteConnectionJobVO j : jobs) {
+            // Also catch runs recorded as Completed while the carrier still reported a queue status (before that was fixed).
+            boolean unfinished = "Running".equals(j.getState()) || "TimedOut".equals(j.getState())
+                    || "Completed".equals(j.getState()) && QUEUE_STATUSES.contains(StringUtils.defaultString(j.getResult()).toLowerCase(Locale.ROOT));
+            if (!unfinished || StringUtils.isBlank(j.getExternalRef()) || j.getCreated().getTime() < dayAgo) {
+                continue;
+            }
+            try {
+                if (p == null) {
+                    p = providerOf(c);
+                }
+                ActionResult r = driver(p.getProviderType()).pollAction(p, c, j.getExternalRef());
+                if (r.isFinished()) {
+                    record(j, r, true);
+                } else if (!"TimedOut".equals(j.getState())) {
+                    record(j, r, false);
+                }
+            } catch (RuntimeException e) {
+                logger.debug("Could not refresh site connection run {}: {}", j.getUuid(), e.getMessage());
+            }
+        }
     }
 
     // ------------------------------------------------------------------ plans

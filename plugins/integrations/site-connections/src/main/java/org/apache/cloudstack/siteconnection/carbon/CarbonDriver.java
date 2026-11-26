@@ -59,6 +59,8 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
     static final String DEFAULT_URL = "https://api.carbon.aussiebroadband.com.au";
 
     /** Tests that interrupt the service. Everything else Carbon lists is treated as read-only. */
+    static final Set<String> FINAL_STATUSES = Set.of("completed", "complete", "passed", "success", "succeeded");
+
     static final Set<String> DISRUPTIVE = Set.of("kick", "portreset", "dpuportreset", "ncdportreset", "ncdreset", "stabilityprofile");
 
     /** Carbon service fields kept as connection details (cost and billing fields are left out). */
@@ -382,12 +384,15 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
         res.externalRef = text(t, "id");
         String status = StringUtils.defaultString(text(t, "status"));
         String lower = status.toLowerCase(Locale.ROOT).replace(" ", "");
-        if (lower.isEmpty() || lower.equals("inprogress") || lower.equals("pending") || lower.equals("queued") || lower.equals("running")) {
-            res.state = "Running";
-        } else if (lower.contains("fail") || lower.contains("error")) {
+        // Carbon queues tests (WaitingToBeQueued, Queued, InProgress...); a test is only finished once completed_at is set
+        // or it reports a final status.
+        boolean finished = t.hasNonNull("completed_at") || FINAL_STATUSES.contains(lower);
+        if (lower.contains("fail") || lower.contains("error") || lower.contains("cancel")) {
             res.state = "Failed";
-        } else {
+        } else if (finished) {
             res.state = "Completed";
+        } else {
+            res.state = "Running";
         }
         res.result = StringUtils.defaultIfBlank(text(t, "result"), status);
         res.outputJson = t.toString();

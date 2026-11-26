@@ -71,7 +71,11 @@ public class CarbonDriverTest {
         assertEquals("Running", running.state);
         assertEquals("2", running.externalRef);
         assertFalse(running.isFinished());
-        ActionResult done = driver.fromTest(mapper.readTree("{\"id\": 2, \"status\": \"Completed\", \"result\": \"Passed\"}"));
+        ActionResult queued = driver.fromTest(mapper.readTree("{\"id\": 25428353, \"type\": \"Loopback\", \"status\": \"WaitingToBeQueued\","
+                + "\"result\": null, \"completed_at\": null}"));
+        assertEquals("Running", queued.state);
+        assertFalse(queued.isFinished());
+        ActionResult done = driver.fromTest(mapper.readTree("{\"id\": 2, \"status\": \"Completed\", \"result\": \"Passed\", \"completed_at\": \"2026-11-26T11:45:00Z\"}"));
         assertEquals("Completed", done.state);
         assertEquals("Passed", done.result);
         assertEquals("Failed", driver.fromTest(mapper.readTree("{\"id\": 2, \"status\": \"Failed\"}")).state);
