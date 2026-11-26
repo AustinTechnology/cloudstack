@@ -96,6 +96,18 @@
           <a-input v-model:value="form.cloudflareAccount" />
         </a-form-item>
 
+        <template v-if="form.provider === 'Cloudflare'">
+          <a-form-item name="customerDomain" label="Owning CloudStack domain UUID" :rules="[{ required: true }]">
+            <a-input v-model:value="form.customerDomain" />
+          </a-form-item>
+          <a-form-item name="customerAccount" label="Owning CloudStack account name" :rules="[{ required: true }]">
+            <a-input v-model:value="form.customerAccount" />
+          </a-form-item>
+          <a-form-item name="approvedZones" label="Approved Cloudflare zone IDs for this customer" :rules="[{ required: true, type: 'array', min: 1 }]">
+            <a-select v-model:value="form.approvedZones" mode="tags" :token-separators="[',', ' ']" />
+          </a-form-item>
+        </template>
+
         <a-form-item v-if="form.provider === 'PowerDNS'" name="pdnsserverid" ref="pdnsserverid">
           <template #label>
             <tooltip-label
@@ -241,6 +253,9 @@ export default {
         if (params.provider === 'Cloudflare') {
           params.url = `https://api.cloudflare.com/client/v4/accounts/${this.form.cloudflareAccount}`
           params.ispublic = false
+          params.domainid = this.form.customerDomain.trim()
+          params.account = this.form.customerAccount.trim()
+          params.cloudflarezoneids = this.form.approvedZones.join(',')
           params.port = 443
           delete params.nameservers
         }

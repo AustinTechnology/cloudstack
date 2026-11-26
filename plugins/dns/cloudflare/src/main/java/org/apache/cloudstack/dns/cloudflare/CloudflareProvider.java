@@ -107,10 +107,33 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
     @Override
     public String validateAndResolveServer(DnsServer server) throws DnsProviderException {
         String account = account(server);
-        JsonNode result = request(server, "GET", "/zones?account.id=" + account + "&per_page=1", null).get("result");
-        if (!result.isArray() || result.isEmpty() || !account.equals(result.get(0).path("account").path("id").asText())) {
-            throw new DnsProviderException("Token must see at least one zone in this Cloudflare account");
+        Set<String> approved = new HashSet<>();
+        if (server.getDetails() != null) {
+            for (String key : server.getDetails().keySet()) {
+                if (key.startsWith("zone.") && "true".equals(server.getDetail(key))) { approved.add(id(key.substring(5))); }
+            }
         }
+        if (approved.isEmpty()) { throw new DnsProviderException("Missing approved customer zone scope"); }
+        Set<String> visible = new HashSet<>();
+        // Do not filter by account: reject tokens that can list other customers' zones.
+        for (int page = 1; ; page++) {
+            JsonNode doc = request(server, "GET", "/zones?per_page=50&page=" + page, null);
+            JsonNode rows = doc.path("result");
+            JsonNode info = doc.path("result_info");
+            if (!rows.isArray() || info.path("page").asInt(-1) != page || info.path("count").asInt(-1) != rows.size() ||
+                    info.path("total_count").asInt(-1) != approved.size() || rows.isEmpty()) {
+                throw new DnsProviderException("The token must see exactly the approved customer zones");
+            }
+            for (JsonNode row : rows) {
+                String zoneId = id(row.path("id").asText());
+                if (!account.equals(row.path("account").path("id").asText()) || !approved.contains(zoneId) || !visible.add(zoneId)) {
+                    throw new DnsProviderException("Token visibility does not match the approved scope");
+                }
+            }
+            if (page == info.path("total_pages").asInt(-1)) { break; }
+            if (visible.size() >= approved.size()) { throw new DnsProviderException("Incomplete Cloudflare pagination"); }
+        }
+        if (!visible.equals(approved)) { throw new DnsProviderException("Incomplete customer zone inventory"); }
         return account;
     }
 
@@ -121,7 +144,11 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
         if (!account(server).equals(obj.path("account").path("id").asText()) || !bare(zone.getName()).equals(obj.path("name").asText())) {
             throw new DnsProviderException("Cloudflare zone/account binding does not match");
         }
-        return id(obj.path("id").asText());
+        String uid = id(obj.path("id").asText());
+        if (zone.getAccountId() != server.getAccountId() || zone.getDomainId() != server.getDomainId() || !"true".equals(server.getDetail("zone." + uid))) {
+            throw new DnsProviderException("Zone is not assigned to this customer connection");
+        }
+        return uid;
     }
 
     @Override
@@ -140,6 +167,7 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
 
     private String recordsPath(DnsServer server, DnsZone zone) throws DnsProviderException {
         String uid = id(zone.getExternalReference());
+        if (!"true".equals(server.getDetail("zone." + uid))) { throw new DnsProviderException("Zone is outside the approved scope"); }
         String path = "/zones/" + uid;
         if (!uid.equals(verify(server, zone, request(server, "GET", path, null).get("result")))) {
             throw new DnsProviderException("Imported zone identity changed");

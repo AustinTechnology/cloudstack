@@ -100,6 +100,7 @@ import com.cloud.utils.StringUtils;
 import com.cloud.utils.UriUtils;
 import com.cloud.utils.component.ManagerBase;
 import com.cloud.utils.component.PluggableService;
+import com.cloud.utils.db.GlobalLock;
 import com.cloud.utils.db.Filter;
 import com.cloud.utils.db.Transaction;
 import com.cloud.utils.db.TransactionCallback;
@@ -184,7 +185,19 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
 
         String dnsUrl = StringUtils.trim(cmd.getUrl());
         validateDnsServerUrl(dnsUrl);
-        DnsServer existing = dnsServerDao.findByUrlAndAccount(dnsUrl, caller.getId());
+        Account owner = caller;
+        if (cmd.getProvider() == DnsProviderType.Cloudflare) {
+            if (cmd.getCustomerDomainId() == null || StringUtils.isBlank(cmd.getCustomerAccount())) {
+                throw new InvalidParameterValueException("Select a customer domain and its owning CloudStack account");
+            }
+            owner = accountDao.findActiveAccount(cmd.getCustomerAccount(), cmd.getCustomerDomainId());
+            if (owner == null || owner.getState() != Account.State.ENABLED || owner.getType() == Account.Type.PROJECT || owner.getId() == Account.ACCOUNT_ID_SYSTEM) {
+                throw new InvalidParameterValueException("No enabled customer account matches the supplied account and domain");
+            }
+        } else if (cmd.getCustomerDomainId() != null || cmd.getCustomerAccount() != null || cmd.getCloudflareZoneIds() != null) {
+            throw new InvalidParameterValueException("Customer scope is only supported for Cloudflare");
+        }
+        DnsServer existing = dnsServerDao.findByUrlAndAccount(dnsUrl, owner.getId());
         if (existing != null) {
             throw new InvalidParameterValueException(
                     "This Account already has a DNS server integration for URL: " + dnsUrl);
@@ -213,19 +226,58 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         DnsProviderType type = cmd.getProvider();
         DnsServerVO server = new DnsServerVO(cmd.getName(), dnsUrl, cmd.getPort(), type,
                 cmd.getDnsUserName(), cmd.getDnsApiKey(), isDnsPublic, publicDomainSuffix, cmd.getNameServers(),
-                caller.getAccountId(), caller.getDomainId());
+                owner.getAccountId(), owner.getDomainId());
 
         if (MapUtils.isNotEmpty(cmd.getDetails())) {
             server.setDetails(cmd.getDetails());
         }
 
+        if (type == DnsProviderType.Cloudflare) {
+            Map<String, String> approved = new HashMap<>();
+            if (CollectionUtils.isEmpty(cmd.getCloudflareZoneIds())) {
+                throw new InvalidParameterValueException("Supply the reviewed Cloudflare zone IDs");
+            }
+            for (String id : cmd.getCloudflareZoneIds()) {
+                if (id == null || !id.matches("[0-9a-f]{32}") || approved.put("zone." + id, "true") != null) {
+                    throw new InvalidParameterValueException("Invalid or duplicate Cloudflare zone ID");
+                }
+            }
+            server.setDetails(approved); // Never accept tenant scope via arbitrary details.
+        }
         try {
             DnsProvider provider = getProviderByType(type);
             provider.validateAndResolveServer(server);
-            return dnsServerDao.persist(server);
+            return type == DnsProviderType.Cloudflare ? persistCloudflareScope(server) : dnsServerDao.persist(server);
         } catch (Exception ex) {
             logger.error("Failed to validate DNS server", ex);
             throw new CloudRuntimeException("Failed to validate DNS server");
+        }
+    }
+
+    private DnsServer persistCloudflareScope(DnsServerVO server) {
+        // Serialize the check and committed detail persistence across management servers.
+        GlobalLock lock = GlobalLock.getInternLock("RegisterCloudflareScope");
+        try {
+            if (!lock.lock(10)) {
+                throw new InvalidParameterValueException("Another Cloudflare registration is in progress");
+            }
+            try {
+                for (DnsServerVO existing : dnsServerDao.listAll()) {
+                    if (existing.getProviderType() != DnsProviderType.Cloudflare || !existing.getUrl().equals(server.getUrl())) {
+                        continue;
+                    }
+                    dnsServerDao.loadDetails(existing);
+                    if (server.getAccountId() == existing.getAccountId() || MapUtils.isEmpty(existing.getDetails()) ||
+                            !java.util.Collections.disjoint(existing.getDetails().keySet(), server.getDetails().keySet())) {
+                        throw new InvalidParameterValueException("Cloudflare customer or zone scope overlaps an existing connection");
+                    }
+                }
+                return dnsServerDao.persist(server);
+            } finally {
+                lock.unlock();
+            }
+        } finally {
+            lock.releaseRef();
         }
     }
 
@@ -654,7 +706,12 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         }
         Account caller = CallContext.current().getCallingAccount();
         boolean isOwner = (server.getAccountId() == caller.getId());
-        if (!isOwner) {
+        boolean cloudflare = server.getProviderType() == DnsProviderType.Cloudflare;
+        if (cloudflare && !cmd.isExistingZone()) {
+            throw new InvalidParameterValueException("Import an existing Cloudflare zone");
+        }
+        boolean adminImport = cloudflare && accountMgr.isRootAdmin(caller.getId());
+        if (!isOwner && !adminImport) {
             if (!server.getPublicServer()) {
                 throw new PermissionDeniedException("You do not have permission to use this DNS server.");
             }
@@ -666,7 +723,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         if (existing != null) {
             throw new InvalidParameterValueException("DNS zone already exists on this server.");
         }
-        DnsZoneVO dnsZoneVO = new DnsZoneVO(dnsZoneName, type, server.getId(), caller.getId(), caller.getDomainId(), cmd.getDescription());
+        DnsZoneVO dnsZoneVO = new DnsZoneVO(dnsZoneName, type, server.getId(), cloudflare ? server.getAccountId() : caller.getId(),
+                cloudflare ? server.getDomainId() : caller.getDomainId(), cmd.getDescription());
         return dnsZoneDao.persist(dnsZoneVO);
     }
 

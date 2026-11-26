@@ -29,6 +29,7 @@ import org.apache.cloudstack.api.ApiErrorCode;
 import org.apache.cloudstack.api.BaseCmd;
 import org.apache.cloudstack.api.Parameter;
 import org.apache.cloudstack.api.ServerApiException;
+import org.apache.cloudstack.api.response.DomainResponse;
 import org.apache.cloudstack.api.response.DnsServerResponse;
 import org.apache.cloudstack.context.CallContext;
 import org.apache.cloudstack.dns.DnsProviderType;
@@ -92,6 +93,17 @@ public class AddDnsServerCmd extends BaseCmd {
     /////////////////////////////////////////////////////
     /////////////////// Accessors ///////////////////////
     /////////////////////////////////////////////////////
+
+    @Parameter(name = ApiConstants.DOMAIN_ID, type = CommandType.UUID, entityType = DomainResponse.class, description = "Owning customer domain for a private Cloudflare connection")
+    private Long customerDomainId;
+    @Parameter(name = ApiConstants.ACCOUNT, type = CommandType.STRING, description = "Owning CloudStack account in the specified domain")
+    private String customerAccount;
+    @Parameter(name = "cloudflarezoneids", type = CommandType.LIST, collectionType = CommandType.STRING, description = "Approved Cloudflare zone IDs for this customer connection")
+    private List<String> cloudflareZoneIds;
+
+    public Long getCustomerDomainId() { return customerDomainId; }
+    public String getCustomerAccount() { return customerAccount; }
+    public List<String> getCloudflareZoneIds() { return cloudflareZoneIds; }
 
     public String getName() { return name; }
 
