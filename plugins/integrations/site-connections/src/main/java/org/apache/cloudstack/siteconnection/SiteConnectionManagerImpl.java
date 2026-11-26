@@ -73,8 +73,10 @@ import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionSchedu
 import org.apache.cloudstack.siteconnection.api.command.UpdateSiteConnectionScheduleCmd;
 import org.apache.cloudstack.siteconnection.api.command.DeleteSiteConnectionScheduleCmd;
 import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionMaintenanceCmd;
+import org.apache.cloudstack.siteconnection.api.command.ListSiteConnectionEventsCmd;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionActionResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionIpResponse;
+import org.apache.cloudstack.siteconnection.api.response.SiteConnectionEventResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionJobResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionMaintenanceResponse;
 import org.apache.cloudstack.siteconnection.api.response.SiteConnectionScheduleResponse;
@@ -481,14 +483,24 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
                 c = new SiteConnectionVO(p.getId(), r.externalId);
                 created++;
             }
+            Map<String, String> before = isNew ? null : summary(c);
+            Long domainBefore = c.getDomainId();
             apply(c, r, now);
             applyTagAssignment(c, r.tags, domainsByName);
+            List<String> changes = isNew ? List.of() : changes(before, summary(c));
             if (c.getDomainId() != null) {
                 assigned++;
             }
             if (isNew) {
-                connectionDao.persist(c);
+                c = connectionDao.persist(c);
+                store.addEvent(c.getId(), "Carrier", "Service found at " + p.getName() + " (" + StringUtils.defaultString(c.getStatus()) + ")", null);
             } else {
+                for (String ch : changes) {
+                    store.addEvent(c.getId(), "Carrier", ch, null);
+                }
+                if (!java.util.Objects.equals(domainBefore, c.getDomainId())) {
+                    store.addEvent(c.getId(), "Assignment", StringUtils.defaultString(c.getAssignmentNote(), "Unassigned"), null);
+                }
                 if (c.getRemoved() != null) {
                     c.setRemoved(null);
                 }
@@ -498,6 +510,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         int closed = 0;
         for (SiteConnectionVO c : connectionDao.listByProvider(p.getId())) {
             if (!seen.contains(c.getExternalId())) {
+                store.addEvent(c.getId(), "Carrier", "No longer listed by the carrier (closed)", null);
                 c.setStatus("closed");
                 connectionDao.update(c.getId(), c);
                 connectionDao.remove(c.getId());
@@ -641,7 +654,32 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             applyTagAssignment(c, tags, domainsByName);
         }
         connectionDao.update(c.getId(), c);
+        store.addEvent(c.getId(), "Assignment", c.getAssignmentNote(), CallContext.current().getCallingUserId());
         return connectionDao.findById(c.getId());
+    }
+
+    /** Fields whose carrier-side change goes into the history. */
+    private static Map<String, String> summary(SiteConnectionVO c) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("Status", c.getStatus());
+        m.put("Plan", c.getPlanName());
+        m.put("Speed", c.getSpeedDown() == null ? null : c.getSpeedDown() + "/" + c.getSpeedUp() + " Mbps");
+        m.put("Technology", c.getTechnology());
+        m.put("IP addresses", c.getIpAddresses());
+        m.put("Tags", c.getTags() == null ? null : c.getTags().replace("\n", ", "));
+        m.put("Address", c.getAddress());
+        return m;
+    }
+
+    private static List<String> changes(Map<String, String> before, Map<String, String> after) {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : after.entrySet()) {
+            String b = before.get(e.getKey());
+            if (!java.util.Objects.equals(b, e.getValue())) {
+                out.add(e.getKey() + " changed from " + StringUtils.defaultIfBlank(b, "(none)") + " to " + StringUtils.defaultIfBlank(e.getValue(), "(none)"));
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ diagnostics
@@ -743,6 +781,10 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             job.setCompleted(new Date());
         }
         jobDao.update(job.getId(), job);
+        if (completedNow) {
+            store.addEvent(job.getConnectionId(), "Diagnostic", job.getActionName() + ": " + r.state
+                    + (StringUtils.isNotBlank(r.result) && !r.result.equals(r.state) ? " - " + r.result : ""), job.getUserId());
+        }
         if (completedNow && "Completed".equals(r.state)) {
             recordMetrics(job);
         }
@@ -782,6 +824,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     }
 
     private void fail(SiteConnectionJobVO job, String message) {
+        store.addEvent(job.getConnectionId(), "Diagnostic", job.getActionName() + ": failed - " + StringUtils.abbreviate(message, 300), job.getUserId());
         job.setState("Failed");
         job.setResult("Error");
         job.setOutput(StringUtils.abbreviate(message, 4000));
@@ -917,6 +960,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
 
     void stateChanged(SiteConnectionVO c, String from, String to, String reason) {
         logger.info("Site connection {} changed from {} to {}: {}", c, from, to, reason);
+        store.addEvent(c.getId(), "State", from + " to " + to + ": " + reason, null);
         if ("Maintenance".equals(from) && "Connected".equals(to)) {
             return;
         }
@@ -1007,6 +1051,8 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             st.pingTarget = StringUtils.isBlank(pingTarget) ? null : pingTarget.trim();
         }
         store.saveState(st);
+        store.addEvent(c.getId(), "Settings", "Prefer ping " + (st.preferPing ? "on" : "off") + ", ping target " + StringUtils.defaultIfBlank(st.pingTarget, "WAN address"),
+                CallContext.current().getCallingUserId());
         return c;
     }
 
@@ -1038,6 +1084,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             throw new PermissionDeniedException(a.name + " interrupts the service; only administrators can schedule it");
         }
         Date next = firstRun != null && firstRun.after(new Date()) ? firstRun : new Date(System.currentTimeMillis() + 60_000L);
+        store.addEvent(c.getId(), "Schedule", a.name + " scheduled every " + intervalHours + " h", CallContext.current().getCallingUserId());
         return store.createSchedule(c.getId(), a.id, intervalHours, next, CallContext.current().getCallingUserId(), caller().getId());
     }
 
@@ -1078,12 +1125,16 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             }
         }
         store.updateSchedule(s);
+        store.addEvent(s.connectionId, "Schedule", s.action + " schedule " + (s.enabled ? "enabled" : "paused") + ", every " + s.intervalHours + " h",
+                CallContext.current().getCallingUserId());
         return store.scheduleByUuid(id);
     }
 
     @Override
     public void deleteSchedule(String id) {
-        store.removeSchedule(accessibleSchedule(id).id);
+        SiteConnectionStore.Schedule s = accessibleSchedule(id);
+        store.removeSchedule(s.id);
+        store.addEvent(s.connectionId, "Schedule", s.action + " schedule deleted", CallContext.current().getCallingUserId());
     }
 
     @Override
@@ -1144,6 +1195,27 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     }
 
     @Override
+    public List<SiteConnectionEventResponse> listEvents(String connectionId) {
+        SiteConnectionVO c = findAccessible(connectionId);
+        List<SiteConnectionEventResponse> out = new ArrayList<>();
+        Map<Long, String> users = new HashMap<>();
+        for (SiteConnectionStore.Event e : store.events(c.getId(), 500)) {
+            SiteConnectionEventResponse r = new SiteConnectionEventResponse();
+            r.setTimestamp(e.ts);
+            r.setType(e.type);
+            r.setDescription(e.description);
+            if (e.userId != null) {
+                r.setUserName(users.computeIfAbsent(e.userId, k -> {
+                    UserVO u = userDao.findByIdIncludingRemoved(k);
+                    return u == null ? null : u.getUsername();
+                }));
+            }
+            out.add(r);
+        }
+        return out;
+    }
+
+    @Override
     public SiteConnectionVO findById(long id) {
         return connectionDao.findByIdIncludingRemoved(id);
     }
@@ -1177,6 +1249,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         r.setMonthlyCostCents(p.monthlyCostCents);
         r.setImmediate(p.immediate);
         r.setWarning(p.warning);
+        r.setEffective(p.effective);
         return r;
     }
 
@@ -1193,6 +1266,9 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             throw new InvalidParameterValueException("Plan " + planRef + " is not offered for this connection");
         }
         String msg = d.changePlan(p, c, planRef, now);
+        String planName = o.available.stream().filter(x -> planRef.equals(x.ref)).map(x -> x.name).findFirst().orElse(planRef);
+        store.addEvent(c.getId(), "Plan", "Plan change to " + planName + " requested (" + (now ? "immediately" : "next billing cycle") + ")",
+                CallContext.current().getCallingUserId());
         try {
             syncProvider(p);
         } catch (RuntimeException e) {
@@ -1208,7 +1284,10 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             throw new InvalidParameterValueException("closedate and reason are required");
         }
         SiteConnectionProviderVO p = providerOf(c);
-        return driver(p.getProviderType()).cancel(p, c, closeDate, reason);
+        String msg = driver(p.getProviderType()).cancel(p, c, closeDate, reason);
+        store.addEvent(c.getId(), "Cancellation", "Cancellation requested for " + awst(closeDate).replace(" 08:00 AWST", "").replace(" 00:00 AWST", "")
+                + ": " + reason, CallContext.current().getCallingUserId());
+        return msg;
     }
 
     // ------------------------------------------------------------------ responses
@@ -1383,6 +1462,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         cmds.add(UpdateSiteConnectionScheduleCmd.class);
         cmds.add(DeleteSiteConnectionScheduleCmd.class);
         cmds.add(ListSiteConnectionMaintenanceCmd.class);
+        cmds.add(ListSiteConnectionEventsCmd.class);
         return cmds;
     }
 

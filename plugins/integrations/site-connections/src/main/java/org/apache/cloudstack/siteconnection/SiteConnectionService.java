@@ -79,6 +79,8 @@ public interface SiteConnectionService extends PluggableService {
 
     SiteConnectionVO findById(long id);
 
+    List<org.apache.cloudstack.siteconnection.api.response.SiteConnectionEventResponse> listEvents(String connectionId);
+
     SiteConnectionVO updateConnection(String id, Boolean preferPing, String pingTarget);
 
     List<SiteConnectionStore.Sample> listMetrics(String id, List<String> metrics, Date from, Date to);

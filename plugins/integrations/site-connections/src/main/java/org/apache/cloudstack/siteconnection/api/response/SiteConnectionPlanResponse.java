@@ -50,6 +50,10 @@ public class SiteConnectionPlanResponse extends BaseResponse {
     @Param(description = "Carrier warning for this plan")
     private String warning;
 
+    @SerializedName("effective")
+    @Param(description = "Date a pending change takes effect")
+    private String effective;
+
     public SiteConnectionPlanResponse() {
         setObjectName("plan");
     }
@@ -100,6 +104,14 @@ public class SiteConnectionPlanResponse extends BaseResponse {
 
     public Boolean getImmediate() {
         return immediate;
+    }
+
+    public void setEffective(String effective) {
+        this.effective = effective;
+    }
+
+    public String getEffective() {
+        return effective;
     }
 
     public void setWarning(String warning) {

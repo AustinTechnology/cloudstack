@@ -113,4 +113,13 @@ public class CarbonDriverTest {
         assertTrue(o.key.startsWith("scheduledNbnOutages:"));
         assertEquals(java.time.Instant.parse("2026-11-26T11:44:12Z"), CarbonDriver.parseTime("2026-11-26T11:44:12Z").toInstant());
     }
+
+    @Test
+    public void pendingPlanChange() throws Exception {
+        org.apache.cloudstack.siteconnection.driver.PlanOptions.Plan p = driver.plan(mapper.readTree("{\"date\": \"2026-12-20\", \"plan\": \"Wholesale NBN 500Mbps/50Mbps\"}"));
+        assertEquals("Wholesale NBN 500Mbps/50Mbps", p.name);
+        assertEquals("2026-12-20", p.effective);
+        assertEquals(Integer.valueOf(500), p.speedDown);
+        assertEquals(Integer.valueOf(50), p.speedUp);
+    }
 }

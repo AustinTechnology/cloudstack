@@ -30,10 +30,13 @@
       <a-spin :spinning="loadingPlans">
         <a-alert v-if="plans.unavailablereason" type="info" show-icon :message="plans.unavailablereason" style="margin-bottom: 12px" />
         <a-alert v-if="plans.note" type="info" :message="plans.note" style="margin-bottom: 12px" />
-        <div v-if="(plans.pending || []).length" style="margin-bottom: 12px">
-          <strong>{{ $t('label.siteconnection.pending.change') }}:</strong>
-          <a-tag v-for="p in plans.pending" :key="p.ref || p.name">{{ p.name }}</a-tag>
-        </div>
+        <a-alert
+          v-for="p in (plans.pending || [])"
+          :key="(p.name || '') + (p.effective || '')"
+          type="warning"
+          show-icon
+          :message="$t('label.siteconnection.pending.change') + ': ' + p.name + (p.effective ? ' ' + $t('label.siteconnection.from.date') + ' ' + p.effective : '')"
+          style="margin-bottom: 12px" />
         <template v-if="(plans.available || []).length">
           <div style="margin-bottom: 8px">
             <a-checkbox v-model:checked="applyNow">{{ $t('label.siteconnection.apply.now') }}</a-checkbox>

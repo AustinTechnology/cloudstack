@@ -1708,6 +1708,10 @@ export default {
         {
           name: 'siteconnection.plan',
           component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionPlanTab.vue')))
+        },
+        {
+          name: 'siteconnection.history',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/siteconnection/SiteConnectionHistoryTab.vue')))
         }
       ],
       actions: [

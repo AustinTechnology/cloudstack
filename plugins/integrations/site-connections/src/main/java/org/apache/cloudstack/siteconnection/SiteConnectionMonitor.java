@@ -141,7 +141,9 @@ public class SiteConnectionMonitor {
             }
             SiteConnectionDriver d = mgr.driverFor(p);
             boolean active = "active".equalsIgnoreCase(c.getStatus());
-            if (active) {
+            if (active && !d.supportsSessionCheck(c)) {
+                st.sessionConnected = null;
+            } else if (active) {
                 long every = (st.preferPing && Boolean.TRUE.equals(st.pingOk) ? mgr.sessionIntervalPreferPingSeconds() : mgr.sessionIntervalSeconds()) * 1000L;
                 boolean suspicious = st.pingFailures > 0 && (st.lastSessionCheck == null || now.getTime() - st.lastSessionCheck.getTime() > 60_000);
                 if (budget > 0 && every > 0 && (st.lastSessionCheck == null || now.getTime() - st.lastSessionCheck.getTime() >= every - 5000 || suspicious)) {
@@ -243,6 +245,9 @@ public class SiteConnectionMonitor {
         } else if (Boolean.TRUE.equals(st.sessionConnected) || Boolean.TRUE.equals(st.pingOk)) {
             state = "Connected";
             reason = Boolean.TRUE.equals(st.sessionConnected) ? "The carrier reports the session up" : "Answers ping";
+        } else if (st.sessionConnected == null && Boolean.FALSE.equals(st.pingOk)) {
+            state = "Unknown";
+            reason = "The carrier does not report a session for this service and it does not answer ping from the management server";
         } else {
             state = "Unknown";
             reason = "No session or ping result yet";
@@ -271,6 +276,9 @@ public class SiteConnectionMonitor {
             boolean isNew = store.upsertMaintenance(m);
             if (isNew) {
                 LOG.info("New carrier {} for {}: {} {} - {}", o.kind, c, o.title, o.start, o.end);
+                store.addEvent(c.getId(), "Maintenance", o.kind + ": " + StringUtils.defaultString(o.title)
+                        + (o.start != null ? " from " + SiteConnectionManagerImpl.awst(o.start) : "")
+                        + (o.end != null ? " to " + SiteConnectionManagerImpl.awst(o.end) : ""), null);
             }
         }
         store.retireMaintenance(c.getId(), new Date(now.getTime() - 1000));
@@ -278,6 +286,8 @@ public class SiteConnectionMonitor {
             if ("Scheduled".equals(m.kind) && m.notified == null && (m.start == null || m.start.after(now))) {
                 if (mgr.notifyMaintenance(c, m)) {
                     store.markNotified(m.id);
+                    store.addEvent(c.getId(), "Notification", "Emailed the customer about " + StringUtils.defaultString(m.title)
+                            + (m.start != null ? " on " + SiteConnectionManagerImpl.awst(m.start) : ""), null);
                 }
             }
         }

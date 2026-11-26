@@ -56,6 +56,15 @@ public class SiteConnectionStore {
         public Date lastUsageCheck;
     }
 
+    public static class Event {
+        public long id;
+        public long connectionId;
+        public Date ts;
+        public String type;
+        public String description;
+        public Long userId;
+    }
+
     public static class Sample {
         public String metric;
         public Date ts;
@@ -226,6 +235,44 @@ public class SiteConnectionStore {
             ps.setTimestamp(i, ts(s.lastUsageCheck), utc());
             ps.executeUpdate();
             return null;
+        });
+    }
+
+    // ---------------------------------------------------------------- history
+
+    public void addEvent(long connectionId, String type, String description, Long userId) {
+        db(txn -> {
+            PreparedStatement ps = txn.prepareAutoCloseStatement("INSERT INTO site_connection_event (connection_id, ts, type, description, user_id) "
+                    + "VALUES (?,UTC_TIMESTAMP(),?,?,?)");
+            ps.setLong(1, connectionId);
+            ps.setString(2, type);
+            ps.setString(3, description == null ? "" : description.length() > 1000 ? description.substring(0, 1000) : description);
+            ps.setObject(4, userId);
+            ps.executeUpdate();
+            return null;
+        });
+    }
+
+    public List<Event> events(long connectionId, int limit) {
+        return db(txn -> {
+            PreparedStatement ps = txn.prepareAutoCloseStatement("SELECT * FROM site_connection_event WHERE connection_id=? ORDER BY ts DESC, id DESC LIMIT ?");
+            ps.setLong(1, connectionId);
+            ps.setInt(2, limit);
+            List<Event> out = new ArrayList<>();
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Event e = new Event();
+                    e.id = rs.getLong("id");
+                    e.connectionId = connectionId;
+                    e.ts = date(rs, "ts");
+                    e.type = rs.getString("type");
+                    e.description = rs.getString("description");
+                    long u = rs.getLong("user_id");
+                    e.userId = rs.wasNull() ? null : u;
+                    out.add(e);
+                }
+            }
+            return out;
         });
     }
 

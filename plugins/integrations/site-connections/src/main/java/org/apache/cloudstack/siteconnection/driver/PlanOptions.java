@@ -36,5 +36,7 @@ public class PlanOptions {
         public Integer monthlyCostCents;
         public Boolean immediate;
         public String warning;
+        /** Date a pending change takes effect (yyyy-MM-dd). */
+        public String effective;
     }
 }

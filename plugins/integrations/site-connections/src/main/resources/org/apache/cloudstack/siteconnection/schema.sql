@@ -155,3 +155,15 @@ CREATE TABLE IF NOT EXISTS `cloud`.`site_connection_maintenance` (
   UNIQUE KEY `uc_site_connection_maintenance__uuid` (`uuid`),
   UNIQUE KEY `uc_site_connection_maintenance__conn_key` (`connection_id`, `external_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- History of a connection: state changes, carrier-side changes, plan/cancel requests, diagnostics, schedules, maintenance.
+CREATE TABLE IF NOT EXISTS `cloud`.`site_connection_event` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `connection_id` bigint unsigned NOT NULL,
+  `ts` datetime NOT NULL,
+  `type` varchar(32) NOT NULL,
+  `description` varchar(1024) NOT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `i_site_connection_event__conn_ts` (`connection_id`, `ts`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

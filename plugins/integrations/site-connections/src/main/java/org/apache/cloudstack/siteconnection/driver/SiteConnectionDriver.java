@@ -56,6 +56,9 @@ public interface SiteConnectionDriver extends Adapter {
     /** Request a speed-tier change; returns the carrier's acknowledgement text. */
     String changePlan(SiteConnectionProviderVO provider, SiteConnectionVO connection, String planRef, boolean now);
 
+    /** Whether {@link #checkSession} means anything for this service. */
+    boolean supportsSessionCheck(SiteConnectionVO connection);
+
     /** Whether the carrier sees the service's session up; null when it cannot tell. Must be cheap: it is polled. */
     Boolean checkSession(SiteConnectionProviderVO provider, SiteConnectionVO connection);
 

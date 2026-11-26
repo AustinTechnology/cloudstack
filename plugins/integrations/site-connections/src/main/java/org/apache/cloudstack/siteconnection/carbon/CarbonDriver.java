@@ -404,6 +404,12 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
 
     // ---------------------------------------------------------------- monitoring
 
+    /** Carbon answers connected: 0 for working NBN Enterprise Ethernet services, so their session check is ignored. */
+    @Override
+    public boolean supportsSessionCheck(SiteConnectionVO connection) {
+        return !"nbnee".equalsIgnoreCase(connection.getAccessType());
+    }
+
     @Override
     public Boolean checkSession(SiteConnectionProviderVO provider, SiteConnectionVO connection) {
         CarbonResponse r = call(provider, "GET", "/broadband/" + connection.getExternalId() + "/connection", null);
@@ -602,11 +608,22 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
         return o;
     }
 
-    private PlanOptions.Plan plan(JsonNode p) {
+    PlanOptions.Plan plan(JsonNode p) {
         if (p == null || p.isMissingNode() || p.isNull()) {
             return null;
         }
         PlanOptions.Plan x = new PlanOptions.Plan();
+        // pending changes come as {"date": "2026-12-20", "plan": "Wholesale NBN 500Mbps/50Mbps"}
+        if (p.has("plan") && p.get("plan").isTextual()) {
+            x.name = p.get("plan").asText();
+            x.effective = text(p, "date");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)Mbps/(\\d+)Mbps").matcher(x.name);
+            if (m.find()) {
+                x.speedDown = Integer.parseInt(m.group(1));
+                x.speedUp = Integer.parseInt(m.group(2));
+            }
+            return x;
+        }
         x.ref = text(p, "slug");
         x.name = StringUtils.defaultIfBlank(text(p, "displayName"), text(p, "name"));
         x.speedDown = p.hasNonNull("download") ? p.get("download").asInt() : null;
