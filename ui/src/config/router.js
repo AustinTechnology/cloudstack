@@ -29,18 +29,13 @@ import storage from '@/config/section/storage'
 import network from '@/config/section/network'
 import image from '@/config/section/image'
 import kms from '@/config/section/kms'
-import project from '@/config/section/project'
-import event from '@/config/section/event'
 import user from '@/config/section/user'
 import keyPair from '@/config/section/keypair'
-import account from '@/config/section/account'
-import domain from '@/config/section/domain'
-import role from '@/config/section/role'
+import administration from '@/config/section/administration'
 import infra from '@/config/section/infra'
 import zone from '@/config/section/zone'
 import offering from '@/config/section/offering'
 import config from '@/config/section/config'
-import extension from '@/config/section/extension'
 import customaction from '@/config/section/extension/customaction'
 import tools from '@/config/section/tools'
 import quota from '@/config/section/plugin/quota'
@@ -221,18 +216,13 @@ export function asyncRouterMap () {
       generateRouterMap(network),
       generateRouterMap(image),
       generateRouterMap(kms),
-      generateRouterMap(event),
-      generateRouterMap(project),
       generateRouterMap(user),
       generateRouterMap(keyPair),
-      generateRouterMap(role),
-      generateRouterMap(account),
-      generateRouterMap(domain),
+      generateRouterMap(administration),
       generateRouterMap(infra),
       generateRouterMap(zone),
       generateRouterMap(offering),
       generateRouterMap(config),
-      generateRouterMap(extension),
       generateRouterMap(customaction),
       generateRouterMap(tools),
       generateRouterMap(quota),

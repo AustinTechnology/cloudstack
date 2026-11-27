@@ -16,6 +16,7 @@
 // under the License.
 
 import { shallowRef, defineAsyncComponent } from 'vue'
+import extension from '@/config/section/extension'
 
 export default {
   name: 'config',
@@ -394,6 +395,7 @@ export default {
           groupMap: (selection) => { return selection.map(x => { return { id: x } }) }
         }
       ]
-    }
+    },
+    extension
   ]
 }

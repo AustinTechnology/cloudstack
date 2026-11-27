@@ -489,6 +489,7 @@
 "label.allowuserdrivenbackups": "Allow User driven backups",
 "label.annotation": "Comment",
 "label.annotations": "Comments",
+"label.administration": "Administration",
 "label.adminsonly": "Only visible to administrators",
 "label.annotation.everyone": "Visible to everyone",
 "label.anti.affinity": "Anti-affinity",
