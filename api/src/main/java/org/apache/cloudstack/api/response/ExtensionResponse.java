@@ -159,7 +159,7 @@ public class ExtensionResponse extends BaseResponse {
     }
 
     public void setDetails(Map<String, String> details) {
-        this.details = details;
+        this.details = ExtensionDetailMasker.mask(details);
     }
 
     public List<ExtensionResourceResponse> getResources() {
