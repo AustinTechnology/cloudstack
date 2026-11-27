@@ -59,6 +59,17 @@ public final class CredentialRef {
         this.kind = kind;
     }
 
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof CredentialRef && resourceId.equals(((CredentialRef) other).resourceId)
+                && kind == ((CredentialRef) other).kind;
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(resourceId, kind);
+    }
+
     public UUID resourceId() {
         return resourceId;
     }

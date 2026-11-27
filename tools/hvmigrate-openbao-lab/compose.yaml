@@ -1,7 +1,11 @@
 services:
   bao:
     image: openbao/openbao:2.2.0
+    user: "${HVMIG_LAB_UID}:${HVMIG_LAB_GID}"
+    entrypoint: ["/bin/bao"]
     command: ["server", "-config=/bao/config.hcl"]
+    ulimits:
+      core: 0
     cap_add: ["IPC_LOCK"]
     ports: ["127.0.0.1:18200:8200"]
     volumes:

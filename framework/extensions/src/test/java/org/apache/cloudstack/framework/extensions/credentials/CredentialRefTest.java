@@ -30,13 +30,14 @@ public class CredentialRefTest {
         Assert.assertEquals("lab-user", credential.username());
         Assert.assertEquals("ResolvedCredential[redacted]", credential.toString());
         final char[][] escaped = new char[1][];
-        credential.useSecret(chars -> { escaped[0] = chars; return null; });
+        credential.useSecret(chars -> { escaped[0] = chars; });
         Assert.assertArrayEquals(new char["synthetic-only".length()], escaped[0]);
-        Assert.assertEquals("synthetic-only", credential.useSecret(chars -> new String(chars)));
+        Assert.assertEquals("{}", new com.google.gson.Gson().toJson(credential));
+        credential.useSecret(chars -> Assert.assertArrayEquals(secret, chars));
         credential.close();
         Assert.assertEquals("ResolvedCredential[redacted]", credential.toString());
         try {
-            credential.useSecret(chars -> new String(chars));
+            credential.useSecret(chars -> Assert.fail("closed"));
             Assert.fail("closed credential must not be readable");
         } catch (IllegalStateException expected) {
             Assert.assertEquals("Credential is closed", expected.getMessage());

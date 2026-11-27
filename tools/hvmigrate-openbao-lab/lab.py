@@ -28,14 +28,22 @@ def request(addr, ca, method, path, token=None, payload=None, context=None):
 def expect_error(fn, label):
     try:
         fn()
-    except (urllib.error.HTTPError, urllib.error.URLError, ssl.SSLError, TimeoutError):
-        return
+    except urllib.error.HTTPError as exc:
+        if label in ("sibling path read", "default-policy access", "wrong kind") and exc.code == 403:
+            return
+        raise AssertionError(label + " returned unexpected status") from None
+    except urllib.error.URLError as exc:
+        if label == "invalid issuer" and isinstance(exc.reason, ssl.SSLCertVerificationError):
+            return
+        if label == "transport failure" and isinstance(exc.reason, ConnectionRefusedError):
+            return
+        raise AssertionError(label + " returned unexpected transport error") from None
     raise AssertionError(label + " unexpectedly succeeded")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["unseal", "bootstrap", "seed", "verify"])
+    parser.add_argument("mode", choices=["unseal", "bootstrap", "seed", "verify", "seed-oversize"])
     parser.add_argument("--addr", required=True)
     parser.add_argument("--ca", required=True)
     parser.add_argument("--root-file")
@@ -61,6 +69,10 @@ def main():
         _, secret = request(args.addr, args.ca, "POST", "auth/approle/role/hvmig-resolver/secret-id", root, {})
         Path(args.role_id_out).write_text(role["data"]["role_id"])
         Path(args.secret_id_out).write_text(secret["data"]["secret_id"])
+    elif args.mode == "seed-oversize":
+        # Exercise the actual byte limit on a successful read, not a mocked Content-Length.
+        request(args.addr, args.ca, "POST", "kv/data/" + ALLOWED, Path(args.root_file).read_text(),
+                {"data": {"username": "lab", "password": "synthetic", "padding": "x" * 65536}})
     elif args.mode == "seed":
         root = Path(args.root_file).read_text()
         request(args.addr, args.ca, "POST", "kv/data/" + ALLOWED, root,
@@ -71,6 +83,8 @@ def main():
                 {"data": {"private_key": "SYNTHETIC-SSH-PRIVATE-KEY"}})
         request(args.addr, args.ca, "POST", "kv/data/" + DENIED, root,
                 {"data": {"username": "LAB\\other-synthetic", "password": "SYNTHETIC-DENIED-PATH"}})
+        request(args.addr, args.ca, "POST", "kv/data/" + ALLOWED.rsplit("/", 1)[0] + "/ssh", root,
+                {"data": {"private_key": "SYNTHETIC-DENIED"}})
     else:
         role_id = Path(args.role_id_file).read_text()
         secret_id = Path(args.secret_id_file).read_text()
@@ -78,13 +92,14 @@ def main():
         token = login["auth"]["client_token"]
         status, got = request(args.addr, args.ca, "GET", "kv/data/" + ALLOWED, token)
         assert status == 200 and got["data"]["data"]["password"] == SYNTHETIC
+        expect_error(lambda: request(args.addr, args.ca, "GET", "kv/data/" + ALLOWED.rsplit("/", 1)[0] + "/ssh", token), "wrong kind")
         _, smb = request(args.addr, args.ca, "GET", "kv/data/" + ALLOWED_SMB, token)
         _, ssh = request(args.addr, args.ca, "GET", "kv/data/" + ALLOWED_TARGET_SSH, token)
         assert smb["data"]["data"]["username"] == "LAB\\hvmig-smb-synthetic"
         assert ssh["data"]["data"]["private_key"] == "SYNTHETIC-SSH-PRIVATE-KEY"
         expect_error(lambda: request(args.addr, args.ca, "GET", "kv/data/" + DENIED, token), "sibling path read")
         expect_error(lambda: request(args.addr, args.ca, "GET", "auth/token/lookup-self", token), "default-policy access")
-        wrong_ca = ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+        wrong_ca = ssl.create_default_context()
         expect_error(lambda: request(args.addr, args.ca, "GET", "kv/data/" + ALLOWED, token, context=wrong_ca), "invalid issuer")
         expect_error(lambda: request("https://127.0.0.1:18201", args.ca, "GET", "kv/data/" + ALLOWED, token), "transport failure")
         print("PASS: scoped synthetic WinRM and optional SMB credentials, target SSH key, sibling path denial, default-policy denial, invalid CA and transport failure.")

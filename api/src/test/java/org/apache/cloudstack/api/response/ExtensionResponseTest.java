@@ -28,10 +28,10 @@ public class ExtensionResponseTest {
     public void masksExtensionAndNestedResourceSecretsOnJsonSerialization() {
         ExtensionResponse response = new ExtensionResponse("id", "name", "description", "type");
         response.setDetails(Map.of("secret", "synthetic-secret", "password", "synthetic-password",
-                "safe", "visible", "winrm_credential_ref", "hvmigrate/source/winrm"));
+                "sshkey", "inline-secret-marker", "smb_credential_ref", "inline-ref-marker", "safe", "visible", "winrm_credential_ref", "hvmigrate/11111111-1111-4111-8111-111111111111/winrm"));
         ExtensionResourceResponse resource = new ExtensionResourceResponse();
-        resource.setDetails(Map.of("apiToken", "synthetic-token", "private_key", "synthetic-key",
-                "ssh_private_key_ref", "hvmigrate/target/ssh"));
+        resource.setDetails(Map.of("apiToken", "synthetic-token", "token_ref", "unexpected-marker", "private_key", "synthetic-key",
+                "ssh_private_key_ref", "hvmigrate/33333333-3333-4333-8333-333333333333/ssh"));
         response.setResources(java.util.List.of(resource));
 
         String json = new Gson().toJson(response);
@@ -39,10 +39,13 @@ public class ExtensionResponseTest {
         Assert.assertFalse(json.contains("synthetic-secret"));
         Assert.assertFalse(json.contains("synthetic-password"));
         Assert.assertFalse(json.contains("synthetic-token"));
+        Assert.assertFalse(json.contains("inline-secret-marker"));
+        Assert.assertFalse(json.contains("inline-ref-marker"));
+        Assert.assertFalse(json.contains("unexpected-marker"));
         Assert.assertFalse(json.contains("synthetic-key"));
         Assert.assertTrue(json.contains("********"));
-        Assert.assertTrue(json.contains("hvmigrate/source/winrm"));
-        Assert.assertTrue(json.contains("hvmigrate/target/ssh"));
+        Assert.assertTrue(json.contains("hvmigrate/11111111-1111-4111-8111-111111111111/winrm"));
+        Assert.assertTrue(json.contains("hvmigrate/33333333-3333-4333-8333-333333333333/ssh"));
         Assert.assertTrue(json.contains("visible"));
     }
 }

@@ -49,24 +49,24 @@ public final class OpenBaoCredentialResolver implements AutoCloseable {
     private final URI endpoint;
     private final HttpClient client;
     private final char[] roleId;
-    private final Set<java.util.UUID> allowedResourceIds;
+    private final Set<CredentialRef> allowedCredentials;
     private char[] secretId;
 
     /** Endpoint, allowlist and auth values come from operator-controlled server configuration. */
     public OpenBaoCredentialResolver(URI endpoint, Path caCertificate, char[] roleId, char[] secretId,
-                                     Set<java.util.UUID> allowedResourceIds)
+                                     Set<CredentialRef> allowedCredentials)
             throws ResolverException {
         if (endpoint == null || !"https".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost() == null
                 || endpoint.getUserInfo() != null || endpoint.getQuery() != null || endpoint.getFragment() != null
                 || !(endpoint.getPath().isEmpty() || "/".equals(endpoint.getPath()) || "/v1".equals(endpoint.getPath()))
-                || caCertificate == null || roleId == null || secretId == null || allowedResourceIds == null
-                || allowedResourceIds.isEmpty()) {
+                || caCertificate == null || roleId == null || secretId == null || allowedCredentials == null
+                || allowedCredentials.isEmpty()) {
             throw new ResolverException(Failure.CONFIGURATION);
         }
-        this.endpoint = URI.create(endpoint.toString().replaceAll("/+$", ""));
+        this.endpoint = endpoint.resolve("/v1/");
         this.roleId = roleId.clone();
         this.secretId = secretId.clone();
-        this.allowedResourceIds = Set.copyOf(allowedResourceIds);
+        this.allowedCredentials = Set.copyOf(allowedCredentials);
         try {
             KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
             trust.load(null);
@@ -91,7 +91,7 @@ public final class OpenBaoCredentialResolver implements AutoCloseable {
     }
 
     public ResolvedCredential resolve(CredentialRef ref) throws ResolverException {
-        if (ref == null || !allowedResourceIds.contains(ref.resourceId()))
+        if (ref == null || !allowedCredentials.contains(ref))
             throw new ResolverException(Failure.NOT_FOUND_OR_DENIED);
         String token = login();
         String path = "kv/data/hvmigrate/" + ref.resourceId() + "/" + ref.kind().path();
@@ -124,27 +124,31 @@ public final class OpenBaoCredentialResolver implements AutoCloseable {
     private JsonObject send(String method, String path, String token, Map<String, String> body)
             throws ResolverException {
         try {
-            URI target = endpoint.resolve(endpoint.getPath().endsWith("/v1") ? "/" + path : "/v1/" + path);
+            URI target = endpoint.resolve(path);
             HttpRequest.Builder builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(5))
                     .header("Accept", "application/json");
             if (token != null) builder.header("X-Vault-Token", token);
             if (body != null) builder.header("Content-Type", "application/json")
                     .method(method, HttpRequest.BodyPublishers.ofString(new com.google.gson.Gson().toJson(body)));
             else builder.method(method, HttpRequest.BodyPublishers.noBody());
-            HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.body().length() > MAX_RESPONSE_BYTES) throw new ResolverException(Failure.INVALID_RESPONSE);
-            if (response.statusCode() == 403 || response.statusCode() == 404)
-                throw new ResolverException(Failure.NOT_FOUND_OR_DENIED);
-            if (response.statusCode() < 200 || response.statusCode() >= 300)
-                throw new ResolverException(Failure.UNAVAILABLE);
-            JsonElement parsed;
-            try {
-                parsed = JsonParser.parseString(response.body());
-            } catch (RuntimeException e) {
-                throw new ResolverException(Failure.INVALID_RESPONSE);
+            HttpResponse<java.io.InputStream> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            try (java.io.InputStream stream = response.body()) {
+                if (response.statusCode() == 403 || response.statusCode() == 404)
+                    throw new ResolverException(Failure.NOT_FOUND_OR_DENIED);
+                if (response.statusCode() < 200 || response.statusCode() >= 300)
+                    throw new ResolverException(Failure.UNAVAILABLE);
+                byte[] bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                try {
+                    if (bytes.length > MAX_RESPONSE_BYTES) throw new ResolverException(Failure.INVALID_RESPONSE);
+                    JsonElement parsed = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
+                    if (!parsed.isJsonObject()) throw new ResolverException(Failure.INVALID_RESPONSE);
+                    return parsed.getAsJsonObject();
+                } catch (RuntimeException e) {
+                    throw new ResolverException(Failure.INVALID_RESPONSE);
+                } finally {
+                    Arrays.fill(bytes, (byte) 0);
+                }
             }
-            if (!parsed.isJsonObject()) throw new ResolverException(Failure.INVALID_RESPONSE);
-            return parsed.getAsJsonObject();
         } catch (ResolverException e) {
             throw e;
         } catch (javax.net.ssl.SSLException e) {

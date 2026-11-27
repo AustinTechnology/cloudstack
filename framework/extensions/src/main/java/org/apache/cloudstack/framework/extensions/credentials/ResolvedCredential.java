@@ -21,12 +21,12 @@ import java.util.Arrays;
 /** Short-lived in-memory credential; secret access is scoped to a callback. */
 public final class ResolvedCredential implements AutoCloseable {
     @FunctionalInterface
-    public interface SecretConsumer<T> {
-        T accept(char[] secret) throws Exception;
+    public interface SecretConsumer {
+        void accept(char[] secret) throws Exception;
     }
 
-    private final String username;
-    private char[] secret;
+    private final transient String username;
+    private transient char[] secret;
 
     ResolvedCredential(String username, char[] secret) {
         this.username = username;
@@ -37,13 +37,13 @@ public final class ResolvedCredential implements AutoCloseable {
         return username;
     }
 
-    public synchronized <T> T useSecret(SecretConsumer<T> consumer) throws Exception {
+    public synchronized void useSecret(SecretConsumer consumer) throws Exception {
         if (secret == null) {
             throw new IllegalStateException("Credential is closed");
         }
         char[] scoped = secret.clone();
         try {
-            return consumer.accept(scoped);
+            consumer.accept(scoped);
         } finally {
             Arrays.fill(scoped, '\0');
         }
