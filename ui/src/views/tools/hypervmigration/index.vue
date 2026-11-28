@@ -25,8 +25,19 @@
           </a-modal>
         </a-tab-pane>
         <a-tab-pane key="nodes" tab="Node access">
-          <a-button @click="loadNodes">Refresh</a-button>
-          <a-table row-key="id" :data-source="nodes" :columns="nodeColumns" :pagination="false" />
+          <a-space><a-button @click="loadNodes">Refresh</a-button><a-button @click="editNode(null)">Add node access</a-button></a-space>
+          <a-table row-key="id" :data-source="nodes" :columns="nodeColumns" :pagination="false">
+            <template #bodyCell="{ column, record }"><a-space v-if="column.key === 'actions'"><a-button @click="testNode(record)">Test</a-button><a-button @click="editNode(record)">Edit</a-button><a-button danger @click="removeNode(record)">Remove</a-button></a-space></template>
+          </a-table>
+          <a-modal v-model:open="nodeOpen" title="Set up access to the target nodes" ok-text="Save" @ok="saveNode">
+            <p>Use a dedicated public key for this cluster. Put its private key in OpenBao under the cluster UUID. Never paste a private key here.</p>
+            <a-form-item label="Target cluster UUID"><a-input v-model:value="nodeForm.cluster" :disabled="!!nodeForm.id" /></a-form-item>
+            <a-form-item label="SSH user"><a-input v-model:value="nodeForm.sshuser" /></a-form-item>
+            <a-form-item label="Installed engine SHA-256"><a-input v-model:value="nodeForm.enginesha256" /></a-form-item>
+            <a-form-item label="Cluster public key"><a-input v-model:value="nodeForm.publickey" /></a-form-item>
+            <a-form-item label="Management server IPv4 addresses, separated by commas"><a-input v-model:value="nodeForm.managementips" /></a-form-item>
+            <a-form-item label="Verified host pins, one per line: host UUID=algorithm public-key"><a-textarea v-model:value="nodeForm.hostpins" /></a-form-item>
+          </a-modal>
           <p>Install only the displayed restricted public-key line on each target. Verify host keys out of band before pinning. The private key is never returned.</p>
         </a-tab-pane>
         <a-tab-pane key="candidates" tab="Candidates">
@@ -151,8 +162,6 @@ ok-text="Review plan"
 <script>
 import { callAPI } from '@/api'
 
-const listData = (json, key) => json?.[key]?.[key.toLowerCase()] || json?.[key]?.[Object.keys(json?.[key] || {}).find(k => Array.isArray(json[key][k]))] || []
-const oneData = (json, key) => json?.[key] || json?.[Object.keys(json || {}).find(k => k.toLowerCase().startsWith(key.toLowerCase()))] || {}
 
 export default {
   name: 'HyperVMigration',
@@ -161,6 +170,8 @@ export default {
       loading: false,
       saving: false,
       tab: 'sources',
+      nodeOpen: false,
+      nodeForm: {},
       sourceOpen: false,
       sourceForm: {},
       sources: [],
@@ -185,22 +196,22 @@ export default {
       targetBridges: [],
       form: { nodeAccessId: undefined, targetNode: undefined, targetVmid: undefined, cpu: undefined, memoryMiB: undefined, cpuType: 'host', balloonMiB: 0, disks: [], nics: [], qgaEnabled: true, restoreIp: false, restartGuest: false },
       sourceColumns: [{ title: 'Source', dataIndex: 'name' }, { title: 'Seeds', key: 'seeds', customRender: ({ record }) => (record.seedHosts || []).join(', ') }, { title: 'Transport', dataIndex: 'transport' }, { title: 'TLS verified', dataIndex: 'tlsVerify' }, { title: 'Trust profile', dataIndex: 'trustProfile' }, { title: 'ID for vault setup', dataIndex: 'id' }, { title: 'Actions', key: 'actions' }],
-      nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }],
+      nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
       candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
-      jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phaseLabel' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
+      jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
       diskReviewColumns: [{ title: 'Disk', dataIndex: 'label' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'targetStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
     }
   },
   computed: {
     stepHelp () { return ['Which Proxmox cluster will run this VM?', 'Choose a node whose SSH host key you have checked.', 'Choose an unused VM number on the target.', 'How many processors should the VM have?', 'How much memory should the VM have?', 'Choose a pool that matches the source disk tier. Ambiguous matches require an explicit selection; no automatic downgrade is permitted.', 'Review each NIC and map its original MAC and IP to an explicit target bridge/VLAN.', 'Choose QGA/IP restoration and restart behavior. Every operational action later requires a new confirmation.', 'Inspect the dry-run review, blockers and warnings. Creating a job only persists the plan; it does not begin cutover.'][this.wizardStep] },
-    canCreateJob () { return this.planResult?.eligibility === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.targetStorage) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
+    canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.targetStorage) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
   },
   mounted () { this.loadSources(); this.loadNodes(); this.loadJobs() },
   beforeUnmount () { this.stopPolling() },
   methods: {
     async api (name, args = {}) {
       const result = await callAPI(name, args)
-      const data = result && result.data ? result.data : {}
+      const data = result || {}
       const responseName = `${name.toLowerCase()}response`
       return data[responseName] || data
     },
@@ -209,18 +220,22 @@ export default {
     async saveSource () { await this.run(async () => { const { id, ...args } = this.sourceForm; if (id) args.id = id; args.hosts = args.hosts.split(',').map(host => host.trim()).join(','); await this.api(id ? 'updateHyperVMigrationSources' : 'addHyperVMigrationSources', args); this.sourceOpen = false; await this.loadSources() }) },
     async removeSource (row) { if (window.confirm('Remove this source? Existing jobs keep their source record.')) await this.run(async () => { await this.api('deleteHyperVMigrationSources', { id: row.id }); await this.loadSources() }) },
     async loadSources () { await this.run(async () => { const r = await this.api('listHyperVMigrationSources'); this.sources = r.source || [] }) },
-    async loadNodes () { await this.run(async () => { const r = await this.api('listHyperVMigrationNodeAccess'); this.nodes = listData(r, 'listnodeaccessresponse') }) },
+    editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
+    async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
+    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
+    async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
+    async loadNodes () { await this.run(async () => { const r = await this.api('listHyperVMigrationNodeAccess'); this.nodes = (r.nodeaccess || []) }) },
     async loadCandidates () { if (!this.sourceId) return; await this.run(async () => { const r = await this.api('listHyperVMigrationCandidates', { source: this.sourceId }); this.candidates = listData(r, 'listcandidatesresponse') }) },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = listData(r, 'listjobsresponse') }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
-    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId }); const data = oneData(r, 'listHyperVMigrationTargetsresponse'); this.targetNodes = data.nodes || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
+    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId }); const data = r; this.targetNodes = data.nodes || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
     storageChoices (disk) { return this.targetStorages.filter(pool => pool.tier === disk.storageTier && pool.eligible) },
     beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { ...this.form, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.planOpen = true },
     async nextStep () { if (this.wizardStep === 0) await this.loadTargets(); if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
-    async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = oneData(r, 'createhypervmigrationjobresponse'); this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
-    async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = oneData(r, 'createhypervmigrationjobresponse'); if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
+    async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
+    async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = r; if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async openJob (job) { this.activeJob = job; this.jobOpen = true; await this.loadJob(); this.startPolling() },
-    async loadJob () { if (!this.activeJob?.id) return; await this.run(async () => { const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id: this.activeJob.id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: this.activeJob.id }), this.api('listHyperVMigrationJobEvents', { job: this.activeJob.id })]); this.activeJob = listData(j, 'listjobsresponse')[0] || this.activeJob; this.decision = oneData(d, 'gethypervmigrationdecisionresponse').decision || null; this.events = listData(h, 'listeventsresponse'); this.decisionAnswer = this.decision?.choices?.includes('no') ? 'no' : null; this.confirmed = false }) },
+    async loadJob () { if (!this.activeJob?.id) return; await this.run(async () => { const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id: this.activeJob.id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: this.activeJob.id }), this.api('listHyperVMigrationJobEvents', { job: this.activeJob.id })]); this.activeJob = listData(j, 'listjobsresponse')[0] || this.activeJob; this.decision = d.decision || null; this.events = listData(h, 'listeventsresponse'); this.decisionAnswer = this.decision?.choices?.includes('no') ? 'no' : null; this.confirmed = false }) },
     async submitDecision () { this.saving = true; try { await this.api('decideHyperVMigrationJob', { job: this.activeJob.id, decision: this.decision.name, answer: this.decisionAnswer, payload: '{}', expectedrevision: this.activeJob.revision }); await this.loadJob() } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async archiveJob () { if (!window.confirm('Archive this record only? This does not stop or change the migration.')) return; await this.api('archiveHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
     async restoreJob () { if (!window.confirm('Restore this record to the job list? No guest action is taken.')) return; await this.api('restoreHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
