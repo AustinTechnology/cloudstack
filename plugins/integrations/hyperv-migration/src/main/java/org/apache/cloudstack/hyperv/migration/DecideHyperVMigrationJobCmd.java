@@ -34,7 +34,7 @@ public class DecideHyperVMigrationJobCmd extends BaseAsyncCmd {
     private String answer;
     @Parameter(name = "expectedrevision", type = CommandType.LONG, required = true, description = "Engine revision")
     private Long expectedrevision;
-    @Parameter(name = "payload", type = CommandType.STRING, description = "Adapter choice for ip_restore only, as JSON with slot and source_guid. Every other decision takes no payload")
+    @Parameter(name = "payload", type = CommandType.STRING, length = 2048, description = "Adapter choice for ip_restore only, as JSON with slot and source_guid. Every other decision takes no payload")
     private String payload;
     @Override public long getEntityOwnerId() { return CallContext.current().getCallingAccount().getId(); }
     @Override public String getEventType() { return "HYPERV.MIGRATION.DECISION"; }

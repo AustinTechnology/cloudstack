@@ -34,11 +34,11 @@ public class UpdateHyperVMigrationNodeAccessCmd extends BaseCmd {
     private String sshuser;
     @Parameter(name = "enginesha256", type = CommandType.STRING, required = true, description = "Node access enginesha256")
     private String enginesha256;
-    @Parameter(name = "publickey", type = CommandType.STRING, required = true, description = "Node access publickey")
+    @Parameter(name = "publickey", type = CommandType.STRING, required = true, length = 8192, description = "Node access publickey")
     private String publickey;
-    @Parameter(name = "hostpins", type = CommandType.STRING, required = true, description = "Node access hostpins")
+    @Parameter(name = "hostpins", type = CommandType.STRING, required = true, length = 262144, description = "Node access hostpins")
     private String hostpins;
-    @Parameter(name = "managementips", type = CommandType.STRING, required = true, description = "Node access managementips")
+    @Parameter(name = "managementips", type = CommandType.STRING, required = true, length = 1024, description = "Node access managementips")
     private String managementips;
     @Override
     public long getEntityOwnerId() { return CallContext.current().getCallingAccount().getId(); }
