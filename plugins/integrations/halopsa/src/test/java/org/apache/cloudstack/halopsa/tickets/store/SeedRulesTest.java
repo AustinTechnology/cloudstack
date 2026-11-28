@@ -105,6 +105,7 @@ public class SeedRulesTest {
         assertEquals(null, ruleFor(rules, "ALERT.SERVICE.DOMAINROUTER", "Health checks failed: 2 failing checks on router r-1-VM / x"));
         assertEquals(null, ruleFor(rules, "ALERT.UPLOAD.FAILED", "Failed to register template"));
         assertEquals(null, ruleFor(rules, "ALERT.SERVICE.CONSOLEPROXY", "Console proxy is rebooted in zone [Z], proxy [v-1-VM]"));
+        assertEquals(null, ruleFor(rules, "ALERT.COMPUTE.HOST", "Migration Complete for host name: p1-hv01 (id:4), availability zone: Z"));
     }
 
     @Test

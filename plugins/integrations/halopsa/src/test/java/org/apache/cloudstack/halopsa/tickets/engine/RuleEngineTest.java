@@ -284,6 +284,25 @@ public class RuleEngineTest {
     }
 
     @Test
+    public void metricsCountSignalsByOutcomeAndRaisedTickets() {
+        org.apache.cloudstack.halopsa.core.metrics.HaloMetricsImpl metrics = new org.apache.cloudstack.halopsa.core.metrics.HaloMetricsImpl();
+        RuleEngine me = new RuleEngine(w, w, w, w, w, w.settings, metrics, () -> w.now);
+        me.beginTick();
+        me.handle(rules, host("1", "Host disconnected, name: p1-hv01 (id:x)", w.now));
+        me.handle(rules, host("2", "Host disconnected, name: p1-hv01 (id:x)", w.now));
+        w.maintenance = true;
+        me.handle(rules, host("3", "Host disconnected, name: p9 (id:x)", w.now));
+        w.maintenance = false;
+        me.handle(rules, host("4", "Host disconnected, name: p8 (id:x)", w.startupCutoff.minusSeconds(5)));
+        assertEquals(1.0, metrics.value("halopsa_signals_total", "outcome", "ticketed"), 0);
+        assertEquals(1.0, metrics.value("halopsa_signals_total", "outcome", "correlated"), 0);
+        assertEquals(1.0, metrics.value("halopsa_signals_total", "outcome", "suppressed_maintenance"), 0);
+        assertEquals(1.0, metrics.value("halopsa_signals_total", "outcome", "suppressed_startup"), 0);
+        assertEquals(1.0, metrics.value("halopsa_tickets_raised_total", "mode", "live"), 0);
+        assertTrue(metrics.render().contains("halopsa_signals_total{outcome=\"ticketed\"} 1"));
+    }
+
+    @Test
     public void keysIgnoreChangingNumbersButNotEntities() {
         Rule r = new Rule().setUuid("dddddddd-1").setName("cap").setMatchJson("{\"names\":[\"ALERT.MEMORY\"]}").compile();
         Signal a = new Signal("alert", "1", "ALERT.MEMORY", "Memory 91% used in cluster [C1] pod [P1]", null, w.now);
@@ -291,6 +310,8 @@ public class RuleEngineTest {
         Signal c = new Signal("alert", "3", "ALERT.MEMORY", "Memory 94% used in cluster [C2] pod [P1]", null, w.now);
         assertEquals(Keys.dedupeKey(r, a), Keys.dedupeKey(r, b));
         assertNotEquals(Keys.dedupeKey(r, a), Keys.dedupeKey(r, c));
+        // whole numbers are ids, not readings: two hosts must not share a ticket
+        assertNotEquals(Keys.dedupeKey(r, new Signal("alert", "5", "X", "Host down, 32", null, w.now)), Keys.dedupeKey(r, new Signal("alert", "6", "X", "Host down, 33", null, w.now)));
         assertTrue(Keys.dedupeKey(r, a).length() <= Keys.MAX);
         Signal longKey = new Signal("alert", "4", "X", "y", null, w.now).entity("vm", new String(new char[200]).replace('\0', 'u'), "n");
         assertTrue(Keys.dedupeKey(r, longKey).length() <= Keys.MAX);

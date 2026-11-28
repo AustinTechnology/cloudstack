@@ -62,10 +62,13 @@ public final class Keys {
         return u.length() > 8 ? u.substring(0, 8) : u;
     }
 
-    /** Lower case, whitespace collapsed, standalone numbers (counts, percentages) replaced so that a changing figure does not make a new key. */
+    /**
+     * Lower case, whitespace collapsed, percentages and decimal figures replaced so that a changing reading does not make a new key. Whole numbers are kept:
+     * in an alert text they are usually an id ("Host down, 32"), and merging those would hide a second host behind the first ticket.
+     */
     static String normalise(String subject) {
         String t = subject == null ? "" : subject.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
-        return t.replaceAll("\\b\\d+(\\.\\d+)?%?(?![\\w-])", "#");
+        return t.replaceAll("\\b\\d+(\\.\\d+)?%|\\b\\d+\\.\\d+\\b", "#");
     }
 
     public static String sha1(String s) {

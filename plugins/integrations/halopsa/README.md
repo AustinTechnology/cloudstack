@@ -76,3 +76,27 @@ Consumers of a lane SPI inject the list (`@Inject List<AssetLinks>`) and use the
 
 Build on dg-acs-build01 (never on a Mac): `-pl plugins/integrations/halopsa package` (checkstyle runs; the module adds no violations). Unit tests: the Halo client against
 a local stand-in serving P0-fixture shapes, mapping windows/precedence, call budget, modes, webhook verification, the Spring wiring.
+
+## Tickets lane (`org.apache.cloudstack.halopsa.tickets`)
+
+Alert-to-ticket rules, dedupe and auto-resolve, maintenance silencing, flood control, inbound ticket status by poll, and the customer portal. Design: `Docs/HaloPSA/DESIGN.md` section 8 and 14. Everything is `off` until `halopsa.tickets.mode` is set; `dryrun` evaluates alerts and records the tickets that would be raised (outbox rows, nothing sent); `live` writes. Customer ticket create and reply are refused unless the effective mode is `live`.
+
+| Piece | Where | Notes |
+|---|---|---|
+| Rule engine | `tickets/engine/RuleEngine`, `Ports` | pure logic over ports; first enabled matching rule wins; recovery, start-up grace, maintenance, client resolution, correlate-or-create, flood control |
+| Rules | table `halo_alert_rule`, `store/SeedRules` | 14 seed rules inserted once when the table is empty; edit with `create/update/deleteHaloAlertRule`; the router-health rule is seeded **disabled** |
+| Signals | `source/AlertSource` | `cloud.alert` and error-level `cloud.event` rows past an id watermark (cursor `a=<id>;e=<id>` of stream `halo.tickets.alerts`); no event bus |
+| Entities | `source/TargetsJdbc` | VM, host and site connection looked up from the alert text; client through `CustomerMappingService`; internal rules go to `halopsa.tickets.internal.client.id` (12) |
+| Recovery | recovery alert (`recovery_json.subject_regex`) or state probe (`host_up`, `vm_running`) | a ticket nobody worked is resolved with a private action; otherwise only a private note (P9) |
+| Halo writes | `halo/HaloTicketOps` | all through `HaloWriter`: create keyed by `third_party_id_string` (read-before-write finds an open ticket of the key), actions carry a `[cs:xxxxxxxx]` marker |
+| Inbound status | stream `halo.tickets.open` (`halopsa.poll.tickets.interval`) | 25 oldest-polled open links per cycle; closed or deleted in Halo becomes `closed_in_halo`. The webhook receiver stays unbuilt (P7) |
+| Portal | `portal/PortalService`, APIs `listHaloTickets`, `listHaloTicketTypes`, `createHaloTicket`, `addHaloTicketReply` | scope = caller's domain through the mapping (customer class only); every ticket read is re-checked against the client set; hidden actions only for root admins; `halopsa.portal.enabled` (Domain scope) is false by default |
+| SPI | `TicketLinksImpl`, `MaintenanceSilencer` | `TicketLinks` for the other lanes (shaped by the "Plugin-raised tickets" rule); a global maintenance window silences the plugin's own type 121 alerts |
+| UI | `ui/src/config/section/halopsa/tickets.js`, `ui/src/views/halopsa/tickets/` | Support tickets (list, conversation, History), alert rules, maintenance, ticket links, signals; VM Halo tab panel |
+| Metrics | `halopsa_signals_total{outcome}`, `halopsa_tickets_raised_total{mode}`, `halopsa_ticket_links_open`, `halopsa_ticket_closed_in_halo_total` | in memory on the management server that runs the stream |
+
+Config keys (component `HaloTicketService`): `halopsa.tickets.mode` (off), `.alert.tick` (60), `.max.per.tick` (20), `.max.per.client.hour` (5), `.startup.grace.seconds` (600), `.internal.client.id` (12), `.source.id` (2), `halopsa.portal.enabled` (Domain, false), `.portal.ticket.types` (33,1), `.portal.visible.ticket.types` (33,1,4,34), `.portal.reply.outcome` (blank).
+
+Role rules to add in the lab (they answer "does not exist" until a rule exists): `listHaloTickets`, `listHaloTicketTypes`, `createHaloTicket`, `addHaloTicketReply` for Domain Admin and User; Read-Only roles get `listHaloTickets` and `listHaloTicketTypes` only. Every other tickets command is Admin-only.
+
+Dry run against a live alert list: `tools/fetch_alerts.py`, `tools/fetch_world.py`, `tools/prep_dryrun.py`, then `mvn -pl plugins/integrations/halopsa test -Dtest=AlertDryRunReportTest -Dhalo.dryrun.input=<file> -Dhalo.dryrun.out=<file>`. `tools/sql_smoke_tickets.sql` runs the lane's SQL on a disposable MariaDB with stand-in CloudStack tables.

@@ -66,8 +66,8 @@ public final class SeedRules {
                 json("names", a("ALERT.SITE.CONNECTION"), "entity_type", "siteconnection", "subject_regex", "(?i)^Site connection (down|issue)", "entity_regex", SITE_RE, "key_regex", SITE_RE),
                 Resolution.DOMAIN, 2, json("subject_regex", "(?i)^Site connection restored"), true, "Client of the connection's domain. Resolves on the restored alert."));
         l.add(rule("Host down, disconnected or HA action", 30, "alert",
-                json("names", a("ALERT.COMPUTE.HOST", "ALERT.HA.ACTION"), "entity_type", "host", "entity_regex", "(?:id:|uuid\\W{1,4})" + UUID_RE),
-                Resolution.INTERNAL, 2, json("probe", "host_up"), true, "Resolves when the host is Up and Enabled."));
+                json("names", a("ALERT.COMPUTE.HOST", "ALERT.HA.ACTION"), "exclude_regex", "(?i)^Migration Complete", "entity_type", "host", "entity_regex", "(?:id:|uuid\\W{1,4})" + UUID_RE),
+                Resolution.INTERNAL, 2, json("probe", "host_up"), true, "Resolves when the host is Up and Enabled. Migration-complete notices are not faults."));
         l.add(rule("Primary storage low", 40, "alert", json("names", a("ALERT.STORAGE")), Resolution.INTERNAL, 1, null, false, "P1. No auto-resolve."));
         l.add(rule("Capacity", 45, "alert",
                 json("names", a("ALERT.MEMORY", "ALERT.CPU", "ALERT.STORAGE.ALLOCATED", "ALERT.STORAGE.LOCAL", "ALERT.STORAGE.SECONDARY", "ALERT.STORAGE.BACKUP", "ALERT.STORAGE.OBJECT",
