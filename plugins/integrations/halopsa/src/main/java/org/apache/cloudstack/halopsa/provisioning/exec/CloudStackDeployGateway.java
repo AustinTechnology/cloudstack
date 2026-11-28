@@ -201,10 +201,11 @@ public class CloudStackDeployGateway implements DeployGateway {
 
     @Override
     public Optional<String> resolveTemplate(String nameOrUuid, Long domainId, String zoneUuid) {
-        // usable when public or featured, or owned by an account in the customer's domain tree
+        // usable when public or featured, or (for a customer that has a domain) owned by an account in that domain's tree
+        String owned = domainId == null ? "" : "OR account_id IN (SELECT a.id FROM cloud.account a JOIN cloud.domain d ON d.id = a.domain_id WHERE a.removed IS NULL AND d.path LIKE CONCAT(?, '%')) ";
+        Object[] args = domainId == null ? new Object[] {nameOrUuid, nameOrUuid} : new Object[] {nameOrUuid, nameOrUuid, domainPath(domainId)};
         List<Row> rows = HaloDb.query("SELECT uuid FROM cloud.vm_template WHERE removed IS NULL AND state = 'Active' AND format <> 'ISO' AND (uuid = ? OR name = ?) "
-                + "AND (`public` = 1 OR featured = 1 OR account_id IN (SELECT a.id FROM cloud.account a JOIN cloud.domain d ON d.id = a.domain_id WHERE a.removed IS NULL AND d.path LIKE CONCAT(?, '%'))) "
-                + "ORDER BY id DESC LIMIT 1", nameOrUuid, nameOrUuid, domainPath(domainId));
+                + "AND (`public` = 1 OR featured = 1 " + owned + ") ORDER BY id DESC LIMIT 1", args);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0).str("uuid"));
     }
 

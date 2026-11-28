@@ -81,6 +81,7 @@ public class OrderEngine {
     /** Sales orders read and found to have nothing to provision, keyed to the change stamp, so they are not re-read every cycle. */
     private final Map<Long, String> irrelevant = new ConcurrentHashMap<>();
     private final Set<String> attentionSeen = ConcurrentHashMap.newKeySet();
+    private final Set<Long> goneRaised = ConcurrentHashMap.newKeySet();
     private volatile boolean firstCycleDone;
 
     public OrderEngine(EngineDeps d) {
@@ -214,7 +215,7 @@ public class OrderEngine {
                         if (o.state.isPreApproval()) {
                             cancelInternal(o, "the sales order is gone from Halo", null);
                             cancelled++;
-                        } else {
+                        } else if (goneRaised.add(o.soId)) {
                             raiseEvent("order:" + o.soId + ":gone", "Sales order " + o.soId + " disappeared from Halo", "Order " + o.uuid + " is " + o.state + "; the running plan is not altered.");
                         }
                     }
