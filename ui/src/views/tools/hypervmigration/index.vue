@@ -16,7 +16,7 @@
               <a-space v-if="column.key === 'actions'"><a-button @click="editSource(record)">Edit</a-button><a-button danger @click="removeSource(record)">Remove</a-button></a-space>
             </template>
           </a-table>
-          <a-modal v-model:open="sourceOpen" title="Save a Hyper-V source" ok-text="Save source" @ok="saveSource">
+          <a-modal v-model:visible="sourceOpen" title="Save a Hyper-V source" ok-text="Save source" @ok="saveSource">
             <p>Enter only hosts that may receive this source’s service account. Set the password in OpenBao, not here.</p>
             <a-form-item label="Name"><a-input v-model:value="sourceForm.name" /></a-form-item>
             <a-form-item label="Existing External cluster UUID (optional)"><a-input v-model:value="sourceForm.clusterid" /></a-form-item>
@@ -30,7 +30,7 @@
           <a-table row-key="id" :data-source="nodes" :columns="nodeColumns" :pagination="false">
             <template #bodyCell="{ column, record }"><a-space v-if="column.key === 'actions'"><a-button @click="testNode(record)">Test</a-button><a-button @click="editNode(record)">Edit</a-button><a-button danger @click="removeNode(record)">Remove</a-button></a-space></template>
           </a-table>
-          <a-modal v-model:open="nodeOpen" title="Set up access to the target nodes" ok-text="Save" @ok="saveNode">
+          <a-modal v-model:visible="nodeOpen" title="Set up access to the target nodes" ok-text="Save" @ok="saveNode">
             <p>Use a dedicated public key for this cluster. Put its private key in OpenBao under the cluster UUID. Never paste a private key here.</p>
             <a-form-item label="Target cluster UUID"><a-input v-model:value="nodeForm.cluster" :disabled="!!nodeForm.id" /></a-form-item>
             <a-form-item label="SSH user"><a-input v-model:value="nodeForm.sshuser" /></a-form-item>
@@ -70,7 +70,7 @@
     </a-card>
 
     <a-modal
-v-model:open="planOpen"
+v-model:visible="planOpen"
 title="Migration plan"
 width="900px"
 :confirm-loading="saving"
@@ -148,7 +148,7 @@ ok-text="Review plan"
       </template>
     </a-modal>
 
-    <a-drawer v-model:open="jobOpen" :title="`Migration job ${activeJob?.id || ''}`" width="720">
+    <a-drawer v-model:visible="jobOpen" :title="`Migration job ${activeJob?.id || ''}`" width="720">
       <template v-if="activeJob">
         <a-descriptions bordered size="small" :column="1">
           <a-descriptions-item label="Phase">{{ activeJob.phaseLabel || activeJob.phase }}</a-descriptions-item>
@@ -203,6 +203,7 @@ export default {
       wizardStep: 0,
       stepLabels: ['Connect', 'Choose VM', 'Temporary storage', 'Disk files', 'Drivers and OS', 'CPU and memory', 'Network', 'Name and ID', 'Review'],
       jobOpen: false,
+      jobRead: 0,
       activeJob: null,
       decision: null,
       decisionAnswer: null,
@@ -225,7 +226,7 @@ export default {
     stepHelp () { return ['Which saved source and target node are you using?', 'Check the VM identity before choosing storage.', 'The VM reads its original disks over SMB. Until the final copy, all new writes land here.', 'Check each source path. Only a verified pool and offering in the same tier can be selected.', 'If you are unsure whether a VirtIO driver is installed, leave it off.', 'How much CPU and memory should the VM have?', 'Check where each adapter connects and how the guest will get its address.', 'Choose an unused VM number. The resource pool is optional.', 'Review the dry run. Creating a job does not start cutover.'][this.wizardStep] },
     canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
   },
-  mounted () { this.loadSources(); this.loadNodes(); this.loadJobs() },
+  mounted () { this.loadSources(); this.loadNodes(); this.loadJobs(); this.startPolling() },
   beforeUnmount () { this.stopPolling() },
   methods: {
     async api (name, args = {}) {
@@ -254,12 +255,42 @@ export default {
     async nextStep () { if (this.wizardStep === 0 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
     async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = r; if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
-    async openJob (job) { this.activeJob = job; this.jobOpen = true; await this.loadJob(); this.startPolling() },
-    async loadJob () { if (!this.activeJob?.id) return; await this.run(async () => { const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id: this.activeJob.id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: this.activeJob.id }), this.api('listHyperVMigrationJobEvents', { job: this.activeJob.id })]); this.activeJob = (j.job || [])[0] || this.activeJob; this.decision = d.decision || d; this.events = (h.event || []); this.decisionAnswer = this.decision?.choices?.includes('no') ? 'no' : null; this.confirmed = false }) },
+    async openJob (job) {
+      this.activeJob = job
+      this.decision = null
+      this.events = []
+      this.decisionAnswer = null
+      this.confirmed = false
+      this.jobOpen = true
+      await this.loadJob()
+    },
+    async loadJob () {
+      const id = this.activeJob?.id
+      if (!id) return
+      const serial = ++this.jobRead
+      await this.run(async () => {
+        const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: id }), this.api('listHyperVMigrationJobEvents', { job: id })])
+        if (serial !== this.jobRead || !this.jobOpen || this.activeJob?.id !== id) return
+        const job = (j.job || []).find(item => item.id === id)
+        const decision = d.decision || d
+        this.decision = job && decision.revision === job.revision && decision.name === job.pendingDecision ? decision : null
+        this.decisionAnswer = this.decision?.choices?.includes('no') ? 'no' : null
+        this.confirmed = false
+        this.events = h.event || []
+        if (job) this.activeJob = job
+      })
+    },
     async submitDecision () { this.saving = true; try { await this.api('decideHyperVMigrationJob', { job: this.activeJob.id, decision: this.decision.name, answer: this.decisionAnswer, expectedrevision: this.activeJob.revision }); await this.loadJob() } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async archiveJob () { if (!window.confirm('Archive this record only? This does not stop or change the migration.')) return; await this.api('archiveHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
     async restoreJob () { if (!window.confirm('Restore this record to the job list? No guest action is taken.')) return; await this.api('restoreHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
-    startPolling () { this.stopPolling(); this.pollTimer = setInterval(() => { if (this.jobOpen && this.activeJob && !this.activeJob.archived) this.loadJob() }, 15000) },
+    startPolling () {
+      this.stopPolling()
+      this.pollTimer = setInterval(() => {
+        if (this.loading || this.saving) return
+        if (this.jobOpen && this.activeJob && !this.activeJob.archived) this.loadJob()
+        else if (this.tab === 'jobs' && !this.jobOpen) this.loadJobs()
+      }, 15000)
+    },
     stopPolling () { if (this.pollTimer) clearInterval(this.pollTimer); this.pollTimer = null }
   }
 }
