@@ -30,8 +30,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class CloudflareProxyTest {
     private static final String ACCOUNT = "a".repeat(32), ZONE = "b".repeat(32), ID = "c".repeat(32);
@@ -68,6 +72,11 @@ public class CloudflareProxyTest {
         when(server.getPort()).thenReturn(443);
         when(server.getUrl()).thenReturn("https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT);
         record.setExternalId(ID);
+    }
+
+    @Test
+    public void optsInToCustomerScope() {
+        assertTrue(provider.supportsCustomerScope());
     }
 
     @Test

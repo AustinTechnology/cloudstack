@@ -71,8 +71,11 @@
             </a-popconfirm>
             <tooltip-button
               v-if="record.externalid && 'updateDnsRecord' in $store.getters.apis"
-              :tooltip="$t('label.edit')" icon="edit-outlined" @click="() => { editRecord = record; showAddForm = true }" />
-            <a-popconfirm v-if="'deleteDnsRecord' in $store.getters.apis"
+              :tooltip="$t('label.edit')"
+              icon="edit-outlined"
+              @click="() => { editRecord = record; showAddForm = true }" />
+            <a-popconfirm
+              v-if="'deleteDnsRecord' in $store.getters.apis"
               :title="`${$t('message.confirm.delete.dns.record')} ${record.name} ${record.type}: ${(record.contents || []).join(', ')}`"
               @confirm="handleDeleteRecord(record)"
               :okText="$t('label.yes')"
@@ -255,7 +258,6 @@ export default {
       })
     },
     fetchData () {
-
       const params = {
         dnszoneid: this.resource.id
       }

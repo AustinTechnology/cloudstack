@@ -26,6 +26,19 @@ import com.cloud.utils.component.Adapter;
 public interface DnsProvider extends Adapter {
     DnsProviderType getProviderType();
 
+    /**
+     * Whether a server of this provider may be registered for one customer account under the
+     * customer scope contract (an owning account and domain plus provider-reviewed zone scope).
+     * Denied unless a provider explicitly opts in, so a provider whose credentials can reach
+     * other tenants is never customer-scoped by inference.
+     * <p>
+     * A provider that opts in must itself confine every zone and record operation to the zone IDs the
+     * manager stores as {@code zone.<id>} server details; the capability only admits the registration.
+     */
+    default boolean supportsCustomerScope() {
+        return false;
+    }
+
     // Validates connectivity to the server
     void validate(DnsServer server) throws Exception;
 

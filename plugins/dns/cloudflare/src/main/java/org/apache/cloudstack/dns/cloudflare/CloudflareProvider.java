@@ -61,6 +61,9 @@ public class CloudflareProvider extends AdapterBase implements DnsProvider {
     @Override
     public DnsProviderType getProviderType() { return DnsProviderType.Cloudflare; }
 
+    @Override
+    public boolean supportsCustomerScope() { return true; }
+
     private static String id(String value) throws DnsProviderException {
         if (value == null || !value.matches("[0-9a-f]{32}")) {
             throw new DnsProviderException("Invalid or missing Cloudflare object ID");

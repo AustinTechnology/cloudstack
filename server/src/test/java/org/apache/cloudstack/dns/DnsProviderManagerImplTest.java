@@ -20,6 +20,7 @@ package org.apache.cloudstack.dns;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,12 +28,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -103,6 +106,8 @@ import com.cloud.user.AccountManager;
 import com.cloud.user.AccountVO;
 import com.cloud.user.dao.AccountDao;
 import com.cloud.utils.Pair;
+import com.cloud.utils.db.GlobalLock;
+import com.cloud.utils.db.SearchCriteria;
 import com.cloud.utils.db.TransactionCallbackWithExceptionNoReturn;
 import com.cloud.utils.db.Transaction;
 import com.cloud.utils.db.TransactionCallback;
@@ -152,6 +157,8 @@ public class DnsProviderManagerImplTest {
     @Mock
     VMInstanceDao vmInstanceDao;
     @Mock
+    AccountDao accountDao;
+    @Mock
     DnsProvider dnsProviderMock;
     @Mock
     Account callerMock;
@@ -197,6 +204,21 @@ public class DnsProviderManagerImplTest {
     @After
     public void tearDown() {
         callContextMocked.close();
+    }
+
+    /**
+     * An addDnsServer request that carries no customer scope. A Mockito mock answers unstubbed
+     * wrapper and list getters with 0 and an empty list, which is a request that does carry scope,
+     * so the absent scope fields are stated explicitly instead of left to mock defaults.
+     */
+    private AddDnsServerCmd addCmdWithoutCustomerScope(String url, DnsProviderType provider) {
+        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
+        when(cmd.getUrl()).thenReturn(url);
+        when(cmd.getProvider()).thenReturn(provider);
+        Mockito.lenient().when(cmd.getCustomerDomainId()).thenReturn(null);
+        Mockito.lenient().when(cmd.getCustomerAccount()).thenReturn(null);
+        Mockito.lenient().when(cmd.getCloudflareZoneIds()).thenReturn(null);
+        return cmd;
     }
 
     @Test(expected = CloudRuntimeException.class)
@@ -779,32 +801,57 @@ public class DnsProviderManagerImplTest {
 
     @Test
     public void testAddDnsServerSuccess() throws Exception {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
-        when(cmd.getUrl()).thenReturn("http://192.0.2.1:8081");
-        when(cmd.getProvider()).thenReturn(DnsProviderType.PowerDNS);
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
         when(dnsProviderMock.validateAndResolveServer(any())).thenReturn("resolved-id");
         when(dnsServerDao.persist(any())).thenReturn(serverVO);
+        when(callerMock.getAccountId()).thenReturn(ACCOUNT_ID);
         DnsServer result = manager.addDnsServer(cmd);
         assertNotNull(result);
-        verify(dnsServerDao).persist(any());
+        // A provider that does not opt in stays owned by the calling account with no customer scope.
+        verify(dnsServerDao).persist(Mockito.argThat(s -> ((DnsServerVO) s).getAccountId() == ACCOUNT_ID
+                && ((DnsServerVO) s).getDomainId() == DOMAIN_ID));
+        verify(dnsServerDao, never()).listAll();
     }
 
-    @Test
-    public void testListDnsServers() {
-        ListDnsServersCmd cmd = mock(ListDnsServersCmd.class);
-        when(domainDao.getDomainParentIds(anyLong())).thenReturn(Collections.emptySet());
-        List<DnsServerVO> servers = Collections.singletonList(serverVO);
-        Pair<List<DnsServerVO>, Integer> searchPair = new Pair<>(servers, 1);
-        when(dnsServerDao.searchDnsServer(any(), anyLong(), any(), any(), any(), any())).thenReturn(searchPair);
-
+    private void stubServerJoin() {
         DnsServerJoinVO joinVO = mock(DnsServerJoinVO.class);
         when(joinVO.getProviderType()).thenReturn(DnsProviderType.PowerDNS.toString());
         when(joinVO.getState()).thenReturn(DnsServer.State.Enabled);
         when(dnsServerJoinDao.listByUuids(any())).thenReturn(Collections.singletonList(joinVO));
+    }
+
+    @Test
+    public void testListDnsServers() {
+        // Root admins list every enabled server through search criteria (see the root-admin branch).
+        ListDnsServersCmd cmd = mock(ListDnsServersCmd.class);
+        when(domainDao.getDomainParentIds(anyLong())).thenReturn(Collections.emptySet());
+        @SuppressWarnings("unchecked")
+        SearchCriteria<DnsServerVO> sc = mock(SearchCriteria.class);
+        when(dnsServerDao.createSearchCriteria()).thenReturn(sc);
+        Pair<List<DnsServerVO>, Integer> searchPair = new Pair<>(Collections.singletonList(serverVO), 1);
+        when(dnsServerDao.searchAndCount(eq(sc), any())).thenReturn(searchPair);
+        stubServerJoin();
 
         ListResponse<DnsServerResponse> res = manager.listDnsServers(cmd);
         assertEquals(1, res.getCount().intValue());
+        verify(sc).addAnd(eq("state"), eq(SearchCriteria.Op.EQ), eq(DnsServer.State.Enabled));
+        verify(dnsServerDao, never()).searchDnsServer(any(), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    public void testListDnsServersNonAdminUsesAccountScopedSearch() {
+        ListDnsServersCmd cmd = mock(ListDnsServersCmd.class);
+        when(accountMgr.isRootAdmin(callerMock.getId())).thenReturn(false);
+        when(callerMock.getAccountId()).thenReturn(ACCOUNT_ID);
+        when(domainDao.getDomainParentIds(anyLong())).thenReturn(Collections.emptySet());
+        Pair<List<DnsServerVO>, Integer> searchPair = new Pair<>(Collections.singletonList(serverVO), 1);
+        when(dnsServerDao.searchDnsServer(any(), anyLong(), any(), any(), any(), any())).thenReturn(searchPair);
+        stubServerJoin();
+
+        ListResponse<DnsServerResponse> res = manager.listDnsServers(cmd);
+        assertEquals(1, res.getCount().intValue());
+        verify(dnsServerDao, never()).searchAndCount(any(), any());
     }
 
     @Test
@@ -821,34 +868,51 @@ public class DnsProviderManagerImplTest {
 
     @Test
     public void testListDnsZones() {
+        // Root admins are not restricted to an owner, so the owner filter passed to the DAO is null.
         ListDnsZonesCmd cmd = mock(ListDnsZonesCmd.class);
         when(cmd.getId()).thenReturn(null);
         when(cmd.getDnsServerId()).thenReturn(null);
-        when(dnsServerDao.listDnsServerIdsByAccountId(anyLong())).thenReturn(Collections.emptyList());
         List<DnsZoneVO> zones = Collections.singletonList(zoneVO);
         Pair<List<DnsZoneVO>, Integer> searchPair = new Pair<>(zones, 1);
-        when(dnsZoneDao.searchZones(any(), anyLong(), any(), any(), any(), any())).thenReturn(searchPair);
+        when(dnsZoneDao.searchZones(any(), isNull(), any(), any(), any(), any())).thenReturn(searchPair);
 
         DnsZoneJoinVO joinVO = mock(DnsZoneJoinVO.class);
         when(dnsZoneJoinDao.listByUuids(any())).thenReturn(Collections.singletonList(joinVO));
 
         ListResponse<DnsZoneResponse> res = manager.listDnsZones(cmd);
         assertEquals(1, res.getCount().intValue());
+        verify(dnsServerDao, never()).listDnsServerIdsByAccountId(anyLong());
     }
 
-    @Test(expected = InvalidParameterValueException.class)
+    @Test
+    public void testListDnsZonesNonAdminIsRestrictedToOwnAccount() {
+        ListDnsZonesCmd cmd = mock(ListDnsZonesCmd.class);
+        when(accountMgr.isRootAdmin(callerMock.getId())).thenReturn(false);
+        when(callerMock.getAccountId()).thenReturn(ACCOUNT_ID);
+        when(cmd.getId()).thenReturn(null);
+        when(cmd.getDnsServerId()).thenReturn(null);
+        when(dnsServerDao.listDnsServerIdsByAccountId(ACCOUNT_ID)).thenReturn(Collections.singletonList(SERVER_ID));
+        Pair<List<DnsZoneVO>, Integer> searchPair = new Pair<>(Collections.singletonList(zoneVO), 1);
+        when(dnsZoneDao.searchZones(any(), eq(ACCOUNT_ID), eq(Collections.singletonList(SERVER_ID)), any(), any(), any()))
+                .thenReturn(searchPair);
+        when(dnsZoneJoinDao.listByUuids(any())).thenReturn(Collections.singletonList(mock(DnsZoneJoinVO.class)));
+
+        ListResponse<DnsZoneResponse> res = manager.listDnsZones(cmd);
+        assertEquals(1, res.getCount().intValue());
+    }
+
+    @Test
     public void testAddDnsServerAlreadyExists() {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
-        when(cmd.getUrl()).thenReturn("http://192.0.2.1:8081");
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(serverVO);
-        manager.addDnsServer(cmd);
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.addDnsServer(cmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("already has a DNS server integration"));
+        verify(dnsServerDao, never()).persist(any());
     }
 
     @Test
     public void testAddDnsServerTrimsUrlBeforeDuplicateCheckAndPersistence() throws Exception {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
-        when(cmd.getUrl()).thenReturn("  http://192.0.2.1:8081  ");
-        when(cmd.getProvider()).thenReturn(DnsProviderType.PowerDNS);
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("  http://192.0.2.1:8081  ", DnsProviderType.PowerDNS);
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
         when(dnsProviderMock.validateAndResolveServer(any())).thenReturn("resolved-id");
         when(dnsServerDao.persist(any())).thenReturn(serverVO);
@@ -875,9 +939,7 @@ public class DnsProviderManagerImplTest {
 
     @Test
     public void testAddDnsServerAllowsPrivateAddressForRootAdmin() throws Exception {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
-        when(cmd.getUrl()).thenReturn("http://192.168.1.1:8081");
-        when(cmd.getProvider()).thenReturn(DnsProviderType.PowerDNS);
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("http://192.168.1.1:8081", DnsProviderType.PowerDNS);
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
         when(dnsProviderMock.validateAndResolveServer(any())).thenReturn("resolved-id");
         when(dnsServerDao.persist(any())).thenReturn(serverVO);
@@ -887,14 +949,15 @@ public class DnsProviderManagerImplTest {
         verify(dnsServerDao).persist(any());
     }
 
-    @Test(expected = InvalidParameterValueException.class)
+    @Test
     public void testAddDnsServerPublicWithoutSuffixRejected() {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
         when(accountMgr.isRootAdmin(callerMock.getId())).thenReturn(true);
-        when(cmd.getUrl()).thenReturn("http://192.0.2.1:8081");
         when(cmd.isPublic()).thenReturn(true);
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
-        manager.addDnsServer(cmd);
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.addDnsServer(cmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("requires a public domain suffix"));
+        verify(dnsServerDao, never()).persist(any());
     }
 
     @Test(expected = InvalidParameterValueException.class)
@@ -907,15 +970,262 @@ public class DnsProviderManagerImplTest {
         manager.updateDnsServer(cmd);
     }
 
-    @Test(expected = CloudRuntimeException.class)
+    @Test
     public void testAddDnsServerValidationFailure() throws Exception {
-        AddDnsServerCmd cmd = mock(AddDnsServerCmd.class);
-        when(cmd.getUrl()).thenReturn("http://192.0.2.1:8081");
-        when(cmd.getProvider()).thenReturn(DnsProviderType.PowerDNS);
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
         when(cmd.getNameServers()).thenReturn(Collections.emptyList());
         when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
         when(dnsProviderMock.validateAndResolveServer(any())).thenThrow(new CloudRuntimeException("Validation failed"));
-        manager.addDnsServer(cmd);
+        // InvalidParameterValueException is a CloudRuntimeException, so check the exact failure path.
+        CloudRuntimeException e = assertThrows(CloudRuntimeException.class, () -> manager.addDnsServer(cmd));
+        assertFalse(e instanceof InvalidParameterValueException);
+        assertEquals("Failed to validate DNS server", e.getMessage());
+        verify(dnsServerDao, never()).persist(any());
+    }
+
+    // ---- customer-scope capability (DnsProvider.supportsCustomerScope, denied unless a provider opts in) ----
+
+    private static final String CUSTOMER_ZONE = "0123456789abcdef0123456789abcdef";
+    private static final long CUSTOMER_ACCOUNT_ID = 55L;
+    private static final long CUSTOMER_DOMAIN_ID = 7L;
+    private static final String CUSTOMER_URL = "https://192.0.2.1:443/client/v4/accounts/abc";
+
+    private void registeredProvider(DnsProviderType type, boolean customerScope) {
+        Mockito.lenient().when(dnsProviderMock.getProviderType()).thenReturn(type);
+        Mockito.lenient().when(dnsProviderMock.supportsCustomerScope()).thenReturn(customerScope);
+    }
+
+    private AddDnsServerCmd customerScopedCmd(DnsProviderType type) {
+        AddDnsServerCmd cmd = addCmdWithoutCustomerScope(CUSTOMER_URL, type);
+        when(cmd.getCustomerDomainId()).thenReturn(CUSTOMER_DOMAIN_ID);
+        when(cmd.getCustomerAccount()).thenReturn("acme");
+        when(cmd.getCloudflareZoneIds()).thenReturn(Collections.singletonList(CUSTOMER_ZONE));
+        return cmd;
+    }
+
+    private AccountVO customerAccount(Account.State state, Account.Type type) {
+        AccountVO customer = mock(AccountVO.class);
+        Mockito.lenient().when(customer.getState()).thenReturn(state);
+        Mockito.lenient().when(customer.getType()).thenReturn(type);
+        Mockito.lenient().when(customer.getId()).thenReturn(CUSTOMER_ACCOUNT_ID);
+        Mockito.lenient().when(customer.getAccountId()).thenReturn(CUSTOMER_ACCOUNT_ID);
+        Mockito.lenient().when(customer.getDomainId()).thenReturn(CUSTOMER_DOMAIN_ID);
+        return customer;
+    }
+
+    private InvalidParameterValueException assertRejected(AddDnsServerCmd cmd, String messagePart) {
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.addDnsServer(cmd));
+        assertTrue(e.getMessage(), e.getMessage().contains(messagePart));
+        verify(dnsServerDao, never()).persist(any());
+        return e;
+    }
+
+    @Test
+    public void testDnsProviderDeniesCustomerScopeByDefault() {
+        DnsProvider provider = mock(DnsProvider.class, Mockito.CALLS_REAL_METHODS);
+        assertFalse(provider.supportsCustomerScope());
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeDeniedWhenProviderDoesNotOptIn() {
+        registeredProvider(DnsProviderType.PowerDNS, false);
+        AddDnsServerCmd domainOnly = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
+        when(domainOnly.getCustomerDomainId()).thenReturn(CUSTOMER_DOMAIN_ID);
+        assertRejected(domainOnly, "Customer scope is not supported by this DNS provider");
+
+        AddDnsServerCmd accountOnly = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
+        when(accountOnly.getCustomerAccount()).thenReturn("acme");
+        assertRejected(accountOnly, "Customer scope is not supported by this DNS provider");
+
+        AddDnsServerCmd zonesOnly = addCmdWithoutCustomerScope("http://192.0.2.1:8081", DnsProviderType.PowerDNS);
+        when(zonesOnly.getCloudflareZoneIds()).thenReturn(Collections.singletonList(CUSTOMER_ZONE));
+        assertRejected(zonesOnly, "Customer scope is not supported by this DNS provider");
+
+        assertRejected(customerScopedCmd(DnsProviderType.PowerDNS), "Customer scope is not supported by this DNS provider");
+        verifyNoInteractions(accountDao);
+        verify(dnsServerDao, never()).findByUrlAndAccount(anyString(), anyLong());
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeFollowsCapabilityNotProviderName() {
+        // A provider named Cloudflare that does not declare the capability is denied like any other.
+        registeredProvider(DnsProviderType.Cloudflare, false);
+        assertRejected(customerScopedCmd(DnsProviderType.Cloudflare), "Customer scope is not supported by this DNS provider");
+        verifyNoInteractions(accountDao);
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeDeniedForUnregisteredProviderType() {
+        // No registered plugin for the type: denied by default, and never reaches the account lookup.
+        registeredProvider(DnsProviderType.PowerDNS, true);
+        assertRejected(customerScopedCmd(DnsProviderType.Cloudflare), "Customer scope is not supported by this DNS provider");
+        verifyNoInteractions(accountDao);
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeRegistersForTheCustomerAccountWhenProviderOptsIn() throws Exception {
+        registeredProvider(DnsProviderType.Cloudflare, true);
+        AddDnsServerCmd cmd = customerScopedCmd(DnsProviderType.Cloudflare);
+        AccountVO customer = customerAccount(Account.State.ENABLED, Account.Type.NORMAL);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(customer);
+        when(dnsServerDao.findByUrlAndAccount(CUSTOMER_URL, CUSTOMER_ACCOUNT_ID)).thenReturn(null);
+        when(dnsServerDao.listAll()).thenReturn(Collections.emptyList());
+        when(dnsServerDao.persist(any())).thenReturn(serverVO);
+        try (MockedStatic<GlobalLock> locks = Mockito.mockStatic(GlobalLock.class)) {
+            GlobalLock lock = mock(GlobalLock.class);
+            locks.when(() -> GlobalLock.getInternLock("RegisterCloudflareScope")).thenReturn(lock);
+            when(lock.lock(10)).thenReturn(true);
+
+            assertNotNull(manager.addDnsServer(cmd));
+
+            verify(lock).unlock();
+        }
+        verify(dnsProviderMock).validateAndResolveServer(any());
+        // Owned by the customer account, never the root admin caller, and bound to exactly the reviewed zones.
+        verify(dnsServerDao).persist(Mockito.argThat(saved -> {
+            DnsServerVO vo = (DnsServerVO) saved;
+            return vo.getAccountId() == CUSTOMER_ACCOUNT_ID && vo.getDomainId() == CUSTOMER_DOMAIN_ID
+                    && vo.getDetails().equals(Collections.singletonMap("zone." + CUSTOMER_ZONE, "true"));
+        }));
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeKeepsTenantChecksWhenProviderOptsIn() {
+        registeredProvider(DnsProviderType.Cloudflare, true);
+
+        AddDnsServerCmd noDomain = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(noDomain.getCustomerDomainId()).thenReturn(null);
+        assertRejected(noDomain, "Select a customer domain");
+
+        AddDnsServerCmd unknownAccount = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(null);
+        assertRejected(unknownAccount, "No enabled customer account");
+
+        AccountVO disabled = customerAccount(Account.State.DISABLED, Account.Type.NORMAL);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(disabled);
+        assertRejected(customerScopedCmd(DnsProviderType.Cloudflare), "No enabled customer account");
+
+        AccountVO project = customerAccount(Account.State.ENABLED, Account.Type.PROJECT);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(project);
+        assertRejected(customerScopedCmd(DnsProviderType.Cloudflare), "No enabled customer account");
+
+        AccountVO enabled = customerAccount(Account.State.ENABLED, Account.Type.NORMAL);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(enabled);
+
+        AddDnsServerCmd noZones = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(noZones.getCloudflareZoneIds()).thenReturn(Collections.emptyList());
+        assertRejected(noZones, "Supply the reviewed Cloudflare zone IDs");
+
+        AddDnsServerCmd badZone = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(badZone.getCloudflareZoneIds()).thenReturn(Collections.singletonList("not-a-zone-id"));
+        assertRejected(badZone, "Invalid or duplicate Cloudflare zone ID");
+
+        AddDnsServerCmd duplicateZone = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(duplicateZone.getCloudflareZoneIds()).thenReturn(Arrays.asList(CUSTOMER_ZONE, CUSTOMER_ZONE));
+        assertRejected(duplicateZone, "Invalid or duplicate Cloudflare zone ID");
+
+        AddDnsServerCmd publicServer = customerScopedCmd(DnsProviderType.Cloudflare);
+        when(publicServer.isPublic()).thenReturn(true);
+        assertRejected(publicServer, "Use a private DNS server for customer scope");
+    }
+
+    @Test
+    public void testAddDnsServerCustomerScopeRejectsOverlapWithAnotherCustomerConnection() throws Exception {
+        registeredProvider(DnsProviderType.Cloudflare, true);
+        AddDnsServerCmd cmd = customerScopedCmd(DnsProviderType.Cloudflare);
+        AccountVO customer = customerAccount(Account.State.ENABLED, Account.Type.NORMAL);
+        when(accountDao.findActiveAccount("acme", CUSTOMER_DOMAIN_ID)).thenReturn(customer);
+        DnsServerVO other = mock(DnsServerVO.class);
+        when(other.getProviderType()).thenReturn(DnsProviderType.Cloudflare);
+        when(other.getUrl()).thenReturn(CUSTOMER_URL);
+        when(other.getAccountId()).thenReturn(CUSTOMER_ACCOUNT_ID + 1);
+        when(other.getDetails()).thenReturn(Collections.singletonMap("zone." + CUSTOMER_ZONE, "true"));
+        when(dnsServerDao.listAll()).thenReturn(Collections.singletonList(other));
+        try (MockedStatic<GlobalLock> locks = Mockito.mockStatic(GlobalLock.class)) {
+            GlobalLock lock = mock(GlobalLock.class);
+            locks.when(() -> GlobalLock.getInternLock("RegisterCloudflareScope")).thenReturn(lock);
+            when(lock.lock(10)).thenReturn(true);
+
+            // addDnsServer reports every registration failure as a generic validation failure.
+            CloudRuntimeException e = assertThrows(CloudRuntimeException.class, () -> manager.addDnsServer(cmd));
+            assertEquals("Failed to validate DNS server", e.getMessage());
+
+            verify(lock).unlock();
+        }
+        verify(dnsServerDao, never()).persist(any());
+    }
+
+    private DnsServerVO customerScopedServer() {
+        DnsServerVO server = Mockito.spy(new DnsServerVO("customer-server", CUSTOMER_URL, 443, DnsProviderType.Cloudflare, null,
+                "apikey", false, null, Collections.emptyList(), CUSTOMER_ACCOUNT_ID, CUSTOMER_DOMAIN_ID));
+        Mockito.lenient().doReturn(SERVER_ID).when(server).getId();
+        return server;
+    }
+
+    @Test
+    public void testUpdateDnsServerCustomerScopedProviderCannotBeMadePublic() {
+        registeredProvider(DnsProviderType.Cloudflare, true);
+        UpdateDnsServerCmd cmd = mock(UpdateDnsServerCmd.class);
+        when(cmd.getId()).thenReturn(SERVER_ID);
+        when(cmd.isPublic()).thenReturn(true);
+        DnsServerVO customerServer = customerScopedServer();
+        when(dnsServerDao.findById(SERVER_ID)).thenReturn(customerServer);
+
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.updateDnsServer(cmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("Use a private DNS server for customer scope"));
+        verify(dnsServerDao, never()).update(anyLong(), any());
+    }
+
+    @Test
+    public void testUpdateDnsServerCustomerScopedProviderCannotChangeAccountUrl() {
+        registeredProvider(DnsProviderType.Cloudflare, true);
+        UpdateDnsServerCmd cmd = mock(UpdateDnsServerCmd.class);
+        when(cmd.getId()).thenReturn(SERVER_ID);
+        when(cmd.getUrl()).thenReturn("https://192.0.2.2:443/client/v4/accounts/other");
+        DnsServerVO customerServer = customerScopedServer();
+        when(dnsServerDao.findById(SERVER_ID)).thenReturn(customerServer);
+
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.updateDnsServer(cmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("change a customer-scoped provider account"));
+        verify(dnsServerDao, never()).update(anyLong(), any());
+    }
+
+    @Test
+    public void testUpdateDnsServerCustomerScopedServerStaysGuardedWhenItsPluginIsNotLoaded() {
+        // Only PowerDNS is registered; the stored Cloudflare server's capability is unknown, so it fails closed.
+        registeredProvider(DnsProviderType.PowerDNS, false);
+        DnsServerVO customerServer = customerScopedServer();
+        when(dnsServerDao.findById(SERVER_ID)).thenReturn(customerServer);
+
+        UpdateDnsServerCmd publicCmd = mock(UpdateDnsServerCmd.class);
+        when(publicCmd.getId()).thenReturn(SERVER_ID);
+        when(publicCmd.isPublic()).thenReturn(true);
+        InvalidParameterValueException e = assertThrows(InvalidParameterValueException.class, () -> manager.updateDnsServer(publicCmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("Use a private DNS server for customer scope"));
+
+        UpdateDnsServerCmd urlCmd = mock(UpdateDnsServerCmd.class);
+        when(urlCmd.getId()).thenReturn(SERVER_ID);
+        when(urlCmd.getUrl()).thenReturn("https://192.0.2.2:443/client/v4/accounts/other");
+        e = assertThrows(InvalidParameterValueException.class, () -> manager.updateDnsServer(urlCmd));
+        assertTrue(e.getMessage(), e.getMessage().contains("change a customer-scoped provider account"));
+        verify(dnsServerDao, never()).update(anyLong(), any());
+    }
+
+    @Test
+    public void testUpdateDnsServerWithoutCustomerScopeKeepsUrlChangeBehaviour() throws Exception {
+        // PowerDNS does not opt in: its URL stays editable (existing behaviour).
+        UpdateDnsServerCmd cmd = mock(UpdateDnsServerCmd.class);
+        when(cmd.getId()).thenReturn(SERVER_ID);
+        when(cmd.getUrl()).thenReturn("http://192.0.2.9:8081");
+        when(dnsServerDao.findById(SERVER_ID)).thenReturn(serverVO);
+        Mockito.doReturn("http://original:8081").when(serverVO).getUrl();
+        Mockito.doReturn(DnsProviderType.PowerDNS).when(serverVO).getProviderType();
+        when(dnsServerDao.findByUrlAndAccount(anyString(), anyLong())).thenReturn(null);
+        doNothing().when(dnsProviderMock).validate(any());
+        when(dnsServerDao.update(anyLong(), any())).thenReturn(true);
+
+        assertNotNull(manager.updateDnsServer(cmd));
+        verify(dnsProviderMock).validate(any());
     }
 
     @Test(expected = PermissionDeniedException.class)

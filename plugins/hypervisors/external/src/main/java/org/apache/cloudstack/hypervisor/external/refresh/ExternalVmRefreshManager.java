@@ -33,7 +33,6 @@ import org.apache.cloudstack.hypervisor.external.adoption.AdoptionRegistry;
 import org.apache.cloudstack.framework.extensions.manager.ExtensionsManager;
 import org.apache.cloudstack.hypervisor.external.observation.ExternalObservationService;
 import org.apache.cloudstack.hypervisor.external.observation.ObservationBindingResolver;
-import org.apache.cloudstack.hypervisor.external.observation.ObservationValidation;
 import org.apache.cloudstack.hypervisor.external.storage.ExternalVolumeSync;
 import com.cloud.dc.dao.DataCenterDao;
 import com.cloud.exception.InsufficientCapacityException;

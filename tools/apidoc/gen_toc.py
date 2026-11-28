@@ -283,6 +283,10 @@ known_categories = {
     'CustomActions' : 'Extension',
     'ImportVmTask': 'Import VM Task',
     'Dns': 'DNS',
+    'SiteConnection': 'Site Connection',
+    'ExternalInstance': 'External Instance',
+    'ExternalAdoption': 'External Instance',
+    'ExternalIpObservations': 'External Instance',
     'downloadValidationScreenshot': 'Backup and Recovery'
 }
 

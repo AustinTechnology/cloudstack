@@ -161,6 +161,37 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
     }
 
     /**
+     * Customer scope is denied unless the registered provider plugin explicitly opts in. A null or
+     * unregistered type is denied; the later provider lookup reports an unregistered plugin.
+     */
+    private boolean providerSupportsCustomerScope(DnsProviderType type) {
+        DnsProvider provider = findProviderByType(type);
+        return provider != null && provider.supportsCustomerScope();
+    }
+
+    /**
+     * Guard for changes to an already registered server. It fails closed: if the provider plugin is not
+     * loaded its capability is unknown, so the server is treated as customer-scoped rather than letting a
+     * missing plugin lift the customer-scope restrictions.
+     */
+    private boolean isCustomerScopedServer(DnsServer server) {
+        DnsProvider provider = findProviderByType(server.getProviderType());
+        return provider == null || provider.supportsCustomerScope();
+    }
+
+    private DnsProvider findProviderByType(DnsProviderType type) {
+        if (type == null || dnsProviders == null) {
+            return null;
+        }
+        for (DnsProvider provider : dnsProviders) {
+            if (provider.getProviderType() == type) {
+                return provider;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Rejects a DNS provider URL that resolves to an illegal address before any provider client
      * is given the chance to connect to it. See {@link UriUtils#validateUrl(String)} for the exact rules
      * enforced (including the requirement that the URL declares an {@code http}/{@code https} scheme).
@@ -187,7 +218,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         String dnsUrl = StringUtils.trim(cmd.getUrl());
         validateDnsServerUrl(dnsUrl);
         Account owner = caller;
-        if (cmd.getProvider() == DnsProviderType.Cloudflare) {
+        boolean customerScoped = providerSupportsCustomerScope(cmd.getProvider());
+        if (customerScoped) {
             if (cmd.getCustomerDomainId() == null || StringUtils.isBlank(cmd.getCustomerAccount())) {
                 throw new InvalidParameterValueException("Select a customer domain and its owning CloudStack account");
             }
@@ -196,7 +228,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
                 throw new InvalidParameterValueException("No enabled customer account matches the supplied account and domain");
             }
         } else if (cmd.getCustomerDomainId() != null || cmd.getCustomerAccount() != null || cmd.getCloudflareZoneIds() != null) {
-            throw new InvalidParameterValueException("Customer scope is only supported for Cloudflare");
+            throw new InvalidParameterValueException("Customer scope is not supported by this DNS provider");
         }
         DnsServer existing = dnsServerDao.findByUrlAndAccount(dnsUrl, owner.getId());
         if (existing != null) {
@@ -205,8 +237,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         }
 
         boolean isDnsPublic = cmd.isPublic();
-        if (isDnsPublic && cmd.getProvider() == DnsProviderType.Cloudflare) {
-            throw new InvalidParameterValueException("Use a private Cloudflare DNS server");
+        if (isDnsPublic && customerScoped) {
+            throw new InvalidParameterValueException("Use a private DNS server for customer scope");
         }
         String publicDomainSuffix = cmd.getPublicDomainSuffix();
         if (!accountMgr.isRootAdmin(caller.getId()) && !accountMgr.isDomainAdmin(caller.getId())) {
@@ -233,7 +265,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
             server.setDetails(cmd.getDetails());
         }
 
-        if (type == DnsProviderType.Cloudflare) {
+        if (customerScoped) {
             Map<String, String> approved = new HashMap<>();
             if (CollectionUtils.isEmpty(cmd.getCloudflareZoneIds())) {
                 throw new InvalidParameterValueException("Supply the reviewed Cloudflare zone IDs");
@@ -248,14 +280,14 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         try {
             DnsProvider provider = getProviderByType(type);
             provider.validateAndResolveServer(server);
-            return type == DnsProviderType.Cloudflare ? persistCloudflareScope(server) : dnsServerDao.persist(server);
+            return customerScoped ? persistCustomerScope(server) : dnsServerDao.persist(server);
         } catch (Exception ex) {
             logger.error("Failed to validate DNS server", ex);
             throw new CloudRuntimeException("Failed to validate DNS server");
         }
     }
 
-    private DnsServer persistCloudflareScope(DnsServerVO server) {
+    private DnsServer persistCustomerScope(DnsServerVO server) {
         // Serialize the check and committed detail persistence across management servers.
         GlobalLock lock = GlobalLock.getInternLock("RegisterCloudflareScope");
         try {
@@ -264,7 +296,7 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
             }
             try {
                 for (DnsServerVO existing : dnsServerDao.listAll()) {
-                    if (existing.getProviderType() != DnsProviderType.Cloudflare || !existing.getUrl().equals(server.getUrl())) {
+                    if (existing.getProviderType() != server.getProviderType() || !existing.getUrl().equals(server.getUrl())) {
                         continue;
                     }
                     dnsServerDao.loadDetails(existing);
@@ -343,8 +375,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
 
         accountMgr.checkAccess(caller, null, true, dnsServer);
 
-        if (dnsServer.getProviderType() == DnsProviderType.Cloudflare && Boolean.TRUE.equals(cmd.isPublic())) {
-            throw new InvalidParameterValueException("Use a private Cloudflare DNS server");
+        if (isCustomerScopedServer(dnsServer) && Boolean.TRUE.equals(cmd.isPublic())) {
+            throw new InvalidParameterValueException("Use a private DNS server for customer scope");
         }
         boolean validationRequired = false;
         String originalUrl = dnsServer.getUrl();
@@ -357,8 +389,8 @@ public class DnsProviderManagerImpl extends ManagerBase implements DnsProviderMa
         if (StringUtils.isNotBlank(cmd.getUrl())) {
             String dnsUrl = StringUtils.trim(cmd.getUrl());
             if (!dnsUrl.equals(originalUrl)) {
-                if (dnsServer.getProviderType() == DnsProviderType.Cloudflare) {
-                    throw new InvalidParameterValueException("Add a new DNS server to change Cloudflare accounts");
+                if (isCustomerScopedServer(dnsServer)) {
+                    throw new InvalidParameterValueException("Add a new DNS server to change a customer-scoped provider account");
                 }
                 validateDnsServerUrl(dnsUrl);
                 DnsServer duplicate = dnsServerDao.findByUrlAndAccount(dnsUrl, dnsServer.getAccountId());
