@@ -83,6 +83,34 @@ public class RemoteAccessVpnWireGuardTest {
         assertEquals(List.of(router, extension), manager.providersFor(networkVpn));
     }
 
+    interface S2sElement extends NetworkElement, com.cloud.network.element.Site2SiteVpnServiceProvider {
+    }
+
+    @Test
+    public void siteToSiteGoesOnlyToTheVpcsProvider() {
+        Site2SiteVpnManagerImpl manager = new Site2SiteVpnManagerImpl();
+        VpcDao vpcs = mock(VpcDao.class);
+        VpcOfferingServiceMapDao offeringMap = mock(VpcOfferingServiceMapDao.class);
+        manager._vpcDao = vpcs;
+        manager.vpcOfferingServiceMapDao = offeringMap;
+        S2sElement router = mock(S2sElement.class);
+        when(router.getProvider()).thenReturn(Provider.createTransientProvider("VpcVirtualRouter"));
+        S2sElement extension = mock(S2sElement.class);
+        when(extension.getProvider()).thenReturn(Provider.createTransientProvider(Provider.NetworkExtension.getName()));
+        manager.setS2sProviders(List.of(router, extension));
+        VpcVO vpc = mock(VpcVO.class);
+        when(vpc.getVpcOfferingId()).thenReturn(70L);
+        when(vpcs.findById(7L)).thenReturn(vpc);
+        VpcOfferingServiceMapVO map = mock(VpcOfferingServiceMapVO.class);
+        when(map.getProvider()).thenReturn("p1-ucg");
+        when(offeringMap.listProvidersForServiceForVpcOffering(70L, Service.Vpn)).thenReturn(List.of(map));
+        com.cloud.network.Site2SiteVpnGateway gateway = mock(com.cloud.network.Site2SiteVpnGateway.class);
+        when(gateway.getVpcId()).thenReturn(7L);
+        assertEquals(List.of(extension), manager.providersFor(gateway));
+        when(map.getProvider()).thenReturn("VpcVirtualRouter");
+        assertEquals(List.of(router, extension), manager.providersFor(gateway));
+    }
+
     @Test
     public void tunnelSlotsAndAddresses() {
         RemoteAccessVpnManagerImpl manager = new RemoteAccessVpnManagerImpl();

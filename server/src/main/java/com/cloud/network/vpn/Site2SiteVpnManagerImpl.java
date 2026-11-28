@@ -76,6 +76,7 @@ import com.cloud.network.dao.Site2SiteVpnConnectionDao;
 import com.cloud.network.dao.Site2SiteVpnConnectionVO;
 import com.cloud.network.dao.Site2SiteVpnGatewayDao;
 import com.cloud.network.dao.Site2SiteVpnGatewayVO;
+import com.cloud.network.element.NetworkElement;
 import com.cloud.network.element.Site2SiteVpnServiceProvider;
 import com.cloud.network.vpc.Vpc;
 import com.cloud.network.vpc.VpcManager;
@@ -584,7 +585,7 @@ public class Site2SiteVpnManagerImpl extends ManagerBase implements Site2SiteVpn
             }
 
             boolean result = true;
-            for (Site2SiteVpnServiceProvider element : _s2sProviders) {
+            for (Site2SiteVpnServiceProvider element : providersFor(vpnGateway)) {
                 result = result & element.startSite2SiteVpn(conn);
             }
 
@@ -835,7 +836,7 @@ public class Site2SiteVpnManagerImpl extends ManagerBase implements Site2SiteVpn
             _vpnConnectionDao.persist(conn);
 
             boolean result = true;
-            for (Site2SiteVpnServiceProvider element : _s2sProviders) {
+            for (Site2SiteVpnServiceProvider element : providersFor(_vpnGatewayDao.findById(conn.getVpnGatewayId()))) {
                 result = result & element.stopSite2SiteVpn(conn);
             }
 
@@ -1104,6 +1105,31 @@ public class Site2SiteVpnManagerImpl extends ManagerBase implements Site2SiteVpn
     }
 
     @Inject
+    /**
+     * The providers to call for a VPN gateway's connections: only the VPC's own Vpn provider, plus the network
+     * extension element (which acts only for VPCs whose Vpn service an extension provides). The VPC virtual router
+     * would otherwise answer for every VPC, and it fails when its provider is not enabled in the zone.
+     */
+    protected List<Site2SiteVpnServiceProvider> providersFor(Site2SiteVpnGateway gateway) {
+        Vpc vpc = gateway != null ? _vpcDao.findById(gateway.getVpcId()) : null;
+        if (vpc == null) {
+            return _s2sProviders;
+        }
+        Set<String> vpcProviders = new HashSet<>();
+        for (VpcOfferingServiceMapVO map : vpcOfferingServiceMapDao.listProvidersForServiceForVpcOffering(vpc.getVpcOfferingId(), Network.Service.Vpn)) {
+            vpcProviders.add(map.getProvider());
+        }
+        List<Site2SiteVpnServiceProvider> out = new ArrayList<>();
+        for (Site2SiteVpnServiceProvider element : _s2sProviders) {
+            String name = element instanceof NetworkElement && ((NetworkElement) element).getProvider() != null
+                    ? ((NetworkElement) element).getProvider().getName() : null;
+            if (name == null || vpcProviders.contains(name) || Network.Provider.NetworkExtension.getName().equals(name)) {
+                out.add(element);
+            }
+        }
+        return out;
+    }
+
     public void setS2sProviders(List<Site2SiteVpnServiceProvider> s2sProviders) {
         _s2sProviders = s2sProviders;
     }
