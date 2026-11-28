@@ -14,4 +14,4 @@ mariadbd --no-defaults --datadir="$t/data" --socket="$sock" --pid-file="$t/m.pid
 for n in {1..50}; do mariadb-admin --no-defaults --socket="$sock" ping --silent >/dev/null 2>&1 && break; sleep .2; done
 mariadb --no-defaults --socket="$sock" -uroot -e 'CREATE DATABASE hvmig_synthetic'
 cp=$(python3 -c 'import glob,xml.etree.ElementTree as E; r=E.parse(glob.glob("target/surefire-reports/TEST-*PlanCatalogTest.xml")[0]);print(r.find(".//property[@name=\"java.class.path\"]").get("value"))')
-java -cp "$cp" org.apache.cloudstack.hyperv.migration.PlanDatabaseProbe 3317
+java -cp "$cp:${MYSQL_CONNECTOR_JAR:?Set MYSQL_CONNECTOR_JAR to the build host JDBC driver}" org.apache.cloudstack.hyperv.migration.PlanDatabaseProbe 3317
