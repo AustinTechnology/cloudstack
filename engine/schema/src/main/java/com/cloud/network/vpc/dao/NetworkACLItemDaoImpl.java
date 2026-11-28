@@ -180,12 +180,11 @@ public class NetworkACLItemDaoImpl extends GenericDaoBase<NetworkACLItemVO, Long
 
     @Override
     public void updateNumberFieldNetworkItem(long networkItemId, int newNumberValue) {
-        try (TransactionLegacy txn = TransactionLegacy.currentTxn();
-                PreparedStatement pstmt = txn.prepareAutoCloseStatement(sqlUpdateNumberFieldNetworkItem)) {
+        TransactionLegacy txn = TransactionLegacy.currentTxn();
+        try (PreparedStatement pstmt = txn.prepareAutoCloseStatement(sqlUpdateNumberFieldNetworkItem)) {
             pstmt.setLong(1, newNumberValue);
             pstmt.setLong(2, networkItemId);
             pstmt.executeUpdate();
-            txn.commit();
         } catch (SQLException e) {
             throw new CloudRuntimeException(e);
         }
