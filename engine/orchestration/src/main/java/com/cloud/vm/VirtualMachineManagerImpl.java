@@ -2694,10 +2694,7 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     }
 
     private void rejectIfMigrationHeld(VMInstanceVO vm) {
-        if (vm != null && HypervisorType.External.equals(vm.getHypervisorType())
-                && (migrationHoldService == null || migrationHoldService.isHeld(vm.getId()))) {
-            throw new CloudRuntimeException("CloudStack operation rejected: External VM is under a migration hold");
-        }
+        MigrationHoldGuard.require(migrationHoldService, vm);
     }
 
     protected boolean stateTransitTo(final VMInstanceVO vm, final VirtualMachine.Event e, final Long hostId, final String reservationId) throws NoTransitionException {
@@ -5471,6 +5468,11 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
                 VirtualMachine.Type.Instance, vmId);
         if (CollectionUtils.isEmpty(pendingWorkJobs) && !_haMgr.hasPendingHaWork(vmId)) {
             final VMInstanceVO vm = _vmDao.findById(vmId);
+            if (vm != null && MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+                logger.info("VM {} is under a migration hold; its power report is ignored.", vm);
+                _vmDao.resetVmPowerStateTracking(vmId);
+                return;
+            }
             if (vm != null) {
                 switch (vm.getPowerState()) {
                 case PowerOn:
@@ -5508,6 +5510,9 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     }
 
     private void handlePowerOnReportWithNoPendingJobsOnVM(final VMInstanceVO vm) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            return;
+        }
         Host host = _hostDao.findById(vm.getHostId());
         Host poweredHost = _hostDao.findById(vm.getPowerHostId());
 
@@ -5581,6 +5586,9 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     }
 
     private void handlePowerOffReportWithNoPendingJobsOnVM(final VMInstanceVO vm) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            return;
+        }
         switch (vm.getState()) {
         case Starting:
         case Stopping:

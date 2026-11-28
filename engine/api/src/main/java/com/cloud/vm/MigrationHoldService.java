@@ -16,24 +16,64 @@
 // under the License.
 package com.cloud.vm;
 
-/** Server-side durable exclusion for a VM being migrated between hypervisors.
- * Implementations must be backed by shared persistent storage, never VM details
- * or an in-process lock. A hold is intentionally not leased: process failure
- * leaves it in place for explicit operator recovery.
+/**
+ * Server-owned, durable exclusion for an External VM that is being migrated between providers.
+ *
+ * <p>The hold lives in the database, never in VM details, a client-supplied job id or process memory. It has no
+ * lease and no expiry: a lost reply, a crash, an archived job or a browser close leaves it in place. It is lifted
+ * only by {@link #releaseAfterRollback} or {@link #releaseAfterRehome}, and both restore the HA flag recorded at
+ * acquire as the last step of the same transaction (originally false stays false).
+ *
+ * <p>Every method throws on a store failure; none maps a failure to "not held".
  */
 public interface MigrationHoldService {
-    /** True only for an active persistent hold. Store/DB failures must throw, not report false. */
+    String PHASE_DRAINING = "draining";
+    String PHASE_HELD = "held";
+    String PHASE_REHOMED = "rehomed";
+
+    /** True for a hold in any phase. A store failure throws. */
     boolean isHeld(long vmId);
 
-    /** Install a hold iff VM id/UUID match and no other hold or VM operation is in flight. */
-    Hold acquire(long vmId, String vmUuid, String jobUuid, boolean originalHaEnabled);
+    /** The subset of the given VM ids that are held, in one query. For bulk readers such as the power-state sync. */
+    java.util.Set<Long> heldAmong(java.util.Collection<Long> vmIds);
 
-    /** Current hold metadata; null only when no hold exists. */
+    /** The hold, or null when none exists. */
     Hold get(long vmId);
 
-    /** Restore the stored original HA value and release atomically, only for the exact owner job.
-     * Caller must invoke this as the final mutation after verified target/rehome postconditions. */
-    void release(long vmId, String vmUuid, String jobUuid);
+    /**
+     * Idempotent for the same VM id, VM UUID and job: a retry after a lost reply returns the existing hold.
+     * First call: records the original HA flag, disables HA, reads it back and inserts the hold (phase
+     * {@code draining}). Every call then tries to drain: when no API job, VM work job, orchestration step, HA work
+     * item, provider operation lease or External instance lock is active the phase becomes {@code held}.
+     * The caller must not cut over before the returned phase is {@code held}; it calls again until it is.
+     *
+     * @throws com.cloud.utils.exception.CloudRuntimeException when the VM is not an External VM, its UUID differs,
+     *         it is already held by another job, or HA could not be read back as disabled
+     */
+    Hold acquire(long vmId, String vmUuid, String jobUuid);
+
+    /**
+     * Release after a rollback. The server checks that the VM record still has the binding it had at acquire and
+     * that no rehome happened; the caller attests the facts it verified outside CloudStack.
+     */
+    void releaseAfterRollback(long vmId, String vmUuid, String jobUuid, boolean targetStopped, boolean sourceStateVerified);
+
+    /** Release after a completed rehome (phase {@code rehomed}); anything else is refused. */
+    void releaseAfterRehome(long vmId, String vmUuid, String jobUuid);
+
+    /**
+     * Plan-time guard for a provider VM identity that CloudStack does not own (the source VM, and the target VMID
+     * the migration will create): refuses when a CloudStack instance already owns it, otherwise records a guard
+     * that makes native adoption of that identity fail until
+     * {@link #releaseSourceGuard}. Idempotent for the same job.
+     */
+    void guardUnmanagedSource(String jobUuid, String providerCluster, String providerVmid);
+
+    /** Releases the guard of the job, normally after the native adoption of the migrated VM. */
+    void releaseSourceGuard(String jobUuid, String providerCluster, String providerVmid);
+
+    /** True when a migration guard exists for the provider identity. */
+    boolean isSourceGuarded(String providerCluster, String providerVmid);
 
     final class Hold {
         public final long vmId;
@@ -48,6 +88,14 @@ public interface MigrationHoldService {
             this.jobUuid = jobUuid;
             this.originalHaEnabled = originalHaEnabled;
             this.phase = phase;
+        }
+
+        public boolean isHeld() {
+            return PHASE_HELD.equals(phase);
+        }
+
+        public boolean isRehomed() {
+            return PHASE_REHOMED.equals(phase);
         }
     }
 }

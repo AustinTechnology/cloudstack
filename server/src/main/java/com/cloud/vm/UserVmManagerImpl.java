@@ -3116,9 +3116,8 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
     }
 
     private void rejectIfMigrationHeld(VirtualMachine vm) {
-        if (vm != null && HypervisorType.External.equals(vm.getHypervisorType())
-                && (migrationHoldService == null || migrationHoldService.isHeld(vm.getId()))) {
-            throw new InvalidParameterValueException("CloudStack operation rejected: External VM is under a migration hold");
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            throw new InvalidParameterValueException("CloudStack " + MigrationHoldGuard.MESSAGE);
         }
     }
 

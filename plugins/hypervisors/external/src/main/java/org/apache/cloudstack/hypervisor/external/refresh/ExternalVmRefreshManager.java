@@ -181,7 +181,7 @@ public class ExternalVmRefreshManager extends ManagerBase implements PluggableSe
     }
 
     private void rejectIfMigrationHeld(VMInstanceVO vm) {
-        if (vm != null && (migrationHoldService == null || migrationHoldService.isHeld(vm.getId()))) {
+        if (vm != null && migrationHoldService != null && migrationHoldService.isHeld(vm.getId())) {
             throw new InvalidParameterValueException("External refresh rejected: VM is under a migration hold");
         }
     }

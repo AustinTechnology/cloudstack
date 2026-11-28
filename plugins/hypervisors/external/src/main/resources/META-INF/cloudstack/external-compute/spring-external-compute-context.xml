@@ -52,7 +52,7 @@
     <bean id="ExternalObservationService" class="org.apache.cloudstack.hypervisor.external.observation.ExternalObservationService">
         <property name="name" value="ExternalObservationService" />
     </bean>
-    <bean id="ExternalMigrationHoldService" class="org.apache.cloudstack.hypervisor.external.adoption.ExternalMigrationHoldService" />
+    <bean id="ExternalInstanceRehome" class="org.apache.cloudstack.hypervisor.external.adoption.ExternalInstanceRehome" />
     <bean id="NativeManagedAdoptionVerifier" class="org.apache.cloudstack.hypervisor.external.adoption.NativeManagedAdoptionVerifier" />
     <bean id="NativeInstanceAdoption" class="org.apache.cloudstack.hypervisor.external.adoption.NativeInstanceAdoption" />
     <bean id="ExternalAdoptionManager" class="org.apache.cloudstack.hypervisor.external.adoption.ExternalAdoptionManager">

@@ -518,6 +518,32 @@ public final class AdoptionRegistry {
         });
     }
 
+    /** Rehome of a managed VM to another provider: the old claim must be managed and idle. It becomes a released
+     * tombstone (the row survives, so its cluster/VMID stays fenced by the generation), and its VM reference is
+     * cleared so that the same CloudStack VM can be bound to a new claim. Runs in the caller's transaction. */
+    public void tombstoneForRehome(String claimId, int generation, String vmUuid, String instanceName) {
+        canonicalUuid(claimId); canonicalUuid(vmUuid); text(instanceName);
+        transaction(c -> {
+            lockControl(c);
+            try (PreparedStatement s = c.prepareStatement("SELECT state,operation_lease_id,migration_fenced FROM external_adoption_claims WHERE BINARY id=BINARY ? AND generation=? AND BINARY cloudstack_vm_ref=BINARY ? AND BINARY cloudstack_instance_name=BINARY ? FOR UPDATE")) {
+                s.setString(1, claimId); s.setInt(2, generation); s.setString(3, vmUuid); s.setString(4, instanceName);
+                try (ResultSet r = s.executeQuery()) {
+                    if (!r.next()) { throw new Conflict("rehome: the old claim is missing or belongs to another VM"); }
+                    if (!"managed".equals(r.getString(1)) || r.getString(2) != null || r.getBoolean(3)) { throw new Conflict("rehome: the old claim is not managed and idle"); }
+                }
+            }
+            try (PreparedStatement s = c.prepareStatement("SELECT 1 FROM external_adoption_operation_leases WHERE claim_id=? FOR UPDATE")) {
+                s.setString(1, claimId);
+                try (ResultSet r = s.executeQuery()) { if (r.next()) { throw new Conflict("rehome: the old claim has a lease row"); } }
+            }
+            try (PreparedStatement s = c.prepareStatement("UPDATE external_adoption_claims SET state='released',cloudstack_vm_ref=NULL,cloudstack_instance_name=NULL,updated_at=SYSDATE(6) WHERE id=? AND generation=? AND state='managed' AND operation_lease_id IS NULL AND migration_fenced=FALSE")) {
+                s.setString(1, claimId); s.setInt(2, generation);
+                if (s.executeUpdate() != 1) { throw new Conflict("rehome: the old claim lost its fence"); }
+            }
+            return null;
+        });
+    }
+
     /** The manager must implement an authoritative post-commit exact-UUID absence read;
      * do not use a callback response, a tenant-provided flag, or an outer transaction view. */
     @FunctionalInterface public interface PostCommitAbsence { boolean isAbsent(String exactVmUuid); }

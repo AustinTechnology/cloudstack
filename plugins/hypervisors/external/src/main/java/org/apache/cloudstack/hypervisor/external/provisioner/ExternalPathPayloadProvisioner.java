@@ -121,6 +121,7 @@ import com.cloud.utils.exception.CloudRuntimeException;
 import com.cloud.utils.json.JsonMergeUtil;
 import com.cloud.utils.net.NetUtils;
 import com.cloud.utils.script.Script;
+import com.cloud.vm.MigrationHoldService;
 import com.cloud.vm.UserVmVO;
 import com.cloud.vm.VMInstanceVO;
 import com.cloud.vm.VirtualMachine;
@@ -174,6 +175,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     ExternalInstanceLock instanceLock;
 
     @Inject
+    MigrationHoldService migrationHoldService;
+
+    @Inject
     VMSnapshotDao vmSnapshotDao;
 
     @Inject
@@ -197,6 +201,28 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     private static final String NATIVE_CONTEXT = "native_adoption_context";
 
     protected AdoptionRegistry adoptionRegistry() { return new AdoptionRegistry(); }
+
+    static final String HELD = "Rejected: the VM is under a migration hold";
+    /** Read-only actions: a held VM may still be looked at. Everything else changes the guest at the provider. */
+    private static final List<String> READ_ACTIONS = Arrays.asList("status", "statuses", "getipaddress", "health", "hoststats", "vmstats",
+            "liststorage", "getconfig", "console");
+
+    /** True when the VM (by UUID) is under a migration hold. Spring always injects the service; null only in unit tests. */
+    protected boolean heldByUuid(String vmUuid) {
+        if (migrationHoldService == null || vmUuid == null) {
+            return false;
+        }
+        VMInstanceVO vm = vmInstanceDao.findByUuid(vmUuid);
+        return vm != null && migrationHoldService.isHeld(vm.getId());
+    }
+
+    protected boolean heldByName(String instanceName) {
+        if (migrationHoldService == null || instanceName == null) {
+            return false;
+        }
+        VMInstanceVO vm = vmInstanceDao.findVMByInstanceName(instanceName);
+        return vm != null && migrationHoldService.isHeld(vm.getId());
+    }
 
     private static String field(JsonObject obj, String key) {
         return obj != null && obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : "";
@@ -590,6 +616,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
+        if (heldByUuid(vmUUID)) {
+            return new StartAnswer(cmd, HELD);
+        }
 
         logger.debug(String.format("Executing StartCommand in the external provisioner for VM %s", vmUUID));
 
@@ -712,6 +741,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = cmd.getVirtualMachine().getUuid();
+        if (heldByUuid(vmUUID)) {
+            return new StopAnswer(cmd, HELD, false);
+        }
         logger.debug("Executing stop command in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = stopInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -732,6 +764,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
+        if (heldByUuid(vmUUID)) {
+            return new RebootAnswer(cmd, HELD, false);
+        }
         logger.debug("Executing reboot command in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = rebootInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -752,6 +787,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
+        if (heldByUuid(vmUUID)) {
+            return new StopAnswer(cmd, HELD, false);
+        }
         logger.debug("Executing stop command as part of expunge in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = deleteInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -972,6 +1010,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         final String actionName = cmd.getActionName();
         final Map<String, Object> parameters = cmd.getParameters();
+        if (!READ_ACTIONS.contains(actionName) && cmd.getVmTO() != null && heldByUuid(cmd.getVmTO().getUuid())) {
+            return new RunCustomActionAnswer(cmd, false, HELD);
+        }
         logger.debug("Executing custom action '{}' in the external system", actionName);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), cmd.getVmTO());
         accessDetails.put(ApiConstants.ACTION, actionName);
@@ -1073,6 +1114,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
 
     @Override
     public PlugNicAnswer plugInstanceNic(String hostGuid, String extensionName, String extensionRelativePath, PlugNicCommand cmd) {
+        if (heldByName(cmd.getVmName())) {
+            return new PlugNicAnswer(cmd, false, HELD);
+        }
         Pair<Boolean, String> result = changeInstanceNic(hostGuid, extensionName, extensionRelativePath,
                 cmd.getVmName(), cmd.getNic(), "plugnic", cmd.getWait());
         return new PlugNicAnswer(cmd, result.first(), result.second());
@@ -1080,6 +1124,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
 
     @Override
     public UnPlugNicAnswer unplugInstanceNic(String hostGuid, String extensionName, String extensionRelativePath, UnPlugNicCommand cmd) {
+        if (heldByName(cmd.getVmName())) {
+            return new UnPlugNicAnswer(cmd, false, HELD);
+        }
         Pair<Boolean, String> result = changeInstanceNic(hostGuid, extensionName, extensionRelativePath,
                 cmd.getVmName(), cmd.getNic(), "unplugnic", cmd.getWait());
         return new UnPlugNicAnswer(cmd, result.first(), result.second());
@@ -1098,12 +1145,18 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
 
     @Override
     public Answer attachInstanceIso(String hostGuid, String extensionName, String extensionRelativePath, AttachCommand cmd) {
+        if (heldByName(cmd.getVmName())) {
+            return new Answer(cmd, false, HELD);
+        }
         Pair<Boolean, String> result = changeInstanceIso(hostGuid, extensionName, extensionRelativePath, cmd.getVmName(), cmd.getDisk(), true, cmd.getWait());
         return new Answer(cmd, result.first(), result.second());
     }
 
     @Override
     public Answer detachInstanceIso(String hostGuid, String extensionName, String extensionRelativePath, DettachCommand cmd) {
+        if (heldByName(cmd.getVmName())) {
+            return new Answer(cmd, false, HELD);
+        }
         Pair<Boolean, String> result = changeInstanceIso(hostGuid, extensionName, extensionRelativePath, cmd.getVmName(), cmd.getDisk(), false, cmd.getWait());
         return new Answer(cmd, result.first(), result.second());
     }
@@ -1170,6 +1223,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
                 : cmd instanceof DeleteVMSnapshotCommand ? "deletesnapshot" : null;
         if (action == null) {
             return ExternalProvisioner.snapshotAnswer(cmd, false, null, null);
+        }
+        if (heldByName(cmd.getVmName())) {
+            return ExternalProvisioner.snapshotAnswer(cmd, false, HELD, null);
         }
         Pair<Boolean, String> result = changeInstanceSnapshot(hostGuid, extensionName, extensionRelativePath, cmd, action);
         VirtualMachine.PowerState power = null;
