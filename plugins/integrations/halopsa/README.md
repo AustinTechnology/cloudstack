@@ -103,7 +103,7 @@ Dry run against a live alert list: `tools/fetch_alerts.py`, `tools/fetch_world.p
 
 ## Billing lane
 
-`org.apache.cloudstack.halopsa.billing` (design: `Docs/HaloPSA/DESIGN.md` section 15). SKU map (CloudStack meter to Halo catalogue item), monthly per-client aggregation from `cloud_usage` honouring the dated mapping per GMT usage day,
+`org.apache.cloudstack.halopsa.billing` (design: `Docs/HaloPSA/DESIGN.md` section 16). SKU map (CloudStack meter to Halo catalogue item), monthly per-client aggregation from `cloud_usage` honouring the dated mapping per GMT usage day,
 quantity sync (subscription SKUs, quantity on the last usage day) and metered lines (average over the period) on **claimed** Halo recurring-invoice lines only, with the run lifecycle
 create (preview) > approve > apply (dry-run first) > readback, correction runs, History, and the exceptions (unmapped usage, VMs without CPU/memory) in the run totals. Key `halopsa.billing.mode` is `off` by default;
 a live apply is refused while `halopsa.billing.legacy.retired` is `false`. `billing.engine` has no CloudStack dependency; `tools/billing-preview/` runs it on a read-only export of production data.

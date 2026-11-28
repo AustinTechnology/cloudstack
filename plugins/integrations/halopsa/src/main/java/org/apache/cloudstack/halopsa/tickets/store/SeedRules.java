@@ -65,6 +65,9 @@ public final class SeedRules {
         l.add(rule("Site connection down or issue", 20, "alert",
                 json("names", a("ALERT.SITE.CONNECTION"), "entity_type", "siteconnection", "subject_regex", "(?i)^Site connection (down|issue)", "entity_regex", SITE_RE, "key_regex", SITE_RE),
                 Resolution.DOMAIN, 2, json("subject_regex", "(?i)^Site connection restored"), true, "Client of the connection's domain. Resolves on the restored alert."));
+        l.add(rule("Host storage pool attach failure", 29, "alert",
+                json("names", a("ALERT.COMPUTE.HOST"), "subject_regex", "(?i)Unable to attach storage pool", "entity_type", "host", "entity_regex", "(?:id:|uuid\\W{1,4})" + UUID_RE),
+                Resolution.INTERNAL, 2, null, false, "A host that is Up can still fail to attach a pool, so the host_up probe must not close it. No auto-resolve."));
         l.add(rule("Host down, disconnected or HA action", 30, "alert",
                 json("names", a("ALERT.COMPUTE.HOST", "ALERT.HA.ACTION"), "exclude_regex", "(?i)^Migration Complete", "entity_type", "host", "entity_regex", "(?:id:|uuid\\W{1,4})" + UUID_RE),
                 Resolution.INTERNAL, 2, json("probe", "host_up"), true, "Resolves when the host is Up and Enabled. Migration-complete notices are not faults."));

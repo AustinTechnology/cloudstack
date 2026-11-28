@@ -61,7 +61,7 @@ public class SeedRulesTest {
     @Test
     public void everySeedRuleCompilesAndTheFloodRuleExists() {
         List<Rule> rules = rules();
-        assertEquals(14, rules.size());
+        assertEquals(15, rules.size());
         boolean flood = false;
         boolean plugin = false;
         for (Rule r : rules) {
@@ -105,6 +105,7 @@ public class SeedRulesTest {
         assertEquals(null, ruleFor(rules, "ALERT.SERVICE.DOMAINROUTER", "Health checks failed: 2 failing checks on router r-1-VM / x"));
         assertEquals(null, ruleFor(rules, "ALERT.UPLOAD.FAILED", "Failed to register template"));
         assertEquals(null, ruleFor(rules, "ALERT.SERVICE.CONSOLEPROXY", "Console proxy is rebooted in zone [Z], proxy [v-1-VM]"));
+        assertEquals("Host storage pool attach failure", ruleFor(rules, "ALERT.COMPUTE.HOST", "Unable to attach storage pool StoragePool {\"id\":52} on host name: p3-hv01 (id:7)"));
         assertEquals(null, ruleFor(rules, "ALERT.COMPUTE.HOST", "Migration Complete for host name: p1-hv01 (id:4), availability zone: Z"));
     }
 

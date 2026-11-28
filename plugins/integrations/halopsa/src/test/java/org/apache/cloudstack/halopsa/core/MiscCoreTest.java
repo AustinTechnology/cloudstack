@@ -107,7 +107,8 @@ public class MiscCoreTest {
         assertEquals("/", MappingImporter.pathOf("ROOT"));
         assertEquals("/Lumity/RetSys/", MappingImporter.pathOf("ROOT/Lumity/RetSys"));
         assertEquals("/PlanCare/", MappingImporter.pathOf("ROOT/PlanCare"));
-        assertEquals(Instant.parse("2026-11-29T00:00:00Z"), MappingImporter.parseInstant("2026-11-29"));
+        // a date-only start is 00:00 AWST (UTC+8), not 00:00 UTC
+        assertEquals(Instant.parse("2026-11-28T16:00:00Z"), MappingImporter.parseInstant("2026-11-29"));
         assertEquals(Instant.parse("2026-11-29T01:00:00Z"), MappingImporter.parseInstant("2026-11-29T01:00:00Z"));
     }
 

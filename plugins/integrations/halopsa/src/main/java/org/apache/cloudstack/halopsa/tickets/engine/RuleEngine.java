@@ -129,7 +129,11 @@ public class RuleEngine {
             links.update(open);
             history.record(open, "TicketExpired", "No signal within the correlation window; a new ticket follows");
         }
-        if (createdThisTick >= settings.maxPerTick() || links.countCreatedSince(target.getClientId(), now.minus(Duration.ofHours(1))) >= settings.maxPerClientHour()) {
+        // Internal infrastructure rules (client resolution INTERNAL) are exempt from the per-client hourly cap, which would hide a genuine
+        // multi-host incident behind client 12; the per-tick cap and dedupe still bound them.
+        boolean clientHourFull = rule.getClientResolution() != Rule.Resolution.INTERNAL
+                && links.countCreatedSince(target.getClientId(), now.minus(Duration.ofHours(1))) >= settings.maxPerClientHour();
+        if (createdThisTick >= settings.maxPerTick() || clientHourFull) {
             floodSuppressed++;
             return finish(s, key, rule, Outcome.suppressed_flood, "flood control", now);
         }

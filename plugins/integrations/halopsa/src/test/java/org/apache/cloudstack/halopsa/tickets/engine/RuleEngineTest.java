@@ -218,7 +218,18 @@ public class RuleEngineTest {
     }
 
     @Test
+    public void internalRulesAreExemptFromThePerClientHourCapButNotThePerTickCap() {
+        w.maxPerClientHour = 2;
+        for (int i = 0; i < 4; i++) {
+            e.handle(rules, host("" + i, "Host disconnected, name: h" + i + " (id:x)", w.now));
+        }
+        assertEquals(4, w.created.size());
+        assertEquals(0, w.count(Outcome.suppressed_flood));
+    }
+
+    @Test
     public void floodControlCapsTicketsPerClientPerHour() {
+        host.setClientResolution(Rule.Resolution.DOMAIN);
         w.maxPerClientHour = 2;
         for (int i = 0; i < 4; i++) {
             e.handle(rules, host("" + i, "Host disconnected, name: h" + i + " (id:x)", w.now));

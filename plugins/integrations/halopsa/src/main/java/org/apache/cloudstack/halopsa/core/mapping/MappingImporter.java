@@ -19,7 +19,7 @@ package org.apache.cloudstack.halopsa.core.mapping;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -112,7 +112,7 @@ public class MappingImporter {
         try {
             row.setServiceClass(ServiceClass.fromDb(StringUtils.defaultIfBlank(text(n, "service_class"), "customer")));
             row.setBillable(!n.has("billable") || n.get("billable").asBoolean(true));
-            row.setValidFrom(LocalDate.parse(StringUtils.defaultIfBlank(text(n, "valid_from"), "2026-11-29")).atStartOfDay().toInstant(ZoneOffset.UTC));
+            row.setValidFrom(startOfDayAwst(LocalDate.parse(StringUtils.defaultIfBlank(text(n, "valid_from"), "2026-11-29"))));
         } catch (IllegalArgumentException | DateTimeParseException e) {
             o.outcome = CONFLICT;
             o.detail = "bad value: " + e.getMessage();
@@ -202,11 +202,16 @@ public class MappingImporter {
         return "/" + s + "/";
     }
 
+    /** A date-only mapping start means 00:00 AWST (Perth), so a row dated today is already in force for the operator who imports it. */
+    static Instant startOfDayAwst(LocalDate d) {
+        return d.atStartOfDay(ZoneId.of("Australia/Perth")).toInstant();
+    }
+
     /** Parses a mapping start date for create/end (date or ISO instant). */
     public static Instant parseInstant(String s) {
         try {
             if (s.length() <= 10) {
-                return LocalDate.parse(s).atStartOfDay().toInstant(ZoneOffset.UTC);
+                return startOfDayAwst(LocalDate.parse(s));
             }
             return Instant.parse(s);
         } catch (DateTimeParseException e) {
