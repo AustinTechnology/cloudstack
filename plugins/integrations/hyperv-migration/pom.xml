@@ -33,6 +33,13 @@
             <version>2.16.0</version>
         </dependency>
         <dependency>
+            <!-- sshd-core 2.16 needs org.slf4j.event.Level (slf4j 1.7+). Without this the management jar resolves
+                 slf4j-api 1.6.1 from ehcache-core and the SSH transport fails with NoClassDefFoundError. -->
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>1.7.36</version>
+        </dependency>
+        <dependency>
             <groupId>org.apache.cloudstack</groupId>
             <artifactId>cloud-framework-extensions</artifactId>
             <version>${project.version}</version>
