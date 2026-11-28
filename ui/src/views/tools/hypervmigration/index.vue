@@ -25,7 +25,7 @@
           </a-modal>
         </a-tab-pane>
         <a-tab-pane key="nodes" tab="Node access">
-          <a-space><a-space><a-space><a-space><a-space><a-button @click="loadNodes">Refresh</a-button><a-button @click="editNode(null)">Add node access</a-button></a-space><a-button @click="editNode(null)">Add node access</a-button></a-space><a-button @click="editNode(null)">Add node access</a-button></a-space><a-button @click="editNode(null)">Add node access</a-button></a-space><a-button @click="editNode(null)">Add node access</a-button></a-space>
+          <a-space><a-button @click="loadNodes">Refresh</a-button><a-button @click="editNode(null)">Add node access</a-button></a-space>
           <a-table row-key="id" :data-source="nodes" :columns="nodeColumns" :pagination="false">
             <template #bodyCell="{ column, record }"><a-space v-if="column.key === 'actions'"><a-button @click="testNode(record)">Test</a-button><a-button @click="editNode(record)">Edit</a-button><a-button danger @click="removeNode(record)">Remove</a-button></a-space></template>
           </a-table>
@@ -172,14 +172,6 @@ export default {
       tab: 'sources',
       nodeOpen: false,
       nodeForm: {},
-      nodeOpen: false,
-      nodeForm: {},
-      nodeOpen: false,
-      nodeForm: {},
-      nodeOpen: false,
-      nodeForm: {},
-      nodeOpen: false,
-      nodeForm: {},
       sourceOpen: false,
       sourceForm: {},
       sources: [],
@@ -204,7 +196,7 @@ export default {
       targetBridges: [],
       form: { nodeAccessId: undefined, targetNode: undefined, targetVmid: undefined, cpu: undefined, memoryMiB: undefined, cpuType: 'host', balloonMiB: 0, disks: [], nics: [], qgaEnabled: true, restoreIp: false, restartGuest: false },
       sourceColumns: [{ title: 'Source', dataIndex: 'name' }, { title: 'Seeds', key: 'seeds', customRender: ({ record }) => (record.seedHosts || []).join(', ') }, { title: 'Transport', dataIndex: 'transport' }, { title: 'TLS verified', dataIndex: 'tlsVerify' }, { title: 'Trust profile', dataIndex: 'trustProfile' }, { title: 'ID for vault setup', dataIndex: 'id' }, { title: 'Actions', key: 'actions' }],
-      nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }, { title: 'Actions', key: 'actions' }, { title: 'Actions', key: 'actions' }, { title: 'Actions', key: 'actions' }, { title: 'Actions', key: 'actions' }],
+      nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
       candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
       jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
       diskReviewColumns: [{ title: 'Disk', dataIndex: 'label' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'targetStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
@@ -228,22 +220,6 @@ export default {
     async saveSource () { await this.run(async () => { const { id, ...args } = this.sourceForm; if (id) args.id = id; args.hosts = args.hosts.split(',').map(host => host.trim()).join(','); await this.api(id ? 'updateHyperVMigrationSources' : 'addHyperVMigrationSources', args); this.sourceOpen = false; await this.loadSources() }) },
     async removeSource (row) { if (window.confirm('Remove this source? Existing jobs keep their source record.')) await this.run(async () => { await this.api('deleteHyperVMigrationSources', { id: row.id }); await this.loadSources() }) },
     async loadSources () { await this.run(async () => { const r = await this.api('listHyperVMigrationSources'); this.sources = r.source || [] }) },
-    editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
-    async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
-    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
-    async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
-    editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
-    async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
-    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
-    async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
-    editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
-    async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
-    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
-    async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
-    editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
-    async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
-    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
-    async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
     editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
     async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
     async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
