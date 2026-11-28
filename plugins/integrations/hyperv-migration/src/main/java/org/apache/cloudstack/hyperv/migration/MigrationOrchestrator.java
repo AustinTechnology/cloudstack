@@ -314,6 +314,15 @@ public class MigrationOrchestrator {
             releaseGuards(j);
             mark(j, "released", "Rolled back. Source guards released.");
         }
+        releaseCreateClaim(j);
+    }
+
+    // The create claim only stops a duplicate create while the outcome is unknown. Its primary key is the source VM, and nothing
+    // ever deleted it, so a VM that was rolled back could never be planned again (found in the lab).
+    private void releaseCreateClaim(Job j) throws SQLException {
+        try (Connection c = JobCatalog.db(); PreparedStatement p = c.prepareStatement("DELETE FROM hvmig_create_claim WHERE job_uuid=?")) {
+            p.setString(1, j.uuid); p.executeUpdate();
+        }
     }
 
     private void rehomeAndRelease(Job j) throws Exception {
