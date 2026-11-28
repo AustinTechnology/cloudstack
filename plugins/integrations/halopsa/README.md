@@ -100,3 +100,11 @@ Config keys (component `HaloTicketService`): `halopsa.tickets.mode` (off), `.ale
 Role rules to add in the lab (they answer "does not exist" until a rule exists): `listHaloTickets`, `listHaloTicketTypes`, `createHaloTicket`, `addHaloTicketReply` for Domain Admin and User; Read-Only roles get `listHaloTickets` and `listHaloTicketTypes` only. Every other tickets command is Admin-only.
 
 Dry run against a live alert list: `tools/fetch_alerts.py`, `tools/fetch_world.py`, `tools/prep_dryrun.py`, then `mvn -pl plugins/integrations/halopsa test -Dtest=AlertDryRunReportTest -Dhalo.dryrun.input=<file> -Dhalo.dryrun.out=<file>`. `tools/sql_smoke_tickets.sql` runs the lane's SQL on a disposable MariaDB with stand-in CloudStack tables.
+
+## Billing lane
+
+`org.apache.cloudstack.halopsa.billing` (design: `Docs/HaloPSA/DESIGN.md` section 15). SKU map (CloudStack meter to Halo catalogue item), monthly per-client aggregation from `cloud_usage` honouring the dated mapping per GMT usage day,
+quantity sync (subscription SKUs, quantity on the last usage day) and metered lines (average over the period) on **claimed** Halo recurring-invoice lines only, with the run lifecycle
+create (preview) > approve > apply (dry-run first) > readback, correction runs, History, and the exceptions (unmapped usage, VMs without CPU/memory) in the run totals. Key `halopsa.billing.mode` is `off` by default;
+a live apply is refused while `halopsa.billing.legacy.retired` is `false`. `billing.engine` has no CloudStack dependency; `tools/billing-preview/` runs it on a read-only export of production data.
+Seed SKUs: `tools/billing_sku_seed.json`.
