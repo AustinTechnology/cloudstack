@@ -20,6 +20,7 @@ import java.util.List;
 
 import org.apache.cloudstack.api.command.user.vpn.ListRemoteAccessVpnsCmd;
 import org.apache.cloudstack.api.command.user.vpn.ListVpnUsersCmd;
+import org.apache.cloudstack.framework.config.ConfigKey;
 
 import com.cloud.exception.NetworkRuleConflictException;
 import com.cloud.exception.ResourceUnavailableException;
@@ -27,6 +28,7 @@ import com.cloud.network.RemoteAccessVpn;
 import com.cloud.network.VpnUser;
 import com.cloud.user.Account;
 import com.cloud.utils.Pair;
+import com.cloud.utils.net.NetUtils;
 
 public interface RemoteAccessVpnService {
     static final String RemoteAccessVpnClientIpRangeCK = "remote.access.vpn.client.iprange";
@@ -37,7 +39,39 @@ public interface RemoteAccessVpnService {
 
     RemoteAccessVpn startRemoteAccessVpn(long vpnServerAddressId, boolean openFirewall) throws ResourceUnavailableException;
 
+    ConfigKey<Integer> RemoteAccessVpnWireGuardPort = new ConfigKey<>("Network", Integer.class, "remote.access.vpn.wireguard.port", "51820",
+            "The UDP port WireGuard remote access VPNs listen on.", true, ConfigKey.Scope.Account);
+
     VpnUser addVpnUser(long vpnOwnerId, String userName, String password);
+
+    /**
+     * Adds a VPN user. With a WireGuard {@code publicKey} the password is optional (a random one is stored so
+     * L2TP/IPsec providers still get a valid user).
+     */
+    VpnUser addVpnUser(long vpnOwnerId, String userName, String password, String publicKey);
+
+    /**
+     * The WireGuard client configuration of a VPN user for one of the owner's WireGuard VPNs (the only one when
+     * {@code remoteAccessVpnId} is null). CloudStack never has the user's private key, so the PrivateKey line is a
+     * placeholder.
+     */
+    String getWireGuardClientConfig(long vpnUserId, Long remoteAccessVpnId);
+
+    /**
+     * A WireGuard user's tunnel address in a VPN: the first client address of the VPN's range plus the user's
+     * tunnel index. Null when the user has no index or the range is too small.
+     */
+    static String wireGuardClientAddress(RemoteAccessVpn vpn, VpnUser user) {
+        if (vpn == null || user == null || user.getTunnelIndex() == null || vpn.getIpRange() == null) {
+            return null;
+        }
+        String[] range = vpn.getIpRange().split("-");
+        if (range.length != 2) {
+            return null;
+        }
+        long address = NetUtils.ip2Long(range[0].trim()) + user.getTunnelIndex();
+        return address <= NetUtils.ip2Long(range[1].trim()) ? NetUtils.long2Ip(address) : null;
+    }
 
     boolean removeVpnUser(Account vpnOwner, String userName, Account caller);
 

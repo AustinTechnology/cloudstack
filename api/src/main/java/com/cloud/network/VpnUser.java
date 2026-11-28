@@ -30,4 +30,13 @@ public interface VpnUser extends ControlledEntity, InternalIdentity, Identity {
     String getPassword();
 
     State getState();
+
+    /** WireGuard: the user's public key (the private key never reaches CloudStack). Null for password-only users. */
+    String getPublicKey();
+
+    /**
+     * WireGuard: the user's slot in a VPN's client range. The user's tunnel address is the range's first client
+     * address plus this index, the same in every WireGuard VPN of the account. Null for password-only users.
+     */
+    Integer getTunnelIndex();
 }

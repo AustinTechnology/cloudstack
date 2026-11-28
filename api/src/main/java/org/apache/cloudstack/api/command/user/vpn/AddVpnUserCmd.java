@@ -43,8 +43,12 @@ public class AddVpnUserCmd extends BaseAsyncCreateCmd {
     @Parameter(name = ApiConstants.USERNAME, type = CommandType.STRING, required = true, description = "Username for the VPN User")
     private String userName;
 
-    @Parameter(name = ApiConstants.PASSWORD, type = CommandType.STRING, required = true, description = "Password for the username")
+    @Parameter(name = ApiConstants.PASSWORD, type = CommandType.STRING, description = "Password for the username. Required unless publickey is given.")
     private String password;
+
+    @Parameter(name = ApiConstants.PUBLIC_KEY, type = CommandType.STRING, since = "4.23.0",
+            description = "WireGuard public key (base64) of the user, for WireGuard remote access VPNs. Generate the key pair on the client; CloudStack never needs the private key.")
+    private String publicKey;
 
     @Parameter(name = ApiConstants.ACCOUNT, type = CommandType.STRING, description = "An optional Account for the VPN User. Must be used with domainId.")
     private String accountName;
@@ -76,6 +80,10 @@ public class AddVpnUserCmd extends BaseAsyncCreateCmd {
 
     public String getPassword() {
         return password;
+    }
+
+    public String getPublicKey() {
+        return publicKey;
     }
 
     public Long getProjectId() {
@@ -127,7 +135,7 @@ public class AddVpnUserCmd extends BaseAsyncCreateCmd {
     public void create() {
         Account owner = _accountService.getAccount(getEntityOwnerId());
 
-        VpnUser vpnUser = _ravService.addVpnUser(owner.getId(), userName, password);
+        VpnUser vpnUser = _ravService.addVpnUser(owner.getId(), userName, password, publicKey);
         if (vpnUser == null) {
             throw new ServerApiException(ApiErrorCode.INTERNAL_ERROR, "Failed to add VPN User");
         }

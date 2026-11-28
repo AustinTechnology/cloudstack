@@ -20,6 +20,7 @@ import java.io.File;
 import java.net.URI;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,8 @@ import com.cloud.network.Network.Provider;
 import com.cloud.network.Network.Service;
 import com.cloud.network.NetworkModel;
 import com.cloud.network.Networks;
+import com.cloud.network.RemoteAccessVpn;
+import com.cloud.network.VpnUser;
 import com.cloud.network.dao.NetworkDetailVO;
 import com.cloud.network.dao.NetworkDao;
 import com.cloud.network.dao.NetworkVO;
@@ -68,7 +71,11 @@ import com.cloud.network.Site2SiteVpnConnection;
 import com.cloud.network.Site2SiteVpnGateway;
 import com.cloud.network.dao.Site2SiteCustomerGatewayDao;
 import com.cloud.network.dao.Site2SiteVpnGatewayDao;
+import com.cloud.network.dao.RemoteAccessVpnDao;
+import com.cloud.network.dao.RemoteAccessVpnVO;
+import com.cloud.network.dao.VpnUserDao;
 import com.cloud.network.element.Site2SiteVpnServiceProvider;
+import com.cloud.network.element.RemoteAccessVPNServiceProvider;
 import com.cloud.network.element.AggregatedCommandExecutor;
 import com.cloud.network.element.DhcpServiceProvider;
 import com.cloud.network.element.DnsServiceProvider;
@@ -91,6 +98,7 @@ import com.cloud.network.rules.FirewallRule;
 import com.cloud.network.rules.FirewallRuleVO;
 import com.cloud.network.rules.PortForwardingRule;
 import com.cloud.network.rules.StaticNat;
+import com.cloud.network.vpn.RemoteAccessVpnService;
 import com.cloud.offerings.NetworkOfferingVO;
 import com.cloud.offerings.dao.NetworkOfferingDao;
 import com.cloud.service.ServiceOfferingVO;
@@ -147,7 +155,8 @@ public class NetworkExtensionElement extends AdapterBase implements
         PortForwardingServiceProvider, IpDeployer, NetworkCustomActionProvider,
         DhcpServiceProvider, DnsServiceProvider, FirewallServiceProvider,
         UserDataServiceProvider, LoadBalancingServiceProvider,
-        VpcProvider, NetworkACLServiceProvider, AggregatedCommandExecutor, Site2SiteVpnServiceProvider {
+        VpcProvider, NetworkACLServiceProvider, AggregatedCommandExecutor, Site2SiteVpnServiceProvider,
+        RemoteAccessVPNServiceProvider {
 
     private static final Map<Service, Map<Capability, String>> DEFAULT_CAPABILITIES = new HashMap<>();
 
@@ -212,6 +221,10 @@ public class NetworkExtensionElement extends AdapterBase implements
     private Site2SiteVpnGatewayDao s2sVpnGatewayDao;
     @Inject
     private Site2SiteCustomerGatewayDao s2sCustomerGatewayDao;
+    @Inject
+    private RemoteAccessVpnDao remoteAccessVpnDao;
+    @Inject
+    private VpnUserDao vpnUserDao;
 
     // ---- Script argument names ----
 
@@ -262,6 +275,9 @@ public class NetworkExtensionElement extends AdapterBase implements
     public static final String CMD_RELEASE_NIC = "release-nic";
     public static final String CMD_START_SITE2SITE_VPN = "start-site2site-vpn";
     public static final String CMD_STOP_SITE2SITE_VPN = "stop-site2site-vpn";
+    public static final String CMD_START_REMOTE_ACCESS_VPN = "start-remote-access-vpn";
+    public static final String CMD_STOP_REMOTE_ACCESS_VPN = "stop-remote-access-vpn";
+    public static final String CMD_APPLY_VPN_USERS = "apply-vpn-users";
 
     // ---- Network detail key ----
 
@@ -325,6 +341,8 @@ public class NetworkExtensionElement extends AdapterBase implements
         copy.vpcOfferingServiceMapDao       = this.vpcOfferingServiceMapDao;
         copy.s2sVpnGatewayDao               = this.s2sVpnGatewayDao;
         copy.s2sCustomerGatewayDao          = this.s2sCustomerGatewayDao;
+        copy.remoteAccessVpnDao             = this.remoteAccessVpnDao;
+        copy.vpnUserDao                     = this.vpnUserDao;
         copy.providerName                   = providerName;
 
         logger.debug("NetworkExtensionElement initialised with provider name '{}'", providerName);
@@ -2562,6 +2580,109 @@ public class NetworkExtensionElement extends AdapterBase implements
         payload.addProperty("encap", String.valueOf(Boolean.TRUE.equals(peer.getEncap())));
         payload.addProperty("split_connections", String.valueOf(Boolean.TRUE.equals(peer.getSplitConnections())));
         payload.addProperty("psk", safeStr(peer.getIpsecPsk()));
+        return payload;
+    }
+
+    // Remote access. CloudStack stops at the first provider that starts (or stops) the VPN, so answer false for VPNs
+    // this element does not provide, and null from applyVpnUsers.
+
+    @Override
+    public boolean startVpn(RemoteAccessVpn vpn) throws ResourceUnavailableException {
+        Vpc vpc = vpn.getVpcId() != null ? vpcDao.findById(vpn.getVpcId()) : null;
+        NetworkExtensionElement element = vpnProviderFor(vpc);
+        if (element == null) {
+            return false;
+        }
+        List<? extends VpnUser> users = vpnUserDao.listByAccount(vpn.getAccountId());
+        Pair<Integer, String> result = element.executeVpcScriptAndReturnOutput(vpc, CMD_START_REMOTE_ACCESS_VPN,
+                remoteAccessPayload(element, vpc, vpn, users));
+        if (result.first() != EXIT_CODE_SUCCESS) {
+            throw new ResourceUnavailableException(String.format("%s failed for VPC %s", CMD_START_REMOTE_ACCESS_VPN, vpc.getUuid()), Vpc.class, vpc.getId());
+        }
+        if (RemoteAccessVpn.TYPE_WIREGUARD.equals(vpn.getVpnType())) {
+            String publicKey = getJsonString(parseJsonOutput(result.second()), "public_key");
+            if (StringUtils.isBlank(publicKey)) {
+                throw new ResourceUnavailableException(String.format("%s for VPC %s did not return the WireGuard server's public_key",
+                        CMD_START_REMOTE_ACCESS_VPN, vpc.getUuid()), Vpc.class, vpc.getId());
+            }
+            RemoteAccessVpnVO vo = remoteAccessVpnDao.findById(vpn.getId());
+            vo.setPublicKey(publicKey);
+            remoteAccessVpnDao.update(vo.getId(), vo);
+            if (vpn instanceof RemoteAccessVpnVO) {
+                ((RemoteAccessVpnVO) vpn).setPublicKey(publicKey);  // the caller saves its own copy afterwards
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean stopVpn(RemoteAccessVpn vpn) throws ResourceUnavailableException {
+        Vpc vpc = vpn.getVpcId() != null ? vpcDao.findById(vpn.getVpcId()) : null;
+        NetworkExtensionElement element = vpnProviderFor(vpc);
+        if (element == null) {
+            return false;
+        }
+        if (!element.executeVpcScript(vpc, CMD_STOP_REMOTE_ACCESS_VPN, remoteAccessPayload(element, vpc, vpn, List.of()))) {
+            throw new ResourceUnavailableException(String.format("%s failed for VPC %s", CMD_STOP_REMOTE_ACCESS_VPN, vpc.getUuid()), Vpc.class, vpc.getId());
+        }
+        return true;
+    }
+
+    /** Sends the account's whole current user list; every user gets the same result. */
+    @Override
+    public String[] applyVpnUsers(RemoteAccessVpn vpn, List<? extends VpnUser> users) throws ResourceUnavailableException {
+        Vpc vpc = vpn.getVpcId() != null ? vpcDao.findById(vpn.getVpcId()) : null;
+        NetworkExtensionElement element = vpnProviderFor(vpc);
+        if (element == null) {
+            return null;
+        }
+        boolean ok = element.executeVpcScript(vpc, CMD_APPLY_VPN_USERS, remoteAccessPayload(element, vpc, vpn, users));
+        String[] results = new String[users.size()];
+        if (!ok) {
+            Arrays.fill(results, CMD_APPLY_VPN_USERS + " failed");
+        }
+        return results;
+    }
+
+    /**
+     * The payload of the remote access commands: the VPC, the VPN server's public IP, the VPN and its users. Revoked
+     * users are left out, so {@code users} is always the complete list the VPN should have. WireGuard users carry their
+     * public key and tunnel address; L2TP/IPsec users their password, and the VPN its {@code psk}.
+     */
+    protected JsonObject remoteAccessPayload(NetworkExtensionElement element, Vpc vpc, RemoteAccessVpn vpn, List<? extends VpnUser> users) {
+        boolean wireGuard = RemoteAccessVpn.TYPE_WIREGUARD.equals(vpn.getVpnType());
+        JsonObject payload = new JsonObject();
+        element.addVpcToPayload(payload, vpc);
+        element.addPublicIpToPayload(payload, vpn.getServerAddressId(), false);
+        payload.addProperty("vpn_id", safeStr(vpn.getUuid()));
+        payload.addProperty("vpn_type", safeStr(vpn.getVpnType()));
+        payload.addProperty("local_ip", safeStr(vpn.getLocalIp()));
+        payload.addProperty("ip_range", safeStr(vpn.getIpRange()));
+        if (wireGuard) {
+            payload.addProperty("port", String.valueOf(RemoteAccessVpnService.RemoteAccessVpnWireGuardPort.valueIn(vpn.getAccountId())));
+        } else {
+            payload.addProperty("psk", safeStr(vpn.getIpsecPresharedKey()));
+        }
+        JsonArray userArray = new JsonArray();
+        for (VpnUser user : users) {
+            if (user.getState() == VpnUser.State.Revoke) {
+                continue;
+            }
+            JsonObject u = new JsonObject();
+            u.addProperty("username", safeStr(user.getUsername()));
+            if (wireGuard) {
+                String address = RemoteAccessVpnService.wireGuardClientAddress(vpn, user);
+                if (StringUtils.isBlank(user.getPublicKey()) || address == null) {
+                    continue;  // password-only user, or no room in the client range
+                }
+                u.addProperty("public_key", user.getPublicKey());
+                u.addProperty("address", address);
+            } else {
+                u.addProperty("password", safeStr(user.getPassword()));
+            }
+            userArray.add(u);
+        }
+        payload.add("users", userArray);
         return payload;
     }
 

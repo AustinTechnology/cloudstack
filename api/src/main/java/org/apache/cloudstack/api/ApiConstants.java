@@ -507,6 +507,10 @@ public class ApiConstants {
     public static final String PROVISIONINGTYPE = "provisioningtype";
     public static final String PUBLIC_INTERFACE = "publicinterface";
     public static final String PUBLIC_IP_ID = "publicipid";
+    public static final String PUBLIC_KEY = "publickey";
+    public static final String REMOTE_ACCESS_VPN_ID = "remoteaccessvpnid";
+    public static final String TUNNEL_INDEX = "tunnelindex";
+    public static final String WIREGUARD_CONFIG = "wireguardconfig";
     public static final String PUBLIC_IP = "publicip";
     public static final String PUBLIC_PORT = "publicport";
     public static final String PUBLIC_START_PORT = "publicport";

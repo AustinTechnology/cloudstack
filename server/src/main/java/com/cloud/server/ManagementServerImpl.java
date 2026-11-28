@@ -617,6 +617,7 @@ import org.apache.cloudstack.api.command.user.vpn.DeleteRemoteAccessVpnCmd;
 import org.apache.cloudstack.api.command.user.vpn.DeleteVpnConnectionCmd;
 import org.apache.cloudstack.api.command.user.vpn.DeleteVpnCustomerGatewayCmd;
 import org.apache.cloudstack.api.command.user.vpn.DeleteVpnGatewayCmd;
+import org.apache.cloudstack.api.command.user.vpn.GetVpnUserConfigCmd;
 import org.apache.cloudstack.api.command.user.vpn.ListRemoteAccessVpnsCmd;
 import org.apache.cloudstack.api.command.user.vpn.ListVpnConnectionsCmd;
 import org.apache.cloudstack.api.command.user.vpn.ListVpnCustomerGatewaysCmd;
@@ -4212,6 +4213,7 @@ public class ManagementServerImpl extends MutualExclusiveIdsManagerBase implemen
         cmdList.add(RestartVPCCmd.class);
         cmdList.add(UpdateVPCCmd.class);
         cmdList.add(AddVpnUserCmd.class);
+        cmdList.add(GetVpnUserConfigCmd.class);
         cmdList.add(CreateRemoteAccessVpnCmd.class);
         cmdList.add(CreateVpnConnectionCmd.class);
         cmdList.add(CreateVpnCustomerGatewayCmd.class);

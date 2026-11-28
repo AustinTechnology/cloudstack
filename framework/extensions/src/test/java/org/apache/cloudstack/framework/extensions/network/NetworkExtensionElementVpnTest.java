@@ -18,6 +18,7 @@ package org.apache.cloudstack.framework.extensions.network;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -40,17 +41,25 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.cloud.network.IpAddress;
 import com.cloud.network.Network.Service;
 import com.cloud.network.NetworkModel;
+import com.cloud.network.RemoteAccessVpn;
 import com.cloud.network.Site2SiteVpnConnection;
+import com.cloud.network.VpnUser;
+import com.cloud.network.VpnUserVO;
+import com.cloud.network.dao.RemoteAccessVpnDao;
+import com.cloud.network.dao.RemoteAccessVpnVO;
 import com.cloud.network.dao.Site2SiteCustomerGatewayDao;
 import com.cloud.network.dao.Site2SiteCustomerGatewayVO;
 import com.cloud.network.dao.Site2SiteVpnGatewayDao;
 import com.cloud.network.dao.Site2SiteVpnGatewayVO;
+import com.cloud.network.dao.VpnUserDao;
 import com.cloud.network.vpc.VpcOfferingServiceMapVO;
 import com.cloud.network.vpc.VpcVO;
 import com.cloud.network.vpc.dao.VpcDao;
 import com.cloud.network.vpc.dao.VpcOfferingServiceMapDao;
 import com.cloud.dc.VlanVO;
 import com.cloud.dc.dao.VlanDao;
+import com.cloud.exception.ResourceUnavailableException;
+import com.cloud.utils.Pair;
 import com.cloud.utils.net.Ip;
 import com.google.gson.JsonObject;
 
@@ -170,5 +179,79 @@ public class NetworkExtensionElementVpnTest {
         doReturn(scoped).when(element).withProviderName("p1-ucg");
         assertFalse(element.startSite2SiteVpn(conn));
         verify(scoped, never()).executeVpcScript(any(), anyString(), any());
+    }
+
+    // ---- remote access ----
+
+    private RemoteAccessVpnVO wireGuardVpn() {
+        RemoteAccessVpnVO vpn = new RemoteAccessVpnVO(2L, 1L, null, 234L, 7L, "10.1.2.1", "10.1.2.2-10.1.2.8", "unused-psk");
+        vpn.setVpnType(RemoteAccessVpn.TYPE_WIREGUARD);
+        ReflectionTestUtils.setField(vpn, "id", 11L);
+        return vpn;
+    }
+
+    private VpnUserVO user(String name, String publicKey, Integer index, VpnUser.State state) {
+        VpnUserVO u = new VpnUserVO(2L, 1L, name, "pw123");
+        u.setPublicKey(publicKey);
+        u.setTunnelIndex(index);
+        u.setState(state);
+        return u;
+    }
+
+    @Test
+    public void remoteAccessForAVirtualRouterVpcIsLeftToTheRouter() throws Exception {
+        vpnProvider("VpcVirtualRouter", false);
+        RemoteAccessVpnVO vpn = wireGuardVpn();
+        assertFalse(element.startVpn(vpn));   // false lets CloudStack try the next provider
+        assertFalse(element.stopVpn(vpn));
+        assertNull(element.applyVpnUsers(vpn, List.of()));
+        verify(element, never()).executeVpcScriptAndReturnOutput(any(), anyString(), any());
+    }
+
+    @Test
+    public void startingAWireGuardVpnSendsTheUsersAndKeepsTheServerKey() throws Exception {
+        vpnProvider("p1-ucg", true);
+        RemoteAccessVpnDao vpns = mock(RemoteAccessVpnDao.class);
+        VpnUserDao users = mock(VpnUserDao.class);
+        ReflectionTestUtils.setField(element, "remoteAccessVpnDao", vpns);
+        ReflectionTestUtils.setField(element, "vpnUserDao", users);
+        RemoteAccessVpnVO vpn = wireGuardVpn();
+        when(vpns.findById(11L)).thenReturn(vpn);
+        when(users.listByAccount(2L)).thenReturn(List.of(
+                user("alice", "A".repeat(43) + "=", 0, VpnUser.State.Active),
+                user("bob", "B".repeat(43) + "=", 3, VpnUser.State.Revoke),
+                user("carol", null, null, VpnUser.State.Active)));
+        NetworkExtensionElement scoped = spy(element.withProviderName("p1-ucg"));
+        doReturn(scoped).when(element).withProviderName("p1-ucg");
+        doReturn(new Pair<>(0, "{\"status\":\"success\",\"public_key\":\"SERVERKEY=\"}"))
+                .when(scoped).executeVpcScriptAndReturnOutput(eq(vpc), anyString(), any());
+
+        assertTrue(element.startVpn(vpn));
+        assertEquals("SERVERKEY=", vpn.getPublicKey());
+        verify(vpns).update(11L, vpn);
+
+        ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
+        verify(scoped).executeVpcScriptAndReturnOutput(eq(vpc), eq(NetworkExtensionElement.CMD_START_REMOTE_ACCESS_VPN), payload.capture());
+        JsonObject p = payload.getValue();
+        assertEquals("wireguard", p.get("vpn_type").getAsString());
+        assertEquals("10.1.2.1", p.get("local_ip").getAsString());
+        assertEquals("51820", p.get("port").getAsString());
+        assertFalse(p.has("psk"));
+        assertEquals(1, p.getAsJsonArray("users").size());  // revoked and password-only users are left out
+        JsonObject alice = p.getAsJsonArray("users").get(0).getAsJsonObject();
+        assertEquals("alice", alice.get("username").getAsString());
+        assertEquals("10.1.2.2", alice.get("address").getAsString());
+        assertFalse(alice.has("password"));
+    }
+
+    @Test(expected = ResourceUnavailableException.class)
+    public void aWireGuardStartWithoutTheServerKeyFails() throws Exception {
+        vpnProvider("p1-ucg", true);
+        VpnUserDao users = mock(VpnUserDao.class);
+        ReflectionTestUtils.setField(element, "vpnUserDao", users);
+        NetworkExtensionElement scoped = spy(element.withProviderName("p1-ucg"));
+        doReturn(scoped).when(element).withProviderName("p1-ucg");
+        doReturn(new Pair<>(0, "{\"status\":\"success\"}")).when(scoped).executeVpcScriptAndReturnOutput(eq(vpc), anyString(), any());
+        element.startVpn(wireGuardVpn());
     }
 }

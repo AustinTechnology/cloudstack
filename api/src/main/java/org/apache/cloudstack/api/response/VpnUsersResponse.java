@@ -60,6 +60,14 @@ public class VpnUsersResponse extends BaseResponse implements ControlledEntityRe
     @Param(description = "The project name of the VPN")
     private String projectName;
 
+    @SerializedName(ApiConstants.PUBLIC_KEY)
+    @Param(description = "WireGuard: the user's public key", since = "4.23.0")
+    private String publicKey;
+
+    @SerializedName(ApiConstants.TUNNEL_INDEX)
+    @Param(description = "WireGuard: the user's slot in the VPN client range", since = "4.23.0")
+    private Integer tunnelIndex;
+
     @SerializedName(ApiConstants.STATE)
     @Param(description = "The state of the VPN User, can be 'Add', 'Revoke' or 'Active'.")
     private String state;
@@ -110,4 +118,11 @@ public class VpnUsersResponse extends BaseResponse implements ControlledEntityRe
         this.state = state;
     }
 
+    public void setPublicKey(String publicKey) {
+        this.publicKey = publicKey;
+    }
+
+    public void setTunnelIndex(Integer tunnelIndex) {
+        this.tunnelIndex = tunnelIndex;
+    }
 }

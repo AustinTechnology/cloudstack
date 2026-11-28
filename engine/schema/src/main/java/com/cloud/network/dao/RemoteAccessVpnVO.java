@@ -70,6 +70,12 @@ public class RemoteAccessVpnVO implements RemoteAccessVpn {
     @Column(name = "display", updatable = true, nullable = false)
     protected boolean display = true;
 
+    @Column(name = "vpn_type")
+    private String vpnType = TYPE_L2TP_IPSEC;
+
+    @Column(name = "public_key")
+    private String publicKey;
+
     public RemoteAccessVpnVO() {
         uuid = UUID.randomUUID().toString();
     }
@@ -90,6 +96,24 @@ public class RemoteAccessVpnVO implements RemoteAccessVpn {
     @Override
     public String toString() {
         return String.format("RemoteAccessVpn %s", ReflectionToStringBuilderUtils.reflectOnlySelectedFields(this, "id", "uuid"));
+    }
+
+    @Override
+    public String getVpnType() {
+        return vpnType;
+    }
+
+    public void setVpnType(String vpnType) {
+        this.vpnType = vpnType;
+    }
+
+    @Override
+    public String getPublicKey() {
+        return publicKey;
+    }
+
+    public void setPublicKey(String publicKey) {
+        this.publicKey = publicKey;
     }
 
     @Override

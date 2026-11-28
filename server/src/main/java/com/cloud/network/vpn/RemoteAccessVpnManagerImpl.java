@@ -16,11 +16,20 @@
 // under the License.
 package com.cloud.network.vpn;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import javax.inject.Inject;
@@ -34,6 +43,7 @@ import org.apache.cloudstack.framework.config.ConfigKey;
 import org.apache.cloudstack.framework.config.Configurable;
 import org.apache.cloudstack.framework.config.dao.ConfigurationDao;
 import org.apache.commons.collections.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import com.cloud.configuration.Config;
 import com.cloud.domain.DomainVO;
@@ -47,6 +57,8 @@ import com.cloud.exception.InvalidParameterValueException;
 import com.cloud.exception.NetworkRuleConflictException;
 import com.cloud.exception.ResourceUnavailableException;
 import com.cloud.network.Network;
+import com.cloud.network.Network.Capability;
+import com.cloud.network.Network.Provider;
 import com.cloud.network.Network.Service;
 import com.cloud.network.NetworkModel;
 import com.cloud.network.PublicIpAddress;
@@ -60,6 +72,7 @@ import com.cloud.network.dao.IPAddressVO;
 import com.cloud.network.dao.RemoteAccessVpnDao;
 import com.cloud.network.dao.RemoteAccessVpnVO;
 import com.cloud.network.dao.VpnUserDao;
+import com.cloud.network.element.NetworkElement;
 import com.cloud.network.element.RemoteAccessVPNServiceProvider;
 import com.cloud.network.rules.FirewallManager;
 import com.cloud.network.rules.FirewallRule;
@@ -68,7 +81,9 @@ import com.cloud.network.rules.FirewallRuleVO;
 import com.cloud.network.rules.RulesManager;
 import com.cloud.network.vpc.Vpc;
 import com.cloud.network.vpc.VpcManager;
+import com.cloud.network.vpc.VpcOfferingServiceMapVO;
 import com.cloud.network.vpc.dao.VpcDao;
+import com.cloud.network.vpc.dao.VpcOfferingServiceMapDao;
 import com.cloud.projects.Project.ListProjectResourcesCriteria;
 import com.cloud.server.ConfigurationServer;
 import com.cloud.user.Account;
@@ -90,6 +105,7 @@ import com.cloud.utils.db.Transaction;
 import com.cloud.utils.db.TransactionCallback;
 import com.cloud.utils.db.TransactionCallbackNoReturn;
 import com.cloud.utils.db.TransactionCallbackWithException;
+import com.cloud.utils.db.TransactionLegacy;
 import com.cloud.utils.db.TransactionStatus;
 import com.cloud.utils.exception.CloudRuntimeException;
 import com.cloud.utils.net.NetUtils;
@@ -134,6 +150,8 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
     ConfigurationServer _configServer;
     @Inject
     VpcDao _vpcDao;
+    @Inject
+    VpcOfferingServiceMapDao vpcOfferingServiceMapDao;
 
     int _userLimit;
     int _pskLength;
@@ -254,7 +272,8 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
 
             long startIp = NetUtils.ip2Long(range[0]);
             final String newIpRange = NetUtils.long2Ip(++startIp) + "-" + range[1];
-            final String sharedSecret = PasswordGenerator.generatePresharedKey(_pskLength);
+            final String sharedSecret = PasswordGenerator.generatePresharedKey(_pskLength);  // unused by WireGuard
+            final String vpnType = vpcId != null ? vpnTypeForVpc(_vpcDao.findById(vpcId)) : RemoteAccessVpn.TYPE_L2TP_IPSEC;
 
             return Transaction.execute((TransactionCallbackWithException<RemoteAccessVpn, NetworkRuleConflictException>) status -> {
                 if (vpcId == null) {
@@ -267,6 +286,7 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
                 if (forDisplay != null) {
                     remoteAccessVpnVO.setDisplay(forDisplay);
                 }
+                remoteAccessVpnVO.setVpnType(vpnType);
                 remoteAccessVpnVO = _remoteAccessVpnDao.persist(remoteAccessVpnVO);
                 if (vpcId != null) {
                     try {
@@ -376,7 +396,7 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
 
         boolean success = false;
         try {
-            for (RemoteAccessVPNServiceProvider element : _vpnServiceProviders) {
+            for (RemoteAccessVPNServiceProvider element : providersFor(vpn)) {
                 if (element.stopVpn(vpn)) {
                     success = true;
                     break;
@@ -459,12 +479,28 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
     @Override
     @DB
     public VpnUser addVpnUser(final long vpnOwnerId, final String username, final String password) {
+        return addVpnUser(vpnOwnerId, username, password, null);
+    }
+
+    @Override
+    @DB
+    public VpnUser addVpnUser(final long vpnOwnerId, final String username, String password, final String publicKey) {
         final Account caller = CallContext.current().getCallingAccount();
+
+        if (StringUtils.isNotBlank(publicKey)) {
+            validateWireGuardPublicKey(publicKey);
+            if (StringUtils.isBlank(password)) {
+                password = PasswordGenerator.generateRandomPassword(20);  // keeps the user valid for L2TP/IPsec providers
+            }
+        } else if (StringUtils.isBlank(password)) {
+            throw new InvalidParameterValueException("A VPN user needs a password or a WireGuard public key");
+        }
+        final String userPassword = password;
 
         if (!username.matches("^[a-zA-Z0-9][a-zA-Z0-9@._-]{2,63}$")) {
             throw new InvalidParameterValueException(String.format("Username [%s] is invalid. Username has to begin with an alphabet have 3-64 characters including alphabets, numbers and the set '@.-_'.", username));
         }
-        if (!password.matches("^[a-zA-Z0-9][a-zA-Z0-9@+=._-]{2,31}$")) {
+        if (!userPassword.matches("^[a-zA-Z0-9][a-zA-Z0-9@+=._-]{2,31}$")) {
             throw new InvalidParameterValueException("Password has to be 3-32 characters including alphabets, numbers and the set '@+=.-_'");
         }
 
@@ -487,7 +523,16 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
                     throw new AccountLimitException(String.format("Cannot add more than [%s] remote access VPN users to %s.", _userLimit, owner.toString()));
                 }
 
-                VpnUser user = _vpnUsersDao.persist(new VpnUserVO(vpnOwnerId, owner.getDomainId(), username, password));
+                VpnUserVO newUser = new VpnUserVO(vpnOwnerId, owner.getDomainId(), username, userPassword);
+                if (StringUtils.isNotBlank(publicKey)) {
+                    List<VpnUserVO> existing = _vpnUsersDao.listByAccount(owner.getId());
+                    if (existing.stream().anyMatch(u -> publicKey.equals(u.getPublicKey()))) {
+                        throw new InvalidParameterValueException("Another VPN user of the account already has this public key");
+                    }
+                    newUser.setPublicKey(publicKey);
+                    newUser.setTunnelIndex(firstFreeTunnelIndex(existing));
+                }
+                VpnUser user = _vpnUsersDao.persist(newUser);
                 UsageEventUtils.publishUsageEvent(EventTypes.EVENT_VPN_USER_ADD, user.getAccountId(), 0, user.getId(), user.getUsername(), user.getClass().getName(),
                     user.getUuid());
 
@@ -553,7 +598,7 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
             }
 
             if (firewallOpened) {
-                for (RemoteAccessVPNServiceProvider element : _vpnServiceProviders) {
+                for (RemoteAccessVPNServiceProvider element : providersFor(vpn)) {
                     if (element.startVpn(vpn)) {
                         started = true;
                         break;
@@ -632,6 +677,9 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
         for (RemoteAccessVPNServiceProvider element : _vpnServiceProviders) {
             logger.debug("Applying vpn access to " + element.getName());
             for (RemoteAccessVpnVO vpn : vpns) {
+                if (!providersFor(vpn).contains(element)) {
+                    continue;
+                }
                 try {
                     String[] results = element.applyVpnUsers(vpn, users);
                     if (results != null) {
@@ -808,6 +856,145 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
         return new Pair<>(result.first(), result.second());
     }
 
+    // ---- WireGuard ----
+
+    private static final String WIREGUARD_SCHEMA = "/com/cloud/network/vpn/wireguard-schema.sql";
+
+    /** Fork-only columns for WireGuard; applied idempotently at start-up (not part of the CloudStack upgrade path). */
+    protected void ensureWireGuardSchema() {
+        String sql;
+        try (InputStream in = getClass().getResourceAsStream(WIREGUARD_SCHEMA)) {
+            if (in == null) {
+                throw new CloudRuntimeException("Missing " + WIREGUARD_SCHEMA);
+            }
+            sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new CloudRuntimeException("Cannot read " + WIREGUARD_SCHEMA, e);
+        }
+        try (TransactionLegacy txn = TransactionLegacy.open(TransactionLegacy.CLOUD_DB)) {
+            Connection conn = txn.getConnection();
+            for (String line : sql.split("\n")) {
+                String stmt = line.trim();
+                if (stmt.isEmpty() || stmt.startsWith("--")) {
+                    continue;
+                }
+                try (Statement st = conn.createStatement()) {
+                    st.execute(StringUtils.removeEnd(stmt, ";"));
+                }
+            }
+        } catch (Exception e) {
+            throw new CloudRuntimeException("Cannot add the WireGuard VPN columns: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * The providers to call for a VPN. For a VPC, providers that are not the VPC's Vpn provider are left out: the VPC
+     * virtual router reports success for a VPC that has no router, which would hide the VPC's real provider. The
+     * network extension element stays, as it acts only for VPCs whose Vpn service an extension provides.
+     */
+    protected List<RemoteAccessVPNServiceProvider> providersFor(RemoteAccessVpn vpn) {
+        Vpc vpc = vpn.getVpcId() != null ? _vpcDao.findById(vpn.getVpcId()) : null;
+        if (vpc == null) {
+            return _vpnServiceProviders;
+        }
+        Set<String> vpcProviders = vpcOfferingServiceMapDao.listProvidersForServiceForVpcOffering(vpc.getVpcOfferingId(), Service.Vpn)
+                .stream().map(VpcOfferingServiceMapVO::getProvider).collect(Collectors.toSet());
+        return _vpnServiceProviders.stream().filter(element -> {
+            if (!(element instanceof NetworkElement) || ((NetworkElement) element).getProvider() == null) {
+                return true;
+            }
+            String name = ((NetworkElement) element).getProvider().getName();
+            return vpcProviders.contains(name) || Provider.NetworkExtension.getName().equals(name);
+        }).collect(Collectors.toList());
+    }
+
+    /** wireguard when the provider of the VPC's Vpn service lists it in its VpnTypes capability, else l2tpipsec. */
+    protected String vpnTypeForVpc(Vpc vpc) {
+        if (vpc == null) {
+            return RemoteAccessVpn.TYPE_L2TP_IPSEC;
+        }
+        for (VpcOfferingServiceMapVO map : vpcOfferingServiceMapDao.listProvidersForServiceForVpcOffering(vpc.getVpcOfferingId(), Service.Vpn)) {
+            NetworkElement element = _networkMgr.getElementImplementingProvider(map.getProvider());
+            Map<Service, Map<Capability, String>> capabilities = element != null ? element.getCapabilities() : null;
+            Map<Capability, String> vpn = capabilities != null ? capabilities.get(Service.Vpn) : null;
+            String types = vpn != null ? vpn.get(Capability.VpnTypes) : null;
+            if (types != null && Arrays.stream(types.split(",")).anyMatch(t -> RemoteAccessVpn.TYPE_WIREGUARD.equalsIgnoreCase(t.trim()))) {
+                return RemoteAccessVpn.TYPE_WIREGUARD;
+            }
+        }
+        return RemoteAccessVpn.TYPE_L2TP_IPSEC;
+    }
+
+    protected void validateWireGuardPublicKey(String publicKey) {
+        byte[] key = null;
+        try {
+            key = Base64.getDecoder().decode(publicKey);
+        } catch (IllegalArgumentException e) {
+            // reported below
+        }
+        if (key == null || key.length != 32) {
+            throw new InvalidParameterValueException("The public key is not a WireGuard key (base64 of 32 bytes)");
+        }
+    }
+
+    protected int firstFreeTunnelIndex(List<VpnUserVO> users) {
+        Set<Integer> used = users.stream().map(VpnUserVO::getTunnelIndex).filter(Objects::nonNull).collect(Collectors.toSet());
+        int index = 0;
+        while (used.contains(index)) {
+            index++;
+        }
+        return index;
+    }
+
+    @Override
+    public String getWireGuardClientConfig(long vpnUserId, Long remoteAccessVpnId) {
+        Account caller = CallContext.current().getCallingAccount();
+        VpnUserVO user = _vpnUsersDao.findById(vpnUserId);
+        if (user == null || user.getState() == State.Revoke) {
+            throw new InvalidParameterValueException("VPN user not found");
+        }
+        _accountMgr.checkAccess(caller, null, true, user);
+        if (StringUtils.isBlank(user.getPublicKey())) {
+            throw new InvalidParameterValueException(String.format("VPN user %s has no WireGuard public key", user.getUsername()));
+        }
+
+        RemoteAccessVpnVO vpn;
+        if (remoteAccessVpnId != null) {
+            vpn = _remoteAccessVpnDao.findById(remoteAccessVpnId);
+            if (vpn == null || vpn.getAccountId() != user.getAccountId() || !RemoteAccessVpn.TYPE_WIREGUARD.equals(vpn.getVpnType())) {
+                throw new InvalidParameterValueException("That is not a WireGuard remote access VPN of the user's account");
+            }
+        } else {
+            List<RemoteAccessVpnVO> vpns = _remoteAccessVpnDao.findByAccount(user.getAccountId()).stream()
+                    .filter(v -> RemoteAccessVpn.TYPE_WIREGUARD.equals(v.getVpnType())).collect(Collectors.toList());
+            if (vpns.size() != 1) {
+                throw new InvalidParameterValueException(vpns.isEmpty() ? "The account has no WireGuard remote access VPN"
+                        : "The account has more than one WireGuard remote access VPN; give remoteaccessvpnid");
+            }
+            vpn = vpns.get(0);
+        }
+        if (vpn.getState() != RemoteAccessVpn.State.Running || StringUtils.isBlank(vpn.getPublicKey())) {
+            throw new InvalidParameterValueException("The WireGuard VPN is not running yet");
+        }
+
+        String address = RemoteAccessVpnService.wireGuardClientAddress(vpn, user);
+        if (address == null) {
+            throw new InvalidParameterValueException(String.format("The VPN's client range %s has no address for VPN user %s", vpn.getIpRange(), user.getUsername()));
+        }
+        IPAddressVO server = _ipAddressDao.findById(vpn.getServerAddressId());
+        String allowedIps = vpn.getVpcId() != null ? _vpcDao.findById(vpn.getVpcId()).getCidr() : _networkMgr.getNetwork(vpn.getNetworkId()).getCidr();
+        return "[Interface]\n"
+                + "# Replace with the private key that was generated with this user; CloudStack never has it.\n"
+                + "PrivateKey = <private key of " + user.getUsername() + ">\n"
+                + "Address = " + address + "/32\n"
+                + "\n"
+                + "[Peer]\n"
+                + "PublicKey = " + vpn.getPublicKey() + "\n"
+                + "Endpoint = " + server.getAddress().addr() + ":" + RemoteAccessVpnWireGuardPort.valueIn(vpn.getAccountId()) + "\n"
+                + "AllowedIPs = " + allowedIps + "\n"
+                + "PersistentKeepalive = 25\n";
+    }
+
     @Override
     public boolean configure(String name, Map<String, Object> params) throws ConfigurationException {
         Map<String, String> configs = _configDao.getConfiguration(params);
@@ -815,6 +1002,8 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
         _userLimit = NumbersUtil.parseInt(configs.get(Config.RemoteAccessVpnUserLimit.key()), 8);
 
         _pskLength = NumbersUtil.parseInt(configs.get(Config.RemoteAccessVpnPskLength.key()), 24);
+
+        ensureWireGuardSchema();
 
         validateRemoteAccessVpnConfiguration();
 
@@ -859,7 +1048,7 @@ public class RemoteAccessVpnManagerImpl extends ManagerBase implements RemoteAcc
 
     @Override
     public ConfigKey<?>[] getConfigKeys() {
-        return new ConfigKey<?>[] {RemoteAccessVpnClientIpRange};
+        return new ConfigKey<?>[] {RemoteAccessVpnClientIpRange, RemoteAccessVpnWireGuardPort};
     }
 
     public List<RemoteAccessVPNServiceProvider> getVpnServiceProviders() {

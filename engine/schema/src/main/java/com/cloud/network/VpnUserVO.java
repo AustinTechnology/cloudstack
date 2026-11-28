@@ -57,6 +57,12 @@ public class VpnUserVO implements VpnUser {
     @Column(name = "uuid")
     private String uuid;
 
+    @Column(name = "public_key")
+    private String publicKey;
+
+    @Column(name = "tunnel_index")
+    private Integer tunnelIndex;
+
     public VpnUserVO() {
         uuid = UUID.randomUUID().toString();
     }
@@ -105,6 +111,24 @@ public class VpnUserVO implements VpnUser {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    @Override
+    public String getPublicKey() {
+        return publicKey;
+    }
+
+    public void setPublicKey(String publicKey) {
+        this.publicKey = publicKey;
+    }
+
+    @Override
+    public Integer getTunnelIndex() {
+        return tunnelIndex;
+    }
+
+    public void setTunnelIndex(Integer tunnelIndex) {
+        this.tunnelIndex = tunnelIndex;
     }
 
     @Override
