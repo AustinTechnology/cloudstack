@@ -148,12 +148,34 @@ public class JobCatalog implements PluggableService {
                     String name = (String) ((Map<?, ?>) pending).get("decision");
                     if (!QUESTIONS.containsKey(name)) { throw unavailable(); }
                     response.name = name; response.explanation = QUESTIONS.get(name);
+                    if ("ip_restore".equals(name)) { response.reviewData = review(((Map<?, ?>) pending).get("review")); }
                 }
                 // No affirmative answer is enabled before integration wires MigrationRecordGuard.
                 response.guardReady = false;
                 return response;
             }
         } catch (Exception e) { throw unavailable(); }
+    }
+
+    static List<Map<String, String>> review(Object raw) {
+        List<Map<String, String>> rows = new ArrayList<>();
+        if (!(raw instanceof Map)) { return rows; }
+        for (String kind : List.of("hidden", "destinations")) {
+            Object adapters = ((Map<?, ?>) raw).get(kind);
+            if (!(adapters instanceof List) || ((List<?>) adapters).size() > 64) { throw unavailable(); }
+            for (Object entry : (List<?>) adapters) {
+                var adapter = (Map<?, ?>) entry; String guid = NodeCatalog.id((String) adapter.get("guid"));
+                String mac = (String) adapter.get("mac"); if (mac == null || !mac.matches("(?i)([a-f0-9]{2}:){5}[a-f0-9]{2}")) { throw unavailable(); }
+                List<String> addresses = new ArrayList<>();
+                for (Object address : (List<?>) adapter.get("addresses")) {
+                    String[] parts = ((String) address).split("/", -1);
+                    if (parts.length != 2 || !parts[1].matches("[0-9]{1,2}") || Integer.parseInt(parts[1]) > 32) { throw unavailable(); }
+                    addresses.add(NodeCatalog.ips(parts[0]) + "/" + parts[1]);
+                }
+                rows.add(Map.of("kind", kind, "guid", guid, "mac", mac, "addresses", String.join(", ", addresses)));
+            }
+        }
+        return rows;
     }
 
     public JobResponse decide(String uuid, String name, String answer, Long revision) {

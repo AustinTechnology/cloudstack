@@ -81,10 +81,10 @@ ok-text="Review plan"
       </a-steps>
       <a-alert type="info" show-icon :message="stepHelp" style="margin-bottom: 16px" />
       <template v-if="wizardStep === 0">
-        <a-form-item label="Proxmox target cluster"><a-select v-model:value="form.nodeAccessId" @change="loadTargets"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
+        <a-form-item label="Proxmox target cluster"><a-select v-model:value="form.nodeAccessId" @change="resetTarget"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
       </template>
       <template v-else-if="wizardStep === 1">
-        <a-form-item label="Target node"><a-select v-model:value="form.targetNode"><a-select-option v-for="n in targetNodes" :key="n.name" :value="n.name">{{ n.name }}</a-select-option></a-select></a-form-item>
+        <a-form-item label="Target node"><a-select v-model:value="form.targetNode" @change="loadTargets"><a-select-option v-for="n in targetNodes" :key="n" :value="n">{{ n }}</a-select-option></a-select></a-form-item>
       </template>
       <template v-else-if="wizardStep === 2">
         <a-form-item label="VMID"><a-input-number v-model:value="form.targetVmid" :min="100" /></a-form-item>
@@ -149,6 +149,8 @@ ok-text="Review plan"
         <a-alert v-if="activeJob.pendingDecision" type="warning" show-icon :message="decision?.explanation || `Decision required: ${activeJob.pendingDecision}`" />
         <a-card v-if="decision?.name" title="Next decision" style="margin-top: 12px">
           <p>{{ decision.explanation }}</p>
+          <a-table v-if="decision.reviewData?.length" row-key="guid" :data-source="decision.reviewData" :columns="adapterColumns" :pagination="false" />
+          <p v-if="!decision.guardReady">You can record No. Yes is disabled until CloudStack can hold this VM and verify ownership.</p>
           <a-radio-group v-model:value="decisionAnswer"><a-radio v-for="choice in decision.choices" :key="choice" :value="choice">{{ choice }}</a-radio></a-radio-group>
           <a-alert v-if="decision.requiresConfirmation" type="error" show-icon message="This action changes guest or CloudStack state. Review the details and explicitly confirm." style="margin-top: 12px" />
           <a-checkbox v-if="decision.requiresConfirmation" v-model:checked="confirmed">I have reviewed the impact and authorize this specific action</a-checkbox>
@@ -203,6 +205,7 @@ export default {
       nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
       candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
       jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
+      adapterColumns: [{ title: 'Adapter', dataIndex: 'kind' }, { title: 'ID', dataIndex: 'guid' }, { title: 'MAC', dataIndex: 'mac' }, { title: 'IPv4 addresses', dataIndex: 'addresses' }],
       diskReviewColumns: [{ title: 'Disk', dataIndex: 'label' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'targetStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
     }
   },
@@ -233,10 +236,11 @@ export default {
     async loadCandidates () { if (!this.sourceId) return; await this.run(async () => { const r = await this.api('listHyperVMigrationCandidates', { source: this.sourceId, nodeaccessid: this.inventoryNode, hostid: this.inventoryHost }); this.candidates = (r.candidate || []) }) },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
-    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId }); const data = r; this.targetNodes = data.nodes || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
+    resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
+    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId, hostid: this.form.targetNode }); const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
     storageChoices (disk) { return this.targetStorages.filter(pool => pool.tier === disk.storageTier && pool.eligible) },
-    beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { ...this.form, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.planOpen = true },
-    async nextStep () { if (this.wizardStep === 0) await this.loadTargets(); if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
+    beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { ...this.form, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.resetTarget(); this.planOpen = true },
+    async nextStep () { if (this.wizardStep === 0 && !this.form.nodeAccessId) return; if (this.wizardStep === 1 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
     async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = r; if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async openJob (job) { this.activeJob = job; this.jobOpen = true; await this.loadJob(); this.startPolling() },
