@@ -91,6 +91,8 @@ import com.cloud.utils.component.ManagerBase;
 import com.cloud.utils.concurrency.NamedThreadFactory;
 import com.cloud.utils.exception.CloudRuntimeException;
 import com.cloud.vm.UserVmManager;
+import com.cloud.vm.MigrationHoldGuard;
+import com.cloud.vm.MigrationHoldService;
 import com.cloud.vm.VMInstanceVO;
 import com.cloud.vm.VirtualMachine;
 import com.cloud.vm.VirtualMachineManager;
@@ -144,6 +146,8 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
     WorkerThread[] _workers;
     boolean _stopped;
     long _timeToSleep;
+    @Inject
+    private MigrationHoldService migrationHoldService;
     @Inject
     HighAvailabilityDao _haDao;
     @Inject
@@ -401,6 +405,10 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
 
     @Override
     public boolean scheduleStop(VMInstanceVO vm, long hostId, WorkType type, ReasonType reasonType) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            logger.info("HA work for {} not scheduled: the VM is under a migration hold", vm);
+            return false;
+        }
         assert (type == WorkType.CheckStop || type == WorkType.ForceStop || type == WorkType.Stop);
 
         if (_haDao.hasBeenScheduled(vm.getId(), type)) {
@@ -440,6 +448,10 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
 
     @Override
     public boolean scheduleMigration(final VMInstanceVO vm, HighAvailabilityManager.ReasonType reasonType) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            logger.info("HA work for {} not scheduled: the VM is under a migration hold", vm);
+            return false;
+        }
         if (vm.getHostId() == null) {
             return false;
         }
@@ -467,6 +479,10 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
 
     @Override
     public void scheduleRestart(VMInstanceVO vm, boolean investigate, ReasonType reasonType) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            logger.info("HA work for {} not scheduled: the VM is under a migration hold", vm);
+            return;
+        }
         if (!VmHaEnabled.valueIn(vm.getDataCenterId())) {
             String message = String.format("Unable to schedule restart for the VM %s (%d), VM high availability manager is disabled.", vm.getName(), vm.getId());
             if (logger.isDebugEnabled()) {
@@ -908,6 +924,10 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
 
     @Override
     public boolean scheduleDestroy(VMInstanceVO vm, long hostId, ReasonType reasonType) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            logger.info("HA work for {} not scheduled: the VM is under a migration hold", vm);
+            return false;
+        }
         if (!VmHaEnabled.valueIn(vm.getDataCenterId())) {
             String message = String.format("Unable to schedule destroy for the VM %s (%d) on host %d, VM high availability manager is disabled.", vm.getName(), vm.getId(), hostId);
             if (logger.isDebugEnabled()) {
@@ -1084,6 +1104,12 @@ public class HighAvailabilityManagerImpl extends ManagerBase implements Configur
         final WorkType wt = work.getWorkType();
         final VMInstanceVO vm = _instanceDao.findById(work.getInstanceId());
         try {
+            // Queued work must not run, and is not kept to run after the hold is released.
+            if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+                logger.info("Cancelling HA work {} for VM {}: the VM is under a migration hold", work, vm);
+                work.setStep(Step.Done);
+                return;
+            }
             if (vm != null && !VmHaEnabled.valueIn(vm.getDataCenterId())) {
                 if (logger.isDebugEnabled()) {
                     logger.debug("VM high availability manager is disabled, rescheduling the HA work {} for the VM {} ({}) " +

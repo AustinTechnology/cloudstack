@@ -95,6 +95,7 @@ public class NativeInstanceAdoption {
     @Inject AccountService accountService;
     @Inject com.cloud.domain.dao.DomainDao domainDao;
     @Inject ResourceLimitService resourceLimits;
+    @Inject com.cloud.vm.MigrationHoldService migrationHoldService;
     @Inject ExtensionHelper extensionHelper;
     @Inject ExtensionsManager extensionsManager;
     @Inject AgentManager agentManager;
@@ -182,6 +183,9 @@ public class NativeInstanceAdoption {
 
     /** No CloudStack instance of this provider cluster may already hold the VMID or the provider name. */
     void requireUnmapped(String cluster, int vmid, String providerName) {
+        if (migrationHoldService != null && migrationHoldService.isSourceGuarded(cluster, Integer.toString(vmid))) {
+            throw reject("provider instance " + vmid + " is guarded by a migration job");
+        }
         VMInstanceVO named = vmDao.findVMByInstanceName(providerName);
         if (named != null && named.getRemoved() == null) throw reject("the provider name " + providerName + " is the name of a CloudStack instance");
         for (String key : new String[] {"proxmox_vmid", "External:proxmox_vmid", "external.proxmox_vmid"}) {
