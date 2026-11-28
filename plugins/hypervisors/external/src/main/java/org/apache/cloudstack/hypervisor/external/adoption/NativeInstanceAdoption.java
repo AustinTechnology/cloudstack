@@ -47,6 +47,7 @@ import com.cloud.dc.dao.DataCenterDao;
 import com.cloud.event.ActionEventUtils;
 import com.cloud.event.EventTypes;
 import com.cloud.event.UsageEventUtils;
+import com.cloud.event.UsageEventVO;
 import com.cloud.exception.InsufficientCapacityException;
 import com.cloud.exception.ResourceAllocationException;
 import com.cloud.host.HostVO;
@@ -405,13 +406,29 @@ public class NativeInstanceAdoption {
         });
     }
 
+    /**
+     * The VM usage event stock leaves ({@code UserVmManagerImpl.generateUsageEvent}): a dynamic offering carries its CPU count, speed and
+     * memory in the event details, because the offering itself has none and the usage record takes them from the event.
+     */
+    protected void publishVmEvent(String eventType, VMInstanceVO vm, ServiceOfferingVO offering) {
+        if (offering.isDynamic()) {
+            Map<String, String> sizing = new HashMap<>();
+            sizing.put(UsageEventVO.DynamicParameters.cpuNumber.name(), String.valueOf(offering.getCpu()));
+            sizing.put(UsageEventVO.DynamicParameters.cpuSpeed.name(), String.valueOf(offering.getSpeed()));
+            sizing.put(UsageEventVO.DynamicParameters.memory.name(), String.valueOf(offering.getRamSize()));
+            UsageEventUtils.publishUsageEvent(eventType, vm.getAccountId(), vm.getDataCenterId(), vm.getId(), vm.getHostName(),
+                    offering.getId(), vm.getTemplateId(), vm.getHypervisorType().toString(), VirtualMachine.class.getName(), vm.getUuid(), sizing, vm.isDisplay());
+            return;
+        }
+        UsageEventUtils.publishUsageEvent(eventType, vm.getAccountId(), vm.getDataCenterId(), vm.getId(), vm.getHostName(),
+                offering.getId(), vm.getTemplateId(), vm.getHypervisorType().toString(), VirtualMachine.class.getName(), vm.getUuid(), vm.isDisplay());
+    }
+
     /** The usage records, resource counts and event that deploying the instance would have left. */
     protected void account(VMInstanceVO vm, ServiceOfferingVO offering, VMTemplateVO template, boolean running, List<Pair<Long, NetworkVO>> nics) {
-        UsageEventUtils.publishUsageEvent(EventTypes.EVENT_VM_CREATE, vm.getAccountId(), vm.getDataCenterId(), vm.getId(), vm.getHostName(),
-                offering.getId(), vm.getTemplateId(), vm.getHypervisorType().toString(), VirtualMachine.class.getName(), vm.getUuid(), vm.isDisplay());
+        publishVmEvent(EventTypes.EVENT_VM_CREATE, vm, offering);
         if (running) {
-            UsageEventUtils.publishUsageEvent(EventTypes.EVENT_VM_START, vm.getAccountId(), vm.getDataCenterId(), vm.getId(), vm.getHostName(),
-                    offering.getId(), vm.getTemplateId(), vm.getHypervisorType().toString(), VirtualMachine.class.getName(), vm.getUuid(), vm.isDisplay());
+            publishVmEvent(EventTypes.EVENT_VM_START, vm, offering);
         }
         boolean first = true;
         for (Pair<Long, NetworkVO> nic : nics) {
