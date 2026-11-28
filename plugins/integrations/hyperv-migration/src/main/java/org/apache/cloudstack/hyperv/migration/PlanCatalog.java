@@ -152,7 +152,11 @@ public class PlanCatalog implements PluggableService {
                 } catch(Exception e) { c.rollback(); throw e; } }
                 out.id=uuid; return out;
             }
-        } catch(Exception e) { throw new IllegalStateException(claimed?"Creation outcome is uncertain. Check the job history; do not retry.":"Plan not accepted. Check eligibility, selections, existing jobs and the dry-run receipt."); }
+        } catch(Exception e) {
+            // Operator diagnostics only: exception type and throw site, never the message (it may carry provider text) or arguments.
+            StackTraceElement at = e.getStackTrace().length > 0 ? e.getStackTrace()[0] : null;
+            org.apache.logging.log4j.LogManager.getLogger(PlanCatalog.class).warn("Hyper-V migration plan refused: {} at {}", e.getClass().getSimpleName(), at);
+            throw new IllegalStateException(claimed?"Creation outcome is uncertain. Check the job history; do not retry.":"Plan not accepted. Check eligibility, selections, existing jobs and the dry-run receipt."); }
     }
     static long reserve(Connection c,String uuid,String source,CandidateResponse vm,String access,String host,int vmid,String json,String actor) throws SQLException {
         c.setAutoCommit(false); try {
