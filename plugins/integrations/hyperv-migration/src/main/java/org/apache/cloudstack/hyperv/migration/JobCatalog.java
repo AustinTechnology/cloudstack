@@ -253,7 +253,7 @@ public class JobCatalog implements PluggableService {
         Object worker = row.get("worker") instanceof Map ? ((Map<?, ?>) row.get("worker")).get("status") : row.get("worker_status");
         if (worker != null && !List.of("launching", "running", "finished", "stopped", "lost", "launch_failed").contains(worker)) { throw unavailable(); }
         String status = (String) worker;
-        if (phase == null || !phase.matches("[a-z_]{1,64}") || (decision != null && !QUESTIONS.containsKey(decision))) { throw unavailable(); }
+        if (phase == null || !List.of("planned", "creating_target", "target_created", "shutdown_requested", "source_off", "overlays_ready", "target_starting", "boot_check", "ready", "finalizing", "finalize_failed", "rollback_requested", "rolled_back", "cancelled", "completed", "CORRUPT").contains(phase) || (decision != null && !QUESTIONS.containsKey(decision))) { throw unavailable(); }
         boolean alert;
         try (Connection c = db()) {
             c.setAutoCommit(false);
@@ -264,7 +264,7 @@ public class JobCatalog implements PluggableService {
                     String intent = r.getString(4);
                     boolean resolved = intent != null && revision > r.getLong(1) && archived == "archive".equals(intent);
                     if (revision == r.getLong(1) && phase.equals(r.getString(2)) && archived == r.getBoolean(5) && java.util.Objects.equals(decision, r.getString(3)) && java.util.Objects.equals(status, r.getString(6)) && requiresHold == r.getBoolean(7)) { c.rollback(); return; }
-                    alert = (("lost".equals(status) || "launch_failed".equals(status)) && !status.equals(r.getString(6))) || (!phase.equals(r.getString(2)) && phase.contains("fail")) || (decision != null && !decision.equals(r.getString(3)));
+                    alert = (("lost".equals(status) || "launch_failed".equals(status)) && !status.equals(r.getString(6))) || (!phase.equals(r.getString(2)) && (phase.contains("fail") || "CORRUPT".equals(phase))) || (decision != null && !decision.equals(r.getString(3)));
                     try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET phase=?,pending_decision=?,revision=?,archived=?,pending_record_op=?,worker_status=?,requires_hold=?,updated=NOW() WHERE id=?")) {
                         u.setString(1, phase); u.setString(2, decision); u.setLong(3, revision); u.setBoolean(4, archived); u.setString(5, resolved ? null : intent); u.setString(6, status); u.setBoolean(7, requiresHold); u.setLong(8, route.id); u.executeUpdate();
                     }

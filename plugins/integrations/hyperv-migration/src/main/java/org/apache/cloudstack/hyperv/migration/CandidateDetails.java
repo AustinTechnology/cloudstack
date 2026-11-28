@@ -76,6 +76,12 @@ final class CandidateDetails {
             return;
         }
         require(row.accountUuid != null && row.serviceOfferingUuid != null);
+        try (var q = db.prepareStatement("SELECT COALESCE(o.cpu,(SELECT d.value FROM vm_instance_details d WHERE d.vm_id=i.id AND d.name='cpuNumber')),COALESCE(o.ram_size,(SELECT d.value FROM vm_instance_details d WHERE d.vm_id=i.id AND d.name='memory')) FROM vm_instance i JOIN service_offering o ON o.id=i.service_offering_id WHERE i.uuid=?")) {
+            q.setString(1,row.cloudStackVmId); try(var r=q.executeQuery()) { require(r.next());
+                if (r.getLong(1)!=row.cpu) { row.warnings.add("CloudStack's CPU count differs from Hyper-V."); }
+                if (r.getLong(2)!=row.memoryBytes/1048576L) { row.warnings.add("CloudStack's memory differs from Hyper-V startup memory."); }
+            }
+        }
         try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id,p.uuid FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN storage_pool p ON p.id=v.pool_id AND p.removed IS NULL LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
             q.setString(1,row.cloudStackVmId); try (var r=q.executeQuery()) { while (r.next()) {
                 String path=r.getString(2); require(path!=null); var d=disks.remove(path.toLowerCase(Locale.ROOT));

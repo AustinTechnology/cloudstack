@@ -121,7 +121,7 @@ public class PlanCatalog implements PluggableService {
             try(var resolver=VaultSettings.open()) { var vault=new MigrationCredentialVault(resolver); var preview=call(target,vault,source,args);
                 check(Boolean.TRUE.equals(preview.get("dry_run")) && Boolean.TRUE.equals(((Map<?,?>)preview.get("eligibility")).get("eligible")));
                 // Bind provider review/warnings to the receipt, but never persist arbitrary provider text.
-                List<String> warnings=new ArrayList<>();
+                List<String> warnings=new ArrayList<>(vm.warnings);
                 for(Object warning:(List<?>)preview.get("warnings")) {
                     if (!(warning instanceof String)) { throw new IllegalArgumentException(); }
                     String w=(String)warning;
@@ -133,7 +133,9 @@ public class PlanCatalog implements PluggableService {
                 }
                 frozen.put("warnings",warnings); String json=JSON.writeValueAsString(frozen); String hash=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(List.of(frozen,args,preview.get("review"),preview.get("warnings")))));
                 PlanResponse out=new PlanResponse(); out.review=frozen; out.digest=hash; if(dry) { return out; } check(hash.equals(digest));
-                String uuid=UUID.randomUUID().toString(); long key=reserve(uuid,source,vm,access,host,(int)a.get("targetVmid"),json); claimed=true;
+                String uuid=UUID.randomUUID().toString(); long key;
+                try (Connection c=JobCatalog.db()) { key=reserve(c,uuid,source,vm,access,host,(int)a.get("targetVmid"),json,Long.toString(CallContext.current().getCallingUserId())); }
+                claimed=true;
                 // Setup edits are now excluded by the durable intent. Refuse any change since validation.
                 var current=CandidateCatalog.source(source); check(Objects.equals(current.cluster,saved.cluster) && new TrustedSourceBinding().inventoryArgs(new TrustedSourceBinding.InventorySelection(source),id->current.record).entrySet().stream().allMatch(e->Objects.equals(args.get(e.getKey()),e.getValue())));
                 var now=nodes.target(access,host); check(now.pinnedHostKey().equals(target.pinnedHostKey()) && now.hostname().equals(target.hostname()) && now.engineSha256().equals(target.engineSha256()) && now.credentialReference().equals(target.credentialReference()));
@@ -146,12 +148,12 @@ public class PlanCatalog implements PluggableService {
             }
         } catch(Exception e) { throw new IllegalStateException(claimed?"Creation outcome is uncertain. Check the job history; do not retry.":"Plan not accepted. Check eligibility, selections, existing jobs and the dry-run receipt."); }
     }
-    static long reserve(String uuid,String source,CandidateResponse vm,String access,String host,int vmid,String json) throws SQLException {
-        try(var c=JobCatalog.db()) { c.setAutoCommit(false); try {
+    static long reserve(Connection c,String uuid,String source,CandidateResponse vm,String access,String host,int vmid,String json,String actor) throws SQLException {
+        c.setAutoCommit(false); try {
             try(var q=c.prepareStatement("INSERT INTO hvmig_create_claim(vm_guid,job_uuid) VALUES(?,?)")) { q.setString(1,vm.sourceGuid);q.setString(2,uuid);q.executeUpdate(); }
-            String actor=Long.toString(CallContext.current().getCallingUserId()); String sql="INSERT INTO hvmig_job(uuid,engine_job_id,source_id,node_id,source_vm_guid,cloudstack_vm_id,target_cluster_uuid,target_node,target_vmid,phase,pending_record_op,plan_json,created_by,created,updated) SELECT ?,?,s.id,n.id,?,v.id,n.cluster_uuid,?,?,'create_unconfirmed','create',?,?,NOW(),NOW() FROM hvmig_source s JOIN hvmig_node_access n ON n.uuid=? AND n.removed IS NULL LEFT JOIN vm_instance v ON v.uuid=? AND v.removed IS NULL WHERE s.uuid=? AND s.removed IS NULL";
+            String sql="INSERT INTO hvmig_job(uuid,engine_job_id,source_id,node_id,source_vm_guid,cloudstack_vm_id,target_cluster_uuid,target_node,target_vmid,phase,pending_record_op,plan_json,created_by,created,updated) SELECT ?,?,s.id,n.id,?,v.id,n.cluster_uuid,?,?,'create_unconfirmed','create',?,?,NOW(),NOW() FROM hvmig_source s JOIN hvmig_node_access n ON n.uuid=? AND n.removed IS NULL LEFT JOIN vm_instance v ON v.uuid=? AND v.removed IS NULL WHERE s.uuid=? AND s.removed IS NULL";
             try(var q=c.prepareStatement(sql)) { Object[] values={uuid,"pending:"+uuid,vm.sourceGuid,host,vmid,json,actor,access,vm.cloudStackVmId,source}; for(int i=0;i<values.length;i++) {q.setObject(i+1,values[i]);} check(q.executeUpdate()==1); }
             long id=Long.parseLong(query(c,"SELECT id FROM hvmig_job WHERE uuid=?",uuid)); JobCatalog.event(c,id,"create_intent","Job requested. An unconfirmed result requires reconciliation; never replay it.",actor); c.commit(); return id;
-        } catch(Exception e) { c.rollback(); throw e; } }
+        } catch(Exception e) { c.rollback(); throw e; }
     }
 }

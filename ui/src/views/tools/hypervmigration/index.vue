@@ -52,7 +52,7 @@
           </a-space>
           <a-table row-key="sourceGuid" :data-source="candidates" :columns="candidateColumns" :pagination="false">
             <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'eligibility'"><a-tag :color="record.eligible ? 'green' : 'red'">{{ record.eligible ? 'Eligible' : 'Blocked' }}</a-tag><div v-for="reason in record.blockers" :key="reason">{{ reason }}</div></template>
+              <template v-if="column.key === 'eligibility'"><a-tag :color="record.eligible ? 'green' : 'red'">{{ record.eligible ? 'Eligible' : 'Blocked' }}</a-tag><div v-for="reason in record.blockers" :key="reason">{{ reason }}</div><div v-for="warning in record.warnings" :key="warning">{{ warning }}</div></template>
               <template v-else-if="column.key === 'cloudstack'"><span v-if="record.inCloudStack">Managed · {{ record.owner || record.cloudStackVmId }}</span><span v-else>Unmanaged</span></template>
               <template v-else-if="column.key === 'action'"><a-button type="primary" :disabled="!record.eligible" @click="beginPlan(record)">Plan migration</a-button></template>
             </template>
