@@ -69,7 +69,7 @@ public class PlanCatalog implements PluggableService {
                 +"AND NOT EXISTS (SELECT 1 FROM dedicated_resources d WHERE (d.data_center_id=h.data_center_id OR d.pod_id=h.pod_id OR d.cluster_id=h.cluster_id OR d.host_id=h.id) AND (d.account_id IS NULL OR d.account_id<>a.id))",owner,offering,a.get("cpu"),a.get("memoryMiB"),host);
         Map<String,Object> frozen=new HashMap<>(); frozen.put("owner",owner); frozen.put("serviceOffering",offering);
         if(vm.inCloudStack) {
-            query(c,"SELECT id FROM vm_instance i WHERE i.uuid=? AND i.data_center_id=? AND i.removed IS NULL AND i.hypervisor_type='External' AND i.type='User' AND NOT EXISTS (SELECT 1 FROM affinity_group_vm_map m WHERE m.instance_id=i.id)",vm.cloudStackVmId,zone); frozen.put("cloudStackVm",vm.cloudStackVmId);
+            query(c,"SELECT id FROM vm_instance i WHERE i.uuid=? AND i.data_center_id=? AND i.removed IS NULL AND i.hypervisor_type='External' AND i.type='User' AND i.backup_offering_id IS NULL AND NOT EXISTS (SELECT 1 FROM affinity_group_vm_map m WHERE m.instance_id=i.id)",vm.cloudStackVmId,zone); frozen.put("cloudStackVm",vm.cloudStackVmId);
         } else {
             String template=NodeCatalog.id((String)a.get("template")); query(c,"SELECT t.id FROM vm_template t JOIN template_zone_ref z ON z.template_id=t.id JOIN account a ON a.uuid=? WHERE t.uuid=? AND z.zone_id=? AND z.removed IS NULL AND t.removed IS NULL AND (t.public=1 OR t.account_id=a.id) AND t.hypervisor_type='External'",owner,template,zone); frozen.put("template",template);
         }

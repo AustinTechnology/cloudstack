@@ -54,6 +54,8 @@ public class JobCatalog implements PluggableService {
         try (InputStream in = JobCatalog.class.getResourceAsStream("schema.sql"); Connection c = db(); var ddl = c.createStatement()) {
             String script = new String(in.readAllBytes(), StandardCharsets.UTF_8).replaceAll("(?m)^--.*$", "");
             for (String statement : script.split(";")) { if (!statement.isBlank()) { ddl.execute(statement); } }
+            ensureColumn(c, "worker_status", "varchar(24) DEFAULT NULL");
+            ensureColumn(c, "requires_hold", "tinyint(1) NOT NULL DEFAULT 0");
         } catch (Exception e) { throw new IllegalStateException("Migration schema unavailable"); }
         timer = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "HyperVMigrationPoller"); t.setDaemon(true); return t; });
         timer.scheduleWithFixedDelay(new ManagedContextRunnable() {
@@ -64,6 +66,14 @@ public class JobCatalog implements PluggableService {
                 finally { lock.releaseRef(); }
             }
         }, 15, 15, TimeUnit.SECONDS);
+    }
+    private static void ensureColumn(Connection c, String name, String type) throws SQLException {
+        try (var q=c.prepareStatement("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='hvmig_job' AND column_name=?")) {
+            q.setString(1,name); try(var r=q.executeQuery()) { if(r.next()) { return; } }
+        }
+        // Another management server can add the same column during startup.
+        try(var ddl=c.createStatement()) { ddl.execute("ALTER TABLE hvmig_job ADD COLUMN " + name + " " + type); }
+        catch(SQLException e) { if(e.getErrorCode()!=1060) { throw e; } }
     }
     public void stop() { if (timer != null) { timer.shutdownNow(); } }
 

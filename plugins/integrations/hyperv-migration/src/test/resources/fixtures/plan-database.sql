@@ -4,7 +4,7 @@ CREATE TABLE service_offering(id int primary key,uuid char(36),removed datetime,
 CREATE TABLE service_offering_details(service_offering_id int);
 CREATE TABLE host(id int primary key,uuid char(36),data_center_id int,pod_id int,cluster_id int,removed datetime,status varchar(20),resource_state varchar(20));
 CREATE TABLE dedicated_resources(account_id int,data_center_id int,pod_id int,cluster_id int,host_id int);
-CREATE TABLE vm_instance(id int primary key,uuid char(36),data_center_id int,removed datetime,hypervisor_type varchar(20),type varchar(20),service_offering_id int,account_id int);
+CREATE TABLE vm_instance(id int primary key,uuid char(36),data_center_id int,removed datetime,hypervisor_type varchar(20),type varchar(20),service_offering_id int,account_id int,backup_offering_id int);
 CREATE TABLE vm_instance_details(vm_id int,name varchar(128),value varchar(128));
 CREATE TABLE affinity_group_vm_map(instance_id int);
 CREATE TABLE volumes(uuid char(36),instance_id int,path varchar(255),size bigint,pool_id int,state varchar(16),account_id int,disk_offering_id int,removed datetime);
@@ -17,7 +17,7 @@ CREATE TABLE nics(uuid char(36),instance_id int,network_id int,mac_address varch
 INSERT INTO account VALUES (1,'00000000-0000-0000-0000-000000000001',NULL,'enabled');
 INSERT INTO service_offering VALUES(1,'00000000-0000-0000-0000-000000000002',NULL,'Active',0,0,NULL,NULL,2,1024);
 INSERT INTO host VALUES(1,'00000000-0000-0000-0000-000000000003',1,1,1,NULL,'Up','Enabled');
-INSERT INTO vm_instance VALUES(1,'00000000-0000-0000-0000-000000000004',1,NULL,'External','User',1,1);
+INSERT INTO vm_instance VALUES(1,'00000000-0000-0000-0000-000000000004',1,NULL,'External','User',1,1,NULL);
 INSERT INTO storage_pool VALUES(1,'00000000-0000-0000-0000-000000000005',NULL);
 INSERT INTO disk_offering VALUES(1,'00000000-0000-0000-0000-000000000006',NULL,'Active',1,0,0,0,'ssd-lab',1073741824,0);
 INSERT INTO storage_pool_tags VALUES(1,'ssd-lab',1,0);

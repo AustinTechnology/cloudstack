@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS `hvmig_job` (
   `target_vmid` int unsigned DEFAULT NULL,
   `phase` varchar(64) NOT NULL,
   `pending_decision` varchar(128) DEFAULT NULL,
+  `worker_status` varchar(24) DEFAULT NULL,
+  `requires_hold` tinyint(1) NOT NULL DEFAULT 0,
   `revision` bigint unsigned NOT NULL DEFAULT 0,
   `pending_record_op` varchar(16) DEFAULT NULL,
   `plan_json` mediumtext DEFAULT NULL,
@@ -65,9 +67,6 @@ CREATE TABLE IF NOT EXISTS `hvmig_job_event` (
   PRIMARY KEY (`id`), KEY `i_hvmig_event__job_time` (`job_id`,`created`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
--- Upgrade an existing plugin schema as well as a fresh install (MariaDB).
-ALTER TABLE hvmig_job ADD COLUMN IF NOT EXISTS worker_status varchar(24) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS requires_hold tinyint(1) NOT NULL DEFAULT 0;
 
 -- Bind unmanaged VHD identities to an authoritative source pool (no caller-provided tier).
 CREATE TABLE IF NOT EXISTS hvmig_source_disk_pool (
