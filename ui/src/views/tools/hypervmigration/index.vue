@@ -165,7 +165,6 @@ ok-text="Review plan"
 <script>
 import { callAPI } from '@/api'
 
-
 export default {
   name: 'HyperVMigration',
   data () {
