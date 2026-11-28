@@ -216,6 +216,11 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         return vm != null && migrationHoldService.isHeld(vm.getId());
     }
 
+    /** A stop from the power-state sync names the instance only; one from the orchestrator carries the VM. */
+    protected boolean heldByStop(StopCommand cmd) {
+        return cmd.getVirtualMachine() != null ? heldByUuid(cmd.getVirtualMachine().getUuid()) : heldByName(cmd.getVmName());
+    }
+
     protected boolean heldByName(String instanceName) {
         if (migrationHoldService == null || instanceName == null) {
             return false;
@@ -610,15 +615,15 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     @Override
     public StartAnswer startInstance(String hostName, String extensionName, String extensionRelativePath,
                              StartCommand cmd) {
+        if (heldByUuid(cmd.getVirtualMachine().getUuid())) {
+            return new StartAnswer(cmd, HELD);
+        }
         String extensionPath = getExtensionCheckedPath(extensionName, extensionRelativePath);
         if (StringUtils.isEmpty(extensionPath)) {
             return new StartAnswer(cmd, getExtensionConfigureError(extensionName, hostName));
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
-        if (heldByUuid(vmUUID)) {
-            return new StartAnswer(cmd, HELD);
-        }
 
         logger.debug(String.format("Executing StartCommand in the external provisioner for VM %s", vmUUID));
 
@@ -731,6 +736,9 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     @Override
     public StopAnswer stopInstance(String hostName, String extensionName, String extensionRelativePath,
                            StopCommand cmd) {
+        if (heldByStop(cmd)) {
+            return new StopAnswer(cmd, HELD, false);
+        }
         String extensionPath = getExtensionCheckedPath(extensionName, extensionRelativePath);
         if (StringUtils.isEmpty(extensionPath)) {
             return new StopAnswer(cmd, getExtensionConfigureError(extensionName, hostName), false);
@@ -741,9 +749,6 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = cmd.getVirtualMachine().getUuid();
-        if (heldByUuid(vmUUID)) {
-            return new StopAnswer(cmd, HELD, false);
-        }
         logger.debug("Executing stop command in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = stopInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -758,15 +763,15 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     @Override
     public RebootAnswer rebootInstance(String hostName, String extensionName, String extensionRelativePath,
                            RebootCommand cmd) {
+        if (heldByUuid(cmd.getVirtualMachine().getUuid())) {
+            return new RebootAnswer(cmd, HELD, false);
+        }
         String extensionPath = getExtensionCheckedPath(extensionName, extensionRelativePath);
         if (StringUtils.isEmpty(extensionPath)) {
             return new RebootAnswer(cmd, getExtensionConfigureError(extensionName, hostName), false);
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
-        if (heldByUuid(vmUUID)) {
-            return new RebootAnswer(cmd, HELD, false);
-        }
         logger.debug("Executing reboot command in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = rebootInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -781,15 +786,15 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     @Override
     public StopAnswer expungeInstance(String hostName, String extensionName, String extensionRelativePath,
                           StopCommand cmd) {
+        if (heldByStop(cmd)) {
+            return new StopAnswer(cmd, HELD, false);
+        }
         String extensionPath = getExtensionCheckedPath(extensionName, extensionRelativePath);
         if (StringUtils.isEmpty(extensionPath)) {
             return new StopAnswer(cmd, getExtensionConfigureError(extensionName, hostName), false);
         }
         VirtualMachineTO virtualMachineTO = cmd.getVirtualMachine();
         String vmUUID = virtualMachineTO.getUuid();
-        if (heldByUuid(vmUUID)) {
-            return new StopAnswer(cmd, HELD, false);
-        }
         logger.debug("Executing stop command as part of expunge in the external system for the VM {}", vmUUID);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), virtualMachineTO);
         Pair<Boolean, String> result = deleteInstanceOnExternalSystem(extensionName, extensionPath, vmUUID,
@@ -1004,15 +1009,15 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     @Override
     public RunCustomActionAnswer runCustomAction(String hostName, String extensionName,
                          String extensionRelativePath, RunCustomActionCommand cmd) {
+        if (!READ_ACTIONS.contains(cmd.getActionName()) && cmd.getVmTO() != null && heldByUuid(cmd.getVmTO().getUuid())) {
+            return new RunCustomActionAnswer(cmd, false, HELD);
+        }
         String extensionPath = getExtensionCheckedPath(extensionName, extensionRelativePath);
         if (StringUtils.isEmpty(extensionPath)) {
             return new RunCustomActionAnswer(cmd, false, getExtensionConfigureError(extensionName, hostName));
         }
         final String actionName = cmd.getActionName();
         final Map<String, Object> parameters = cmd.getParameters();
-        if (!READ_ACTIONS.contains(actionName) && cmd.getVmTO() != null && heldByUuid(cmd.getVmTO().getUuid())) {
-            return new RunCustomActionAnswer(cmd, false, HELD);
-        }
         logger.debug("Executing custom action '{}' in the external system", actionName);
         Map<String, Object> accessDetails = loadAccessDetails(cmd.getExternalDetails(), cmd.getVmTO());
         accessDetails.put(ApiConstants.ACTION, actionName);

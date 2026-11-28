@@ -429,7 +429,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
                 }
                 StoragePoolVO pool = null;
                 for (StoragePoolVO p : poolDao.listByDataCenterId(plan.vm.getDataCenterId())) {
-                    if (ExternalPrimaryDataStoreProvider.NAME.equals(p.getStorageProviderName()) && p.getRemoved() == null && p.getPath().equals(disk.storage)) {
+                    if (ExternalPrimaryDataStoreProvider.NAME.equals(p.getStorageProviderName()) && p.getRemoved() == null && disk.storage.equals(p.getPath())) {
                         pool = p;
                     }
                 }
@@ -478,7 +478,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
             vp.pool = fit.get(0);
             List<DiskOfferingVO> offerings = new ArrayList<>();
             for (DiskOfferingVO candidate : diskOfferingDao.listAllActiveAndNonComputeDiskOfferings()) {
-                if (!candidate.isCustomized() && (candidate.getDiskSize() == null || !candidate.getDiskSize().equals(volume.getSize()))) {
+                if (!candidate.isCustomized() && (volume.getSize() == null || candidate.getDiskSize() != volume.getSize().longValue())) {
                     continue;
                 }
                 List<String> poolTags = poolDao.searchForStoragePoolTags(fit.get(0).getId());
@@ -540,7 +540,34 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
         final ExternalVmConfiguration snapshot = plan.snapshot;
         final String manifest = NativeInstanceAdoption.manifest(snapshot, request.targetVmid, plan.owner, plan.domainUuid, plan.nics);
         final String hash = NativeInstanceAdoption.sha256(manifest);
-        return Transaction.execute((TransactionCallback<RehomeResult>) status -> commit(request, plan, manifest, hash));
+        return inTransaction(() -> commit(request, plan, manifest, hash));
+    }
+
+    /** One CloudStack database transaction. Overridden by unit tests, which have no database. */
+    protected <T> T inTransaction(java.util.function.Supplier<T> work) {
+        return Transaction.execute((TransactionCallback<T>) status -> work.get());
+    }
+
+    /** The VM's new placement. Written directly: a state transition would be refused by the hold, which this transaction owns. */
+    protected void updatePlacement(VMInstanceVO vm, HostVO target, boolean running) {
+        try (PreparedStatement s = TransactionLegacy.currentTxn().getConnection().prepareStatement(
+                "UPDATE vm_instance SET host_id=?,last_host_id=?,pod_id=?,power_host=? WHERE id=? AND uuid=?")) {
+            if (running) {
+                s.setLong(1, target.getId());
+            } else {
+                s.setObject(1, null);
+            }
+            s.setLong(2, target.getId());
+            s.setLong(3, target.getPodId());
+            s.setLong(4, target.getId());
+            s.setLong(5, vm.getId());
+            s.setString(6, vm.getUuid());
+            if (s.executeUpdate() != 1) {
+                throw refuse("the VM placement could not be updated");
+            }
+        } catch (java.sql.SQLException e) {
+            throw new com.cloud.utils.exception.CloudRuntimeException("Rehome placement update failed", e);
+        }
     }
 
     private static void canonical(String uuid) {
@@ -605,24 +632,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
         }
 
         boolean running = vm.getState() == VirtualMachine.State.Running;
-        try (PreparedStatement s = TransactionLegacy.currentTxn().getConnection().prepareStatement(
-                "UPDATE vm_instance SET host_id=?,last_host_id=?,pod_id=?,power_host=? WHERE id=? AND uuid=?")) {
-            if (running) {
-                s.setLong(1, plan.target.getId());
-            } else {
-                s.setObject(1, null);
-            }
-            s.setLong(2, plan.target.getId());
-            s.setLong(3, plan.target.getPodId());
-            s.setLong(4, plan.target.getId());
-            s.setLong(5, vm.getId());
-            s.setString(6, vm.getUuid());
-            if (s.executeUpdate() != 1) {
-                throw refuse("the VM placement could not be updated");
-            }
-        } catch (java.sql.SQLException e) {
-            throw new com.cloud.utils.exception.CloudRuntimeException("Rehome placement update failed", e);
-        }
+        updatePlacement(vm, plan.target, running);
 
         List<String> moved = new ArrayList<>();
         for (VolumePlan vp : plan.volumes) {
