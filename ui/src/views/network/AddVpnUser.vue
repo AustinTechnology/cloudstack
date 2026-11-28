@@ -103,8 +103,8 @@ export default {
     return {
       loading: false,
       apiParams: {},
-      keysInBrowser: wireGuardSupported(),
-      form: { username: '', method: wireGuardSupported() ? 'wireguard' : 'password', password: '', domainid: undefined, account: '' },
+      keysInBrowser: false,
+      form: { username: '', method: 'password', password: '', domainid: undefined, account: '' },
       rules: {},
       domains: [],
       fetchingDomains: false,
@@ -120,6 +120,12 @@ export default {
   },
   created () {
     this.apiParams = this.$getApiParams('addVpnUser') || {}
+    wireGuardSupported().then(ok => {
+      this.keysInBrowser = ok
+      if (ok) {
+        this.form.method = 'wireguard'
+      }
+    })
     this.rules = {
       username: [{ required: true, message: this.$t('message.error.required.input') }],
       password: [{ required: true, message: this.$t('message.error.required.input') }]

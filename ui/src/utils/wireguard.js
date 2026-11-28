@@ -23,8 +23,17 @@ function toBase64 (bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
 }
 
-export function wireGuardSupported () {
-  return !!(window.crypto && window.crypto.subtle && window.isSecureContext)
+/** Whether this browser can make WireGuard (X25519) keys: needs a secure context and WebCrypto X25519. */
+export async function wireGuardSupported () {
+  if (!(window.isSecureContext && window.crypto && window.crypto.subtle)) {
+    return false
+  }
+  try {
+    await window.crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])
+    return true
+  } catch (e) {
+    return false
+  }
 }
 
 /** A new X25519 key pair as base64 strings: { privateKey, publicKey }. */
