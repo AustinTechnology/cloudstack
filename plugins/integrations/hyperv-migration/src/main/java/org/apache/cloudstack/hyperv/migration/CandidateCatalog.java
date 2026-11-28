@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -90,9 +91,9 @@ public class CandidateCatalog implements PluggableService {
         // Do not select mapping details: extension mappings may contain plaintext credentials.
         String sql = "SELECT DISTINCT v.uuid,a.account_name,c.uuid,a.uuid,o.uuid FROM vm_instance v JOIN account a ON a.id=v.account_id "
                 + "LEFT JOIN service_offering o ON o.id=v.service_offering_id AND o.removed IS NULL JOIN vm_instance_details d ON d.vm_id=v.id LEFT JOIN host h ON h.id=COALESCE(v.host_id,v.last_host_id) LEFT JOIN cluster c ON c.id=h.cluster_id "
-                + "WHERE v.removed IS NULL AND d.name IN ('External:proxmox_vmid','proxmox_vmid','external.proxmox_vmid') AND d.value=?";
+                + "WHERE v.removed IS NULL AND d.name IN ('External:proxmox_vmid','proxmox_vmid','external.proxmox_vmid') AND d.value IN (?,?)";
         try (PreparedStatement p = c.prepareStatement(sql)) {
-            p.setString(1, row.sourceGuid);
+            p.setString(1, row.sourceGuid); p.setString(2, extensionVmid(row.sourceGuid));
             try (ResultSet r = p.executeQuery()) { while (r.next()) {
                 if (saved.cluster == null || !saved.cluster.equals(r.getString(3))) { row.blockers.add("This GUID is registered outside the saved source cluster."); }
                 else if (row.inCloudStack) { row.blockers.add("More than one CloudStack VM matches this source GUID."); }
@@ -103,5 +104,19 @@ public class CandidateCatalog implements PluggableService {
         catch (IllegalArgumentException e) { row.blockers.add("The inventory or CloudStack record has a missing or conflicting identity."); }
         row.eligible = row.blockers.isEmpty();
         return row;
+    }
+
+    /**
+     * The Hyper-V failover-cluster extension identifies an adopted guest by an integer VMID derived from its GUID
+     * (first 8 bytes of SHA-256 of the lower-case GUID, big-endian, modulo 2147483646, plus 1) and stores that in
+     * proxmox_vmid. A guest the extension created carries a random VMID that is not derivable from the GUID; such a
+     * guest is not matched here (it needs the VMID marker in the VM notes, which the inventory does not report).
+     */
+    static String extensionVmid(String guid) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(guid.toLowerCase(Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            long v = 0; for (int i = 0; i < 8; i++) { v = (v << 8) | (h[i] & 0xffL); }
+            return Long.toString(Long.remainderUnsigned(v, 2147483646L) + 1);
+        } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 }
