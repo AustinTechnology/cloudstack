@@ -1,0 +1,50 @@
+<!--
+  Licensed to the Apache Software Foundation (ASF) under one
+  or more contributor license agreements.  See the NOTICE file
+  distributed with this work for additional information
+  regarding copyright ownership.  The ASF licenses this file
+  to you under the Apache License, Version 2.0 (the
+  "License"); you may not use this file except in compliance
+  with the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing,
+  software distributed under the License is distributed on an
+  "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+  KIND, either express or implied.  See the License for the
+  specific language governing permissions and limitations
+  under the License.
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:aop="http://www.springframework.org/schema/aop"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                      http://www.springframework.org/schema/beans/spring-beans-3.0.xsd
+                      http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop-3.0.xsd
+                      http://www.springframework.org/schema/context
+                      http://www.springframework.org/schema/context/spring-context-3.0.xsd"
+                      >
+
+    <!-- Core HaloPSA beans. Lanes add their own spring-halopsa-<area>-context.xml and plug into the org.apache.cloudstack.halopsa.spi interfaces. -->
+    <bean id="haloMetrics" class="org.apache.cloudstack.halopsa.core.metrics.HaloMetricsImpl" />
+    <bean id="haloHistoryService" class="org.apache.cloudstack.halopsa.core.history.HistoryServiceImpl" />
+    <bean id="haloProviderStore" class="org.apache.cloudstack.halopsa.core.ProviderStore" />
+    <bean id="haloCoreWiring" class="org.apache.cloudstack.halopsa.core.CoreWiring" init-method="init" />
+    <bean id="haloClient" factory-bean="haloCoreWiring" factory-method="client" />
+    <bean id="haloWriter" factory-bean="haloCoreWiring" factory-method="writer" />
+    <bean id="haloFeatureModes" factory-bean="haloCoreWiring" factory-method="featureModes" />
+    <bean id="haloAlerts" class="org.apache.cloudstack.halopsa.core.alert.HaloAlertsImpl" />
+    <bean id="haloMappingService" class="org.apache.cloudstack.halopsa.core.mapping.MappingServiceImpl" />
+    <bean id="haloSyncScheduler" class="org.apache.cloudstack.halopsa.core.sync.SyncSchedulerImpl" />
+
+    <!-- No-op defaults for the SPIs a lane implements; a lane declares its own bean and consumers prefer it. -->
+    <bean id="haloDefaultAssetLinks" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NoAssetLinks" />
+    <bean id="haloDefaultTicketLinks" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NoTicketLinks" />
+    <bean id="haloDefaultBillingQuantities" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NoBillingQuantities" />
+    <bean id="haloDefaultAlertSilencer" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NeverSilence" />
+    <bean id="haloDefaultMappingUsageChecker" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NeverVeto" />
+
+    <bean id="haloPsaCoreManagerImpl" class="org.apache.cloudstack.halopsa.core.HaloPsaCoreManagerImpl" />
+</beans>

@@ -1,0 +1,16 @@
+{
+ "id": 385096,
+ "dateoccurred": "2026-11-28T00:00:00",
+ "reviewed_date": "1899-12-30T00:00:00",
+ "status_id": 1,
+ "client_id": 2977,
+ "agent_id": 1,
+ "team": "<str:13>",
+ "sla_id": 3,
+ "matched_kb_id": 0,
+ "product_id": 0,
+ "release_id": 0,
+ "release2_id": 0,
+ "release3_id": 0,
+ "releasenotegroup_id": 0
+}
