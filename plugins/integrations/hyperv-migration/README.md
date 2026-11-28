@@ -21,7 +21,7 @@ For an unmanaged disk, `hvmig_source_disk_pool` binds the saved source UUID, VM 
 
 ## Boundaries for integration
 
-Use the v1.2 engine (not v1 or v1.1). The source binding is copied from the saved source into each request; the migration key never edits trust metadata. Management-side synthetic checks do not prove live Hyper-V, OpenBao, Proxmox, or a full management-server startup.
+Use the v1.3 engine (not v1, v1.1 or v1.2): v1.3 adds `target_disks` to the `job` view, which the rehome needs. The source binding is copied from the saved source into each request; the migration key never edits trust metadata. Management-side synthetic checks do not prove live Hyper-V, OpenBao, Proxmox, or a full management-server startup.
 
 Planning accepts only constraints it can verify: managed CSV VHDX paths, simple tagged access VLANs and owner-matched guest networks in the target zone. It conservatively rejects unresolved offering details/strict root-disk coupling, tagged/GPU compute offerings, storage access groups, incompatible dedications, managed backup/affinity constraints, and unrecognised engine warnings. An eligible inventory row is a candidate for review, not proof a target plan will pass. Capacity is observed, not reserved. Material changes invalidate the receipt.
 
