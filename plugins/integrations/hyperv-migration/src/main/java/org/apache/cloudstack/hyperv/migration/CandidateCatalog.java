@@ -66,6 +66,7 @@ public class CandidateCatalog implements PluggableService {
                         Map<String, Object> request = Map.of("version", 1, "op", "inventory", "args", args,
                                 "credentials", Map.of("winrm", Map.of("username", cred.username(), "password", secret)));
                         Map<?, ?> data = (Map<?, ?>) transport.request(target, request, vault).get("result");
+                        MigrationCredentialVault.requireNoEcho(data,secret);
                         if (!sourceId.equals(data.get("source_id"))) { throw new IllegalStateException(); }
                         boolean partial = !"complete".equals(data.get("status"));
                         List<?> vms = (List<?>) data.get("vms");

@@ -238,13 +238,16 @@ export default {
       return data[responseName] || data
     },
     async run (fn) { this.loading = true; try { await fn() } catch (e) { this.$message.error('Request failed. Check your access and the saved configuration.') } finally { this.loading = false } },
+    askYes (title) {
+      return new Promise(resolve => this.$confirm({ title, okText: 'Yes', cancelText: 'No', autoFocusButton: 'cancel', onOk: () => resolve(true), onCancel: () => resolve(false) }))
+    },
     editSource (row) { this.sourceForm = { id: row?.id, name: row?.name || '', clusterid: row?.clusterUuid || undefined, hosts: (row?.seedHosts || []).join(', '), transport: row?.transport || 'HTTPS', trustprofile: row?.trustProfile || '' }; this.sourceOpen = true },
     async saveSource () { await this.run(async () => { const { id, ...args } = this.sourceForm; if (id) args.id = id; args.hosts = args.hosts.split(',').map(host => host.trim()).join(','); await this.api(id ? 'updateHyperVMigrationSources' : 'addHyperVMigrationSources', args); this.sourceOpen = false; await this.loadSources() }) },
-    async removeSource (row) { if (window.confirm('Remove this source? Existing jobs keep their source record.')) await this.run(async () => { await this.api('deleteHyperVMigrationSources', { id: row.id }); await this.loadSources() }) },
+    async removeSource (row) { if (await this.askYes('Remove this source? Existing jobs keep their source record.')) await this.run(async () => { await this.api('deleteHyperVMigrationSources', { id: row.id }); await this.loadSources() }) },
     async loadSources () { await this.run(async () => { const r = await this.api('listHyperVMigrationSources'); this.sources = r.source || [] }) },
     editNode (row) { this.nodeForm = { id: row?.id, cluster: row?.clusterUuid || '', sshuser: row?.sshUser || 'root', enginesha256: row?.engineSha256 || '', publickey: row?.publicKey || '', hostpins: '', managementips: '' }; this.nodeOpen = true },
     async saveNode () { await this.run(async () => { const args = { ...this.nodeForm }; await this.api(args.id ? 'updateHyperVMigrationNodeAccess' : 'addHyperVMigrationNodeAccess', args); this.nodeOpen = false; await this.loadNodes() }) },
-    async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
+    async removeNode (row) { if (await this.askYes('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
     async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? (updated.nodeaccess || updated) : n) }) },
     async loadNodes () { await this.run(async () => { const r = await this.api('listHyperVMigrationNodeAccess'); this.nodes = (r.nodeaccess || []) }) },
     async loadCandidates () {
@@ -308,8 +311,8 @@ export default {
       })
     },
     async submitDecision () { this.saving = true; try { await this.api('decideHyperVMigrationJob', { job: this.activeJob.id, decision: this.decision.name, answer: this.decisionAnswer, expectedrevision: this.activeJob.revision }); await this.loadJob() } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
-    async archiveJob () { if (!window.confirm('Archive this record only? This does not stop or change the migration.')) return; await this.api('archiveHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
-    async restoreJob () { if (!window.confirm('Restore this record to the job list? No guest action is taken.')) return; await this.api('restoreHyperVMigrationJob', { job: this.activeJob.id, expectedrevision: this.activeJob.revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
+    async archiveJob () { const { id, revision } = this.activeJob; if (!await this.askYes('Archive this record only? This does not stop or change the migration.')) return; await this.api('archiveHyperVMigrationJob', { job: id, expectedrevision: revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
+    async restoreJob () { const { id, revision } = this.activeJob; if (!await this.askYes('Restore this record to the job list? No guest action is taken.')) return; await this.api('restoreHyperVMigrationJob', { job: id, expectedrevision: revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
     startPolling () {
       this.stopPolling()
       this.pollTimer = setInterval(() => {

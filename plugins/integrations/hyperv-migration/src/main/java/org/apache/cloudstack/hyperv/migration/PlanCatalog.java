@@ -105,7 +105,10 @@ public class PlanCatalog implements PluggableService {
         var transport=new PinnedMigrationTransport(); var capabilities=(Map<?,?>)transport.request(target,Map.of("version",1,"op","capabilities"),vault).get("result");
         check(target.engineSha256().equals(capabilities.get("artifact_sha256")) && ((List<?>)capabilities.get("ops")).contains("plan"));
         List<Map<?,?>> out=new ArrayList<>(); try(var credential=vault.winrm(UUID.fromString(source))) {
-            credential.useSecret(chars->out.add((Map<?,?>)transport.request(target,Map.of("version",1,"op","plan","args",args,"credentials",Map.of("winrm",Map.of("username",credential.username(),"password",chars))),vault).get("result")));
+            credential.useSecret(chars->{
+                var result=(Map<?,?>)transport.request(target,Map.of("version",1,"op","plan","args",args,"credentials",Map.of("winrm",Map.of("username",credential.username(),"password",chars))),vault).get("result");
+                MigrationCredentialVault.requireNoEcho(result,chars); out.add(result);
+            });
         } return out.get(0);
     }
     public PlanResponse plan(String source,String vmId,String access,String host,String input,boolean dry,String digest) {

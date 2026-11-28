@@ -28,6 +28,18 @@ public class PlanCatalogTest {
             assertFalse(e.toString().contains("fixture-only-secret"));
         }
     }
+    @Test public void nestedProviderEchoIsRejectedWithoutLeakingValueAndAsyncCommandHasNoSecretInputs() {
+        String marker="fixture-only-secret";
+        Exception error=assertThrows(IllegalStateException.class,()->MigrationCredentialVault.requireNoEcho(
+                java.util.Map.of("vms",List.of(java.util.Map.of("name","prefix-"+marker))),marker.toCharArray()));
+        assertFalse(error.toString().contains(marker));
+        var params=new java.util.HashSet<String>();
+        for(var f:DecideHyperVMigrationJobCmd.class.getDeclaredFields()) {
+            var a=f.getAnnotation(org.apache.cloudstack.api.Parameter.class); if(a!=null) { params.add(a.name()); }
+        }
+        assertEquals(java.util.Set.of("job","decision","answer","expectedrevision"),params);
+        assertEquals("Answering a migration decision",new DecideHyperVMigrationJobCmd().getEventDescription());
+    }
     @Test public void unwiredGuardNeverAcceptsYes() {
         MigrationRecordGuard.rejectUnwiredAffirmative("no");
         assertThrows(IllegalStateException.class,()->MigrationRecordGuard.rejectUnwiredAffirmative("yes"));

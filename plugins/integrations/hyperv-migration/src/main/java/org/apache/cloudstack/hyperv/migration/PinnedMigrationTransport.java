@@ -49,7 +49,8 @@ import org.apache.sshd.common.util.security.SecurityUtils;
 /** Internal transport only. Never pass API argument maps directly to the engine. */
 final class PinnedMigrationTransport implements MigrationNodeTransport {
     static final String COMMAND = "/usr/local/sbin/hvmigrate-api";
-    private static final int LIMIT = 65536;
+    private static final int REQUEST_LIMIT = 65536;
+    private static final int RESPONSE_LIMIT = 4 * 1024 * 1024; // Batched inventory carries per-disk and NIC detail.
     private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
@@ -88,16 +89,16 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
                 }
                 session.auth().verify(5000);
                 wire = JSON.writeValueAsBytes(request);
-                if (wire.length > LIMIT) { throw new IOException(); }
+                if (wire.length > REQUEST_LIMIT) { throw new IOException(); }
                 try (ClientChannel channel = session.createExecChannel(COMMAND)) {
                     ByteArrayOutputStream response = new ByteArrayOutputStream();
                     channel.setOut(new OutputStream() {
                         @Override public void write(int b) throws IOException {
-                            if (response.size() >= LIMIT) { throw new IOException(); }
+                            if (response.size() >= RESPONSE_LIMIT) { throw new IOException(); }
                             response.write(b);
                         }
                         @Override public void write(byte[] b, int off, int len) throws IOException {
-                            if (len > LIMIT - response.size()) { throw new IOException(); }
+                            if (len > RESPONSE_LIMIT - response.size()) { throw new IOException(); }
                             response.write(b, off, len);
                         }
                     });
