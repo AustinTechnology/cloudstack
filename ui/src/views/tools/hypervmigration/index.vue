@@ -170,6 +170,13 @@ ok-text="Review plan"
           <a-alert v-if="decision.requiresConfirmation" type="error" show-icon message="This action changes guest or CloudStack state. Review the details and explicitly confirm." style="margin-top: 12px" />
           <a-checkbox v-if="decision.requiresConfirmation" v-model:checked="confirmed">I have reviewed the impact and authorize this specific action</a-checkbox>
           <a-button type="primary" :disabled="!decisionAnswer || (decisionAnswer === 'yes' && (!decision.guardReady || !confirmed || (decision.name === 'ip_restore' && !(ipHidden && ipSlot))))" :loading="saving" @click="submitDecision">Submit decision</a-button>
+          <div v-if="decision.alternatives?.length" style="margin-top: 12px">
+            <p>Or, instead of this decision:</p>
+            <div v-for="alt in decision.alternatives" :key="alt.name" style="margin-bottom: 8px">
+              <a-button danger :disabled="!decision.guardReady" :loading="saving" @click="submitAlternative(alt)">{{ alt.name }}</a-button>
+              <small style="margin-left: 8px">{{ alt.explanation }}</small>
+            </div>
+          </div>
         </a-card>
         <a-divider>History</a-divider>
         <a-timeline><a-timeline-item v-for="event in events" :key="event.id"><b>{{ event.type }}</b> · {{ event.description }} <small>{{ event.created }} — {{ event.username }}</small></a-timeline-item></a-timeline>
@@ -320,6 +327,11 @@ export default {
     },
     adapterRows (kind) { return (this.decision?.reviewData || []).filter(r => r.kind === kind) },
     async submitDecision () { this.saving = true; try { await this.api('decideHyperVMigrationJob', { job: this.activeJob.id, decision: this.decision.name, answer: this.decisionAnswer, expectedrevision: this.activeJob.revision, ...(this.decision.name === 'ip_restore' && this.decisionAnswer === 'yes' ? { payload: JSON.stringify({ slot: this.ipSlot, source_guid: this.ipHidden }) } : {}) }); await this.loadJob() } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
+    async submitAlternative (alt) {
+      if (!await this.askYes(`${alt.explanation} Authorize "${alt.name}" instead of "${this.decision.name}"?`)) return
+      this.saving = true
+      try { await this.api('decideHyperVMigrationJob', { job: this.activeJob.id, decision: alt.name, answer: 'yes', expectedrevision: this.activeJob.revision }); await this.loadJob() } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false }
+    },
     async archiveJob () { const { id, revision } = this.activeJob; if (!await this.askYes('Archive this record only? This does not stop or change the migration.')) return; await this.api('archiveHyperVMigrationJob', { job: id, expectedrevision: revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
     async restoreJob () { const { id, revision } = this.activeJob; if (!await this.askYes('Restore this record to the job list? No guest action is taken.')) return; await this.api('restoreHyperVMigrationJob', { job: id, expectedrevision: revision, answer: 'yes' }); await this.loadJob(); await this.loadJobs() },
     startPolling () {
