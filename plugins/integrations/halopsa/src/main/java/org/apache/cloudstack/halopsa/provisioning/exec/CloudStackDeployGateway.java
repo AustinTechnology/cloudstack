@@ -211,7 +211,7 @@ public class CloudStackDeployGateway implements DeployGateway {
 
     @Override
     public Optional<String> resolveDiskOffering(String nameOrUuid) {
-        List<Row> rows = HaloDb.query("SELECT uuid FROM cloud.disk_offering WHERE removed IS NULL AND state = 'Active' AND type = 'Disk' AND (uuid = ? OR name = ?) LIMIT 1", nameOrUuid, nameOrUuid);
+        List<Row> rows = HaloDb.query("SELECT uuid FROM cloud.disk_offering WHERE removed IS NULL AND state = 'Active' AND compute_only = 0 AND (uuid = ? OR name = ?) LIMIT 1", nameOrUuid, nameOrUuid);
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0).str("uuid"));
     }
 
@@ -318,7 +318,7 @@ public class CloudStackDeployGateway implements DeployGateway {
             p.add(z);
         }
         if (owner.accountId != null) {
-            List<Row> dup = HaloDb.query("SELECT id FROM cloud.vm_instance WHERE removed IS NULL AND account_id = ? AND type = 'User' AND (hostname = ? OR display_name = ?) AND state NOT IN ('Expunging', 'Destroyed') LIMIT 1", owner.accountId, s.name, s.name);
+            List<Row> dup = HaloDb.query("SELECT id FROM cloud.vm_instance WHERE removed IS NULL AND account_id = ? AND type = 'User' AND (host_name = ? OR display_name = ?) AND state NOT IN ('Expunging', 'Destroyed') LIMIT 1", owner.accountId, s.name, s.name);
             if (!dup.isEmpty()) {
                 p.add("a VM named " + s.name + " already exists in the account");
             }

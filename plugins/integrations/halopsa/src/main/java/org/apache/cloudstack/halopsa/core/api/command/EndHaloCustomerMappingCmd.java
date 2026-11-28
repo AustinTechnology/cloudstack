@@ -36,7 +36,7 @@ public class EndHaloCustomerMappingCmd extends BaseCmd {
     @Parameter(name = "id", type = CommandType.STRING, required = true, description = "ID of the mapping row")
     private String id;
 
-    @Parameter(name = "enddate", type = CommandType.STRING, required = false, description = "End, yyyy-MM-dd (00:00 GMT) or an ISO instant (default now)")
+    @Parameter(name = "enddate", type = CommandType.STRING, required = false, description = "End, yyyy-MM-dd (00:00 AWST, Perth) or an ISO instant (default now)")
     private String endDate;
 
     @Override

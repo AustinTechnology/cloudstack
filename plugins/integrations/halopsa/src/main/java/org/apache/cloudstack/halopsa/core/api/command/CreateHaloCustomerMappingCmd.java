@@ -60,7 +60,7 @@ public class CreateHaloCustomerMappingCmd extends BaseCmd {
     @Parameter(name = "halorecurringinvoiceid", type = CommandType.LONG, required = false, description = "Pinned Halo recurring invoice id")
     private Long haloRecurringInvoiceId;
 
-    @Parameter(name = "validfrom", type = CommandType.STRING, required = false, description = "Start, yyyy-MM-dd (00:00 GMT) or an ISO instant (default now)")
+    @Parameter(name = "validfrom", type = CommandType.STRING, required = false, description = "Start, yyyy-MM-dd (00:00 AWST, Perth) or an ISO instant (default now)")
     private String validFrom;
 
     @Parameter(name = "validto", type = CommandType.STRING, required = false, description = "End (exclusive); empty = open")

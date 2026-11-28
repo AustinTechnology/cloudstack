@@ -260,7 +260,7 @@ public class UsageReader {
                 vms.put(r.lng("id"), new String[] {r.str("uuid"), r.str("display_name") != null ? r.str("display_name") : r.str("instance_name"), r.str("vm_type")});
                 vmOs.put(r.lng("id"), new Object[] {r.lng("guest_os_id")});
             }
-            for (Row r : HaloDb.query("SELECT vm_id, `value` FROM cloud.user_vm_details WHERE name = 'halo.billing.spla' AND vm_id IN (" + inList(c) + ")")) {
+            for (Row r : HaloDb.query("SELECT vm_id, `value` FROM cloud.vm_instance_details WHERE name = 'halo.billing.spla' AND vm_id IN (" + inList(c) + ")")) {
                 splaOverrides.put(r.lng("vm_id"), "true".equalsIgnoreCase(r.str("value")));
             }
         }

@@ -44,7 +44,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * <p>Input: a JSON array of objects with {@code scope} ({@code domain} or {@code resource}), {@code domain_uuid} or {@code domain_path}
  * (domain rows), {@code resource_type} + {@code resource_name} + {@code resource_domain_path} (resource rows), {@code halo_client_id}
  * ({@code null} or missing = no client), {@code halo_client_name}, {@code service_class}, {@code billable}, {@code status}, {@code valid_from}
- * ({@code yyyy-MM-dd}, taken as 00:00 GMT) and {@code note}.</p>
+ * ({@code yyyy-MM-dd}, taken as 00:00 AWST) and {@code note}.</p>
  */
 public class MappingImporter {
     public static final String CREATE = "create";
