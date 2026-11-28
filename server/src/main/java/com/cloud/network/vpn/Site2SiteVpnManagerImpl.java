@@ -1104,7 +1104,6 @@ public class Site2SiteVpnManagerImpl extends ManagerBase implements Site2SiteVpn
         return _s2sProviders;
     }
 
-    @Inject
     /**
      * The providers to call for a VPN gateway's connections: only the VPC's own Vpn provider, plus the network
      * extension element (which acts only for VPCs whose Vpn service an extension provides). The VPC virtual router
@@ -1130,6 +1129,7 @@ public class Site2SiteVpnManagerImpl extends ManagerBase implements Site2SiteVpn
         return out;
     }
 
+    @Inject
     public void setS2sProviders(List<Site2SiteVpnServiceProvider> s2sProviders) {
         _s2sProviders = s2sProviders;
     }
