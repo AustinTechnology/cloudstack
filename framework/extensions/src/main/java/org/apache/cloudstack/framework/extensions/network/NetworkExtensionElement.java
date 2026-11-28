@@ -1072,7 +1072,7 @@ public class NetworkExtensionElement extends AdapterBase implements
 
     /**
      * Adds all standard VPC-level fields to the payload.
-     * Always-present: vpc_id, zone_id.
+     * Always-present: vpc_id, zone_id, vpc_uuid, vpc_name; account when the owner is found.
      * Conditional (only when non-null / non-blank): vpc_state, vpc_cidr.
      */
     private void addVpcToPayload(JsonObject payload, Vpc vpc) {
@@ -1081,6 +1081,13 @@ public class NetworkExtensionElement extends AdapterBase implements
         }
         payload.addProperty("vpc_id", String.valueOf(vpc.getId()));
         payload.addProperty("zone_id", String.valueOf(vpc.getZoneId()));
+        // Names for the backend's own records and device labels (e.g. a dedicated gateway's site description).
+        payload.addProperty("vpc_uuid", safeStr(vpc.getUuid()));
+        payload.addProperty("vpc_name", safeStr(vpc.getName()));
+        Account owner = accountService != null ? accountService.getAccount(vpc.getAccountId()) : null;
+        if (owner != null) {
+            payload.addProperty("account", safeStr(owner.getAccountName()));
+        }
         if (vpc.getState() != null) {
             payload.addProperty("vpc_state", vpc.getState().toString().toLowerCase());
         }
