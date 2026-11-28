@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS `hvmig_job` (
   `phase` varchar(64) NOT NULL,
   `pending_decision` varchar(128) DEFAULT NULL,
   `revision` bigint unsigned NOT NULL DEFAULT 0,
+  `pending_record_op` varchar(16) DEFAULT NULL,
+  `plan_json` mediumtext DEFAULT NULL,
   `archived` tinyint(1) NOT NULL DEFAULT 0,
   `created_by` varchar(255) NOT NULL,
   `created` datetime NOT NULL,
