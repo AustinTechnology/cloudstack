@@ -190,6 +190,7 @@ export default {
       sourceForm: {},
       sources: [],
       nodes: [],
+      inventoryRequest: 0,
       candidates: [],
       jobs: [],
       events: [],
@@ -245,7 +246,20 @@ export default {
     async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
     async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? (updated.nodeaccess || updated) : n) }) },
     async loadNodes () { await this.run(async () => { const r = await this.api('listHyperVMigrationNodeAccess'); this.nodes = (r.nodeaccess || []) }) },
-    async loadCandidates () { if (!this.sourceId) return; await this.run(async () => { const r = await this.api('listHyperVMigrationCandidates', { source: this.sourceId, nodeaccessid: this.inventoryNode, hostid: this.inventoryHost }); this.candidates = (r.candidate || []) }) },
+    async loadCandidates () {
+      const source = this.sourceId
+      const nodeaccessid = this.inventoryNode
+      const hostid = this.inventoryHost
+      if (!source || !nodeaccessid || !hostid) return
+      const request = ++this.inventoryRequest
+      this.candidates = []
+      await this.run(async () => {
+        const r = await this.api('listHyperVMigrationCandidates', { source, nodeaccessid, hostid })
+        if (request === this.inventoryRequest && source === this.sourceId && nodeaccessid === this.inventoryNode && hostid === this.inventoryHost) {
+          this.candidates = r.candidate || []
+        }
+      })
+    },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
     resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
