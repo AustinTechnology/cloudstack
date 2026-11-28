@@ -32,6 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import javax.inject.Inject;
 
+import org.apache.cloudstack.api.ApiErrorCode;
+import org.apache.cloudstack.api.ServerApiException;
 import org.apache.cloudstack.context.CallContext;
 import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
@@ -450,7 +452,8 @@ public class PortalService {
 
     private void requireLive() {
         if (modes.modeFor(Feature.TICKETS) != Mode.LIVE) {
-            throw new CloudRuntimeException("Tickets cannot be sent to HaloPSA yet: the tickets feature is not live. Contact support another way.");
+            // a ServerApiException carries its text to the caller; a CloudRuntimeException would show as "Internal error executing command"
+            throw new ServerApiException(ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "Tickets cannot be sent to HaloPSA yet: the tickets feature is not live. Contact support another way.");
         }
     }
 
