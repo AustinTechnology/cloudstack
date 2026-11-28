@@ -33,7 +33,7 @@ public class CreateHyperVMigrationJobCmd extends BaseCmd {
     @Parameter(name = "hostid", type = CommandType.STRING, required = true, description = "Enrolled target host UUID")
     private String hostid;
     @Parameter(name="sourcevmguid", type=CommandType.STRING, required=true, description="Inventory VM GUID") private String vm;
-    @Parameter(name="answers", type=CommandType.STRING, required=true, description="Wizard selections (no credentials)", sensitive=true) private String answers;
+    @Parameter(name="answers", type=CommandType.STRING, required=true, description="Wizard selections (no credentials)") private String answers;
     @Parameter(name="dryrun", type=CommandType.BOOLEAN, required=true, description="Review only") private Boolean dryrun;
     @Parameter(name="digest", type=CommandType.STRING, description="Required digest from the dry run") private String digest;
     @Override public long getEntityOwnerId() { return CallContext.current().getCallingAccount().getId(); }

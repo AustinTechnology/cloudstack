@@ -38,6 +38,10 @@ public interface MigrationRecordGuard {
 
         public long revision() { return revision; }
     }
+    /** Integration must supply an orchestrator that acquires and verifies the hold. Presence alone is not authority. */
+    static void rejectUnwiredAffirmative(String answer) {
+        if ("yes".equals(answer)) { throw new IllegalStateException("Migration hold and rehome service unavailable. No action taken."); }
+    }
     Hold acquireAndDrain(String vmUuid, String jobUuid);
     Hold verifyHeld(String vmUuid, String jobUuid);
     void disableHaAndVerify(Hold hold);

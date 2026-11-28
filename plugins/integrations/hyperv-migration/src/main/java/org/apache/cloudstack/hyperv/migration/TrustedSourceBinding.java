@@ -90,12 +90,13 @@ public final class TrustedSourceBinding {
 
     public static void validateRecord(SourceRecord source) {
         if (source == null || !isUuid(source.uuid()) || source.name() == null || source.name().isBlank()
-                || source.enrolledHosts().isEmpty() || source.transport() == null
-                || source.trustProfile() == null || !source.trustProfile().matches("[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
+                || source.enrolledHosts().isEmpty() || source.enrolledHosts().size() > 32 || source.transport() == null
+                || source.trustProfile() == null || !source.trustProfile().matches("[a-z0-9][a-z0-9-]{0,63}")
                 || !expectedCredentialReference(source.uuid()).equals(source.credentialReference())) {
             throw new IllegalArgumentException("Invalid saved source configuration");
         }
         for (String host : source.enrolledHosts()) {
+            if (host != null && host.matches("[0-9.]+")) { NodeCatalog.ips(host); }
             if (host == null || !HOST.matcher(host).matches() || host.contains("..")) {
                 throw new IllegalArgumentException("Invalid enrolled source host");
             }

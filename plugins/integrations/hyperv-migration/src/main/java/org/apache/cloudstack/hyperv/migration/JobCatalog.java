@@ -137,6 +137,7 @@ public class JobCatalog implements PluggableService {
             p.setString(1, NodeCatalog.id(uuid));
             Route route;
             try (ResultSet r = p.executeQuery()) { if (!r.next()) { throw unavailable(); } route = new Route(r); }
+            if (route.engine.startsWith("pending:")) { throw unavailable(); }
             try (var resolver = VaultSettings.open()) {
                 var envelope = new PinnedMigrationTransport().request(nodes.target(route.node, route.host), Map.of("version", 1, "op", "job", "args", Map.of("job", route.engine)), new MigrationCredentialVault(resolver));
                 var row = (Map<?, ?>) envelope.get("result"); apply(route, row);
@@ -195,7 +196,7 @@ public class JobCatalog implements PluggableService {
                 c.commit();
             } catch (Exception e) { c.rollback(); throw e; }
         } catch (SQLException e) { throw unavailable(); }
-        if ("yes".equals(answer)) { throw new IllegalStateException("Migration hold and rehome service unavailable. No action taken."); }
+        MigrationRecordGuard.rejectUnwiredAffirmative(answer);
         return list(uuid, true).get(0);
     }
 
@@ -224,7 +225,7 @@ public class JobCatalog implements PluggableService {
 
     void poll() throws SQLException {
         Map<String, List<Route>> groups = new HashMap<>();
-        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE j.archived=0 OR j.pending_record_op IS NOT NULL"); ResultSet r = p.executeQuery()) {
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE (j.archived=0 OR j.pending_record_op IS NOT NULL) AND (j.pending_record_op IS NULL OR j.pending_record_op<>'create')"); ResultSet r = p.executeQuery()) {
             while (r.next()) { Route route = new Route(r); groups.computeIfAbsent(route.node + ":" + route.host, k -> new ArrayList<>()).add(route); }
         }
         for (List<Route> group : groups.values()) {
