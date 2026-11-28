@@ -25,6 +25,8 @@ import java.util.Set;
 import org.apache.cloudstack.api.APICommand;
 import org.apache.cloudstack.api.BaseCmd;
 import org.apache.cloudstack.api.command.admin.vm.MigrateVMCmd;
+import org.apache.cloudstack.api.command.user.backup.RestoreBackupCmd;
+import org.apache.cloudstack.api.command.user.vm.RemoveIpFromVmNicCmd;
 import org.apache.cloudstack.api.command.user.vm.DestroyVMCmd;
 import org.apache.cloudstack.api.command.user.vm.ListVMsCmd;
 import org.apache.cloudstack.api.command.user.vm.RebootVMCmd;
@@ -33,6 +35,7 @@ import org.apache.cloudstack.api.command.user.vm.StopVMCmd;
 import org.apache.cloudstack.api.command.user.vm.UpdateVMCmd;
 import org.apache.cloudstack.api.command.user.volume.AttachVolumeCmd;
 import org.apache.cloudstack.api.command.user.volume.ResizeVolumeCmd;
+import org.apache.cloudstack.backup.Backup;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -44,6 +47,7 @@ import com.cloud.storage.Volume;
 import com.cloud.utils.db.EntityManager;
 import com.cloud.vm.MigrationHoldOwnerCmd;
 import com.cloud.vm.MigrationHoldService;
+import com.cloud.vm.NicSecondaryIp;
 import com.cloud.vm.VirtualMachine;
 
 public class MigrationHoldApiGateTest {
@@ -94,6 +98,18 @@ public class MigrationHoldApiGateTest {
     public void volumeCommandsAreRejectedThroughTheVolumesVm() {
         rejected(cmd(new ResizeVolumeCmd(), "id", 70L));
         rejected(cmd(cmd(new AttachVolumeCmd(), "id", 70L), "virtualMachineId", 7L));
+    }
+
+    @Test
+    public void backupRestoreAndSecondaryIpRemovalAreRejectedThroughTheirVm() {
+        Backup backup = Mockito.mock(Backup.class);
+        Mockito.when(backup.getVmId()).thenReturn(7L);
+        Mockito.when(entities.findById(Backup.class, 90L)).thenReturn(backup);
+        NicSecondaryIp ip = Mockito.mock(NicSecondaryIp.class);
+        Mockito.when(ip.getVmId()).thenReturn(7L);
+        Mockito.when(entities.findById(NicSecondaryIp.class, 91L)).thenReturn(ip);
+        rejected(cmd(new RestoreBackupCmd(), "backupId", 90L));
+        rejected(cmd(new RemoveIpFromVmNicCmd(), "id", 91L));
     }
 
     @Test

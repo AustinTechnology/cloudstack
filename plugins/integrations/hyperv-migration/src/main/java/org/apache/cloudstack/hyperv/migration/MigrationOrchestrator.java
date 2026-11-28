@@ -52,6 +52,22 @@ public class MigrationOrchestrator {
             "finalize", "finalize_resume", "finalize_retry", "rollback", "rollback_cancel", "cleanup_ack", "resume_worker");
     static final Set<String> CREDENTIALS = Set.of("prepare", "start_cutover", "continue_cutover", "force_poweroff", "rollback", "rollback_cancel",
             "accept_boot", "retry_checks", "ip_restore", "restart_guest", "restart_resubmit", "restart_ran", "finalize");
+    /**
+     * resume_worker re-runs the lost worker step; the engine needs the WinRM credentials and binding when that step talks to
+     * the source (flow.STEP_CREDS). Credentials are optional for it on the engine side and ignored for the other steps, so they
+     * are always sent rather than guessing the step from a readback that could be stale.
+     */
+    static boolean needsCredentials(String name) { return CREDENTIALS.contains(name) || "resume_worker".equals(name); }
+    /**
+     * Decisions whose synchronous engine handler reads the source or Proxmox and writes the journal before answering. The
+     * engine maps a safety-gate failure raised inside that handler to {@code conflict}, so for these a conflict is not proof
+     * that nothing changed: it is read back like any other unknown outcome.
+     */
+    static final Set<String> SYNC_PROVIDER = Set.of("rollback_cancel", "accept_boot", "skip_ip_restore", "finalize");
+
+    static boolean nothingChanged(String name, String code) {
+        return EngineRefusal.NOTHING_CHANGED.contains(code) && !("conflict".equals(code) && SYNC_PROVIDER.contains(name));
+    }
     /** Decisions after which the plan's tier/storage match is checked again by the core service. */
     private static final Set<String> REVALIDATE = Set.of("prepare", "start_cutover", "finalize");
     private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -169,7 +185,7 @@ public class MigrationOrchestrator {
         Map<String, Object> args = new HashMap<>();
         args.put("job", j.engine); args.put("decision", name); args.put("answer", "yes"); args.put("expected_revision", revision);
         if (HOLD.contains(name)) { args.put("hold_token", token(j.uuid)); }
-        if (CREDENTIALS.contains(name)) { args.putAll(binding); }
+        if (needsCredentials(name)) { args.putAll(binding); }
         Object payload = payload(j, name, clientPayload);
         if (payload != null) { args.put("payload", payload); }
         return args;
@@ -197,13 +213,13 @@ public class MigrationOrchestrator {
         return null;
     }
 
-    /** Sends the decision. Returns the engine's job view. EngineRefusal means the engine changed nothing. */
+    /** Sends the decision. Returns the engine's job view. EngineRefusal is a refusal; see {@link #nothingChanged} before treating it as unapplied. */
     Map<?, ?> send(Job j, String name, Long revision, String payload) throws Exception {
         var target = nodes.target(j.access, j.host);
         try (var resolver = VaultSettings.open()) {
             var vault = new MigrationCredentialVault(resolver);
             var transport = new PinnedMigrationTransport();
-            if (!CREDENTIALS.contains(name)) {
+            if (!needsCredentials(name)) {
                 return (Map<?, ?>) transport.request(target, Map.of("version", 1, "op", "decide", "args", engineArgs(j, name, revision, payload, Map.of())), vault).get("result");
             }
             var saved = CandidateCatalog.source(j.source);

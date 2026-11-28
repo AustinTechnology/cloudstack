@@ -25,11 +25,14 @@ import org.apache.cloudstack.api.APICommand;
 import org.apache.cloudstack.api.BaseCmd;
 import org.apache.cloudstack.api.BaseListCmd;
 import org.apache.cloudstack.api.Parameter;
+import org.apache.cloudstack.api.response.BackupResponse;
+import org.apache.cloudstack.api.response.NicSecondaryIpResponse;
 import org.apache.cloudstack.api.response.NicResponse;
 import org.apache.cloudstack.api.response.SnapshotResponse;
 import org.apache.cloudstack.api.response.UserVmResponse;
 import org.apache.cloudstack.api.response.VMSnapshotResponse;
 import org.apache.cloudstack.api.response.VolumeResponse;
+import org.apache.cloudstack.backup.Backup;
 
 import com.cloud.exception.InvalidParameterValueException;
 import com.cloud.storage.Snapshot;
@@ -39,6 +42,7 @@ import com.cloud.vm.MigrationHoldGuard;
 import com.cloud.vm.MigrationHoldOwnerCmd;
 import com.cloud.vm.MigrationHoldService;
 import com.cloud.vm.Nic;
+import com.cloud.vm.NicSecondaryIp;
 import com.cloud.vm.VirtualMachine;
 import com.cloud.vm.snapshot.VMSnapshot;
 
@@ -60,7 +64,7 @@ final class MigrationHoldApiGate {
         }
         APICommand api = cmd.getClass().getAnnotation(APICommand.class);
         if (api == null) {
-            return true;
+            return false; // an unannotated command is not known to be a read
         }
         for (String prefix : READ_PREFIXES) {
             if (api.name().startsWith(prefix)) {
@@ -82,7 +86,7 @@ final class MigrationHoldApiGate {
         }
     }
 
-    /** The ids of the VMs the command's typed entity parameters point at, directly or through a volume, snapshot or NIC. */
+    /** The ids of the VMs the command's typed entity parameters point at, directly or through a volume, snapshot, NIC, secondary IP or backup. */
     static Set<Long> vmIds(EntityManager entities, BaseCmd cmd) {
         Set<Long> ids = new LinkedHashSet<>();
         for (Class<?> type = cmd.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
@@ -137,6 +141,14 @@ final class MigrationHoldApiGate {
         if (NicResponse.class.isAssignableFrom(entityType)) {
             Nic nic = entities.findById(Nic.class, id);
             return nic == null ? null : nic.getInstanceId();
+        }
+        if (NicSecondaryIpResponse.class.isAssignableFrom(entityType)) {
+            NicSecondaryIp ip = entities.findById(NicSecondaryIp.class, id);
+            return ip == null ? null : ip.getVmId();
+        }
+        if (BackupResponse.class.isAssignableFrom(entityType)) {
+            Backup backup = entities.findById(Backup.class, id);
+            return backup == null ? null : backup.getVmId();
         }
         return null;
     }

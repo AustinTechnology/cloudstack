@@ -162,6 +162,8 @@ public class JobCatalog implements PluggableService {
                     if (!QUESTIONS.containsKey(name)) { throw unavailable(); }
                     response.name = name; response.explanation = QUESTIONS.get(name);
                     if ("ip_restore".equals(name)) { response.reviewData = review(((Map<?, ?>) pending).get("review")); }
+                    response.alternatives = new ArrayList<>();
+                    for (String alternative : alternatives(pending)) { response.alternatives.add(Map.of("name", alternative, "explanation", QUESTIONS.get(alternative))); }
                 }
                 // Affirmative answers need the server-owned hold and the rehome service; without them the UI keeps them disabled.
                 response.guardReady = orchestrator.ready();
@@ -192,29 +194,82 @@ public class JobCatalog implements PluggableService {
         return rows;
     }
 
+    /** The engine's alternatives to its pending decision (e.g. rollback during cutover). Unknown names make the view unusable. */
+    static List<String> alternatives(Object pending) {
+        if (!(pending instanceof Map)) { return List.of(); }
+        Object raw = ((Map<?, ?>) pending).get("alternatives");
+        if (raw == null) { return List.of(); }
+        if (!(raw instanceof List) || ((List<?>) raw).size() > 8) { throw unavailable(); }
+        List<String> names = new ArrayList<>();
+        for (Object o : (List<?>) raw) {
+            if (!(o instanceof String) || !QUESTIONS.containsKey(o) || o.equals(((Map<?, ?>) pending).get("decision")) || names.contains(o)) { throw unavailable(); }
+            names.add((String) o);
+        }
+        return names;
+    }
+
+    /**
+     * The pending decision that {@code name} answers in an engine job view: itself, or the decision it is an alternative to.
+     * Only a view at exactly {@code revision} counts.
+     */
+    static String pendingFor(Map<?, ?> row, String name, long revision) {
+        Object pending = row.get("pending_decision");
+        if (!(row.get("revision") instanceof Number) || ((Number) row.get("revision")).longValue() != revision || !(pending instanceof Map)) {
+            throw new IllegalStateException("The decision is no longer current");
+        }
+        Object primary = ((Map<?, ?>) pending).get("decision");
+        if (name.equals(primary) || alternatives(pending).contains(name)) { return (String) primary; }
+        throw new IllegalStateException("The decision is no longer current");
+    }
+
+    /** Alternatives are not mirrored; confirm one from a fresh engine readback at the caller's revision. */
+    private String confirmAlternative(String uuid, String name, long revision) {
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE j.uuid=? AND j.revision=? AND j.archived=0 AND j.pending_record_op IS NULL")) {
+            p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision);
+            Route route;
+            try (ResultSet r = p.executeQuery()) { if (!r.next()) { throw new IllegalStateException("The decision is no longer current"); } route = new Route(r); }
+            if (route.engine.startsWith("pending:")) { throw new IllegalStateException("The decision is no longer current"); }
+            Map<?, ?> row;
+            try (var resolver = VaultSettings.open()) {
+                row = (Map<?, ?>) new PinnedMigrationTransport().request(nodes.target(route.node, route.host), Map.of("version", 1, "op", "job", "args", Map.of("job", route.engine)), new MigrationCredentialVault(resolver)).get("result");
+            }
+            apply(route, row);
+            return pendingFor(row, name, revision);
+        } catch (IllegalStateException e) { throw e; } catch (Exception e) { throw unavailable(); }
+    }
+
+    private String storedPending(String uuid, long revision) {
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement("SELECT pending_decision FROM hvmig_job WHERE uuid=? AND revision=? AND archived=0")) {
+            p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision);
+            try (ResultSet r = p.executeQuery()) { return r.next() ? r.getString(1) : null; }
+        } catch (SQLException e) { throw unavailable(); }
+    }
+
     public JobResponse decide(String uuid, String name, String answer, Long revision, String payload) {
         SourceCatalog.requireAdmin();
         if (name == null || !QUESTIONS.containsKey(name) || !("no".equals(answer) || "yes".equals(answer)) || revision == null || revision < 0) {
             throw new IllegalArgumentException("Select one current decision and answer");
         }
         String actor = Long.toString(CallContext.current().getCallingUserId());
+        String primary = name.equals(storedPending(uuid, revision)) ? name : confirmAlternative(uuid, name, revision);
+        String label = name.equals(primary) ? name : name + " (instead of " + primary + ")";
         MigrationOrchestrator.Job job;
         try (Connection c = db()) {
             c.setAutoCommit(false);
             try (PreparedStatement p = c.prepareStatement("SELECT id FROM hvmig_job WHERE uuid=? AND revision=? AND pending_decision=? AND archived=0 AND pending_record_op IS NULL FOR UPDATE")) {
-                p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision); p.setString(3, name);
+                p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision); p.setString(3, primary);
                 try (ResultSet r = p.executeQuery()) {
                     if (!r.next()) { throw new IllegalStateException("The decision is no longer current"); }
                     if ("no".equals(answer)) {
                         // A negative answer is an audit entry, not authority to advance or contact a provider.
-                        event(c, r.getLong(1), "decision", name + ": declined", actor); c.commit();
+                        event(c, r.getLong(1), "decision", label + ": declined", actor); c.commit();
                         return list(uuid, true).get(0);
                     }
                 }
                 job = MigrationOrchestrator.load(c, uuid, false);
                 // The intent excludes a second administrator, the poller's mirror and archive/restore until the engine answer is read back.
                 try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET pending_record_op='decide',updated=NOW() WHERE id=?")) { u.setLong(1, job.id); u.executeUpdate(); }
-                event(c, job.id, "decision", name + ": confirmed", actor); c.commit();
+                event(c, job.id, "decision", label + ": confirmed", actor); c.commit();
             } catch (Exception e) { c.rollback(); throw e; }
         } catch (SQLException e) { throw unavailable(); }
         try (Connection c = db()) { orchestrator.beforeDecision(c, job, name); }
@@ -222,20 +277,24 @@ public class JobCatalog implements PluggableService {
         Map<?, ?> view;
         try { view = orchestrator.send(job, name, revision, payload); }
         catch (EngineRefusal e) {
+            if (!MigrationOrchestrator.nothingChanged(name, e.code())) { throw unconfirmed(job, name); }
             if ("prepare".equals(name)) { orchestrator.undoPrepare(job); }
             release(job, "refused by the engine (" + e.code() + "); nothing changed");
             throw new IllegalStateException("The engine refused the decision (" + e.code() + "). Nothing changed.");
         }
         catch (IllegalArgumentException e) { release(job, "rejected before sending"); throw e; }
-        catch (Exception e) {
-            try (Connection c = db()) { event(c, job.id, "decision_unconfirmed", name + ": outcome unknown; waiting for the engine readback", "system"); } catch (SQLException ignored) { /* the intent already blocks */ }
-            throw new IllegalStateException("Decision outcome is awaiting readback. Do not resubmit it.");
-        }
+        catch (Exception e) { throw unconfirmed(job, name); }
         try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE j.uuid=?")) {
             p.setString(1, uuid);
             try (ResultSet r = p.executeQuery()) { if (r.next()) { apply(new Route(r), view); } }
         } catch (Exception e) { /* the poller reads the same journal back */ }
         return list(uuid, true).get(0);
+    }
+
+    /** The outcome is unknown: keep the intent (it blocks resubmission) until the poller reads the engine journal back. */
+    private static IllegalStateException unconfirmed(MigrationOrchestrator.Job job, String name) {
+        try (Connection c = db()) { event(c, job.id, "decision_unconfirmed", name + ": outcome unknown; waiting for the engine readback", "system"); } catch (SQLException ignored) { /* the intent already blocks */ }
+        return new IllegalStateException("Decision outcome is awaiting readback. Do not resubmit it.");
     }
 
     private void release(MigrationOrchestrator.Job job, String why) {

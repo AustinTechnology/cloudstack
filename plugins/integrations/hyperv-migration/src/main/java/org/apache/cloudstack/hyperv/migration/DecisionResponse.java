@@ -27,6 +27,7 @@ public class DecisionResponse extends BaseResponse {
     @SerializedName("requiresConfirmation") @Param(description = "Separate confirmation required") boolean requiresConfirmation;
     @SerializedName("revision") @Param(description = "Engine revision") long revision;
     @SerializedName("guardReady") @Param(description = "Record guard readiness") boolean guardReady;
+    @SerializedName("alternatives") @Param(description = "Other decisions the engine accepts instead of this one (name, explanation)") java.util.List<java.util.Map<String, String>> alternatives;
     @SerializedName("reviewData") @Param(description = "Allowlisted guest adapter review") java.util.List<java.util.Map<String, String>> reviewData;
     public DecisionResponse() { setObjectName("decision"); }
 }
