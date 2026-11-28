@@ -23,6 +23,7 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +41,13 @@ import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.NamedFactory;
 import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.common.signature.BuiltinSignatures;
+import org.apache.sshd.common.signature.Signature;
 import org.apache.sshd.common.util.security.SecurityUtils;
 
 /** Internal transport only. Never pass API argument maps directly to the engine. */
@@ -72,6 +76,28 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
         return new IOException();
     }
 
+    /**
+     * The server chooses its host key type from the client's signature list. The pin holds one type, so offer that type
+     * first (a server with several host keys then presents the pinned one) and keep the types the migration key itself
+     * can sign with. Without this the client may be offered an ECDSA or RSA host key and the pin never matches.
+     */
+    static List<NamedFactory<Signature>> signatureFactories(String pinnedHostKey) {
+        String algorithm = pinnedHostKey.split(" ", 2)[0];
+        List<BuiltinSignatures> order = new ArrayList<>();
+        switch (algorithm) {
+            case "ssh-ed25519": order.add(BuiltinSignatures.ed25519); break;
+            case "ecdsa-sha2-nistp256": order.add(BuiltinSignatures.nistp256); break;
+            case "ssh-rsa": order.add(BuiltinSignatures.rsaSHA512); order.add(BuiltinSignatures.rsaSHA256); break;
+            default: throw new IllegalArgumentException("Unsupported pinned host key type");
+        }
+        for (BuiltinSignatures other : List.of(BuiltinSignatures.ed25519, BuiltinSignatures.rsaSHA512, BuiltinSignatures.rsaSHA256)) {
+            if (!order.contains(other)) { order.add(other); }
+        }
+        List<NamedFactory<Signature>> result = new ArrayList<>();
+        for (BuiltinSignatures signature : order) { if (signature.isSupported()) { result.add(signature); } }
+        return result;
+    }
+
     @FunctionalInterface
     interface IdentitySource { ResolvedCredential open(UUID cluster) throws Exception; }
 
@@ -87,6 +113,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
             client.setAgentFactory(null);
             client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
             client.setServerKeyVerifier((session, address, key) -> target.pinnedHostKey().equals(PublicKeyEntry.toString(key)));
+            client.setSignatureFactories(signatureFactories(target.pinnedHostKey()));
             client.start();
             try (ClientSession session = client.connect(target.sshUser(), target.hostname(), target.port()).verify(5000).getSession()) {
                 try (ResolvedCredential identity = identitySource.open(UUID.fromString(target.credentialReference()))) {

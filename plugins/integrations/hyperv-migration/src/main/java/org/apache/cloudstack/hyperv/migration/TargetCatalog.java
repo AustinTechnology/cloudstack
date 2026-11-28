@@ -64,8 +64,9 @@ public class TargetCatalog implements PluggableService {
 
     private Map<String, Object> pool(Connection c, String access, String host, String storage, long providerFree) throws SQLException {
         String sql = "SELECT p.id,p.uuid,p.capacity_bytes,p.used_bytes FROM hvmig_pool_binding b JOIN storage_pool p ON p.uuid=b.pool_uuid "
-                + "JOIN cluster cl ON cl.id=p.cluster_id JOIN hvmig_node_access n ON n.cluster_uuid=cl.uuid AND n.uuid=b.node_access_uuid "
-                + "JOIN host h ON h.cluster_id=cl.id JOIN storage_pool_host_ref ph ON ph.host_id=h.id AND ph.pool_id=p.id "
+                + "JOIN host h ON h.data_center_id=p.data_center_id JOIN cluster cl ON cl.id=h.cluster_id AND (p.cluster_id IS NULL OR p.cluster_id=cl.id) "
+                // External pools are zone scope (cluster_id is NULL); the cluster comes from the target host, reached through its host reference.
+                + "JOIN hvmig_node_access n ON n.cluster_uuid=cl.uuid AND n.uuid=b.node_access_uuid JOIN storage_pool_host_ref ph ON ph.host_id=h.id AND ph.pool_id=p.id "
                 + "WHERE b.node_access_uuid=? AND h.uuid=? AND BINARY b.storage_id=BINARY ? AND p.removed IS NULL AND p.status='Up' AND n.removed IS NULL AND h.removed IS NULL AND h.status='Up' AND h.resource_state='Enabled' AND cl.removed IS NULL AND cl.allocation_state='Enabled' AND NOT EXISTS (SELECT 1 FROM storage_pool_and_access_group_map g WHERE g.pool_id=p.id)";
         try (PreparedStatement p = c.prepareStatement(sql)) {
             p.setString(1, access); p.setString(2, host); p.setString(3, storage);

@@ -66,9 +66,10 @@ public class NodeCatalog implements PluggableService {
     }
 
     static String host(Connection conn, String cluster, String host) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("SELECT h.private_ip_address FROM host h JOIN cluster c ON c.id=h.cluster_id WHERE h.uuid=? AND c.uuid=? AND h.removed IS NULL AND c.removed IS NULL AND h.type='Routing' AND c.hypervisor_type='External'")) {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE((SELECT d.value FROM host_details d WHERE d.host_id=h.id AND d.name='External:url'),h.private_ip_address) FROM host h JOIN cluster c ON c.id=h.cluster_id WHERE h.uuid=? AND c.uuid=? AND h.removed IS NULL AND c.removed IS NULL AND h.type='Routing' AND c.hypervisor_type='External'")) {
             ps.setString(1, host); ps.setString(2, cluster);
-            try (ResultSet rs = ps.executeQuery()) { if (rs.next()) { return rs.getString(1); } }
+            // An External host's private_ip_address is the literal "External"; its node address is the External:url host detail.
+            try (ResultSet rs = ps.executeQuery()) { if (rs.next()) { String a = rs.getString(1); if (a != null && a.matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")) { return a; } } }
         }
         throw new IllegalArgumentException("Host not in this external target cluster");
     }
