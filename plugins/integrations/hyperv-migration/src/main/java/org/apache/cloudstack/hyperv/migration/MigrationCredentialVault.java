@@ -1,15 +1,29 @@
 package org.apache.cloudstack.hyperv.migration;
 
-import java.io.IOException;
-import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
-/** Resolves a server-owned opaque vault reference to transient in-memory credentials only. */
-public interface MigrationCredentialVault {
-    record CredentialMaterial(String username, char[] password) implements AutoCloseable {
-        @Override public void close() { java.util.Arrays.fill(password, '\0'); }
+import org.apache.cloudstack.framework.extensions.credentials.CredentialRef;
+import org.apache.cloudstack.framework.extensions.credentials.OpenBaoCredentialResolver;
+import org.apache.cloudstack.framework.extensions.credentials.ResolvedCredential;
+
+/** Read-only adapter. The transport supplies persisted resource identifiers, never paths. */
+public final class MigrationCredentialVault {
+    private final OpenBaoCredentialResolver resolver;
+
+    public MigrationCredentialVault(OpenBaoCredentialResolver resolver) {
+        this.resolver = Objects.requireNonNull(resolver);
     }
-    CredentialMaterial resolve(String opaqueReference) throws IOException;
-    String createReference(String credentialId, String username) throws IOException;
-    void deleteReference(String opaqueReference) throws IOException;
-    Map<String, Boolean> validateReference(String opaqueReference);
+
+    public ResolvedCredential winrm(UUID source) throws OpenBaoCredentialResolver.ResolverException {
+        return resolver.resolve(new CredentialRef(source, CredentialRef.Kind.WINRM_PASSWORD));
+    }
+
+    public ResolvedCredential smb(UUID source) throws OpenBaoCredentialResolver.ResolverException {
+        return resolver.resolve(new CredentialRef(source, CredentialRef.Kind.SMB_PASSWORD));
+    }
+
+    public ResolvedCredential ssh(UUID cluster) throws OpenBaoCredentialResolver.ResolverException {
+        return resolver.resolve(new CredentialRef(cluster, CredentialRef.Kind.SSH_PRIVATE_KEY));
+    }
 }
