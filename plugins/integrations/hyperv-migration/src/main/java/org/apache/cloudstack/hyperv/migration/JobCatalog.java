@@ -15,6 +15,8 @@
 // limitations under the License.
 package org.apache.cloudstack.hyperv.migration;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -34,6 +36,7 @@ import com.cloud.alert.AlertManager;
 import org.apache.cloudstack.alert.AlertService;
 import com.cloud.utils.component.PluggableService;
 import com.cloud.utils.db.TransactionLegacy;
+import com.cloud.utils.db.GlobalLock;
 
 /** Tracks only records created by this plugin. Never imports engine jobs or retries an uncertain write. */
 public class JobCatalog implements PluggableService {
@@ -43,15 +46,22 @@ public class JobCatalog implements PluggableService {
     private static final AlertService.AlertType ALERT = AlertService.AlertType.generateAlert((short) 121, "ALERT.HYPERV.MIGRATION");
     @Override
     public List<Class<?>> getCommands() {
-        return List.of(ListHyperVMigrationJobsCmd.class, ListHyperVMigrationJobEventsCmd.class,
+        return List.of(GetHyperVMigrationDecisionCmd.class, DecideHyperVMigrationJobCmd.class, ListHyperVMigrationJobsCmd.class, ListHyperVMigrationJobEventsCmd.class,
                 ArchiveHyperVMigrationJobCmd.class, RestoreHyperVMigrationJobCmd.class);
     }
 
     public void start() {
+        try (InputStream in = JobCatalog.class.getResourceAsStream("schema.sql"); Connection c = db(); var ddl = c.createStatement()) {
+            String script = new String(in.readAllBytes(), StandardCharsets.UTF_8).replaceAll("(?m)^--.*$", "");
+            for (String statement : script.split(";")) { if (!statement.isBlank()) { ddl.execute(statement); } }
+        } catch (Exception e) { throw new IllegalStateException("Migration schema unavailable"); }
         timer = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "HyperVMigrationPoller"); t.setDaemon(true); return t; });
         timer.scheduleWithFixedDelay(new ManagedContextRunnable() {
             @Override protected void runInContext() {
-                try { poll(); } catch (Exception e) { logger.warn("Migration job refresh unavailable"); }
+                GlobalLock lock = GlobalLock.getInternLock("hyperv.migration.poll");
+                try { if (lock.lock(0)) { try { poll(); } finally { lock.unlock(); } } }
+                catch (Exception e) { logger.warn("Migration job refresh unavailable"); }
+                finally { lock.releaseRef(); }
             }
         }, 15, 15, TimeUnit.SECONDS);
     }
@@ -95,6 +105,76 @@ public class JobCatalog implements PluggableService {
     private static final class Route {
         final long id, zone; final String uuid, node, host, engine;
         Route(ResultSet r) throws SQLException { id = r.getLong(1); uuid = r.getString(2); node = r.getString(3); host = r.getString(4); engine = r.getString(5); zone = r.getLong(6); }
+    }
+
+    private static final Map<String, String> QUESTIONS = Map.ofEntries(
+            Map.entry("prepare", "Mounts the VHDX shares read-only on this node and creates the Proxmox VM powered off (no autostart, no HA, protection on). The Hyper-V VM is not touched."),
+            Map.entry("start_cutover", "Shuts the Hyper-V VM down (graceful, up to 5 minutes), stops it restarting on Hyper-V, then starts the Proxmox VM with the same MACs. The VM is offline meanwhile."),
+            Map.entry("continue_cutover", "Re-verifies the source is off/fenced and continues from the journal. Nothing already done is repeated."),
+            Map.entry("force_poweroff", "The graceful shutdown did not finish. This powers the source off like pulling the plug."),
+            Map.entry("retry_checks", "Checks again (guest-agent boot detection, Windows IP read, or restart wait). Never re-issues a restart or a guest change."),
+            Map.entry("accept_boot", "Confirms from the console that the guest booted and services work. For E1000 plans it also confirms guest NIC MTU 1500."),
+            Map.entry("confirm_mtu", "E1000 adapters ignore the Proxmox MTU; confirm inside the guest that MTU is 1500."),
+            Map.entry("ip_restore", "Copies the static IPv4 settings from the chosen hidden Hyper-V adapter to the new adapter, with backup and readback verification."),
+            Map.entry("skip_ip_restore", "Leaves networking to be handled manually. Recorded as skipped, not restored."),
+            Map.entry("restart_guest", "Restarts Windows once so the new settings and hardware apply, then waits for the guest agent."),
+            Map.entry("restart_resubmit", "An earlier restart request was interrupted. Use only after checking Proxmox task history shows no reboot task."),
+            Map.entry("restart_ran", "Records that Proxmox ran the interrupted restart and waits for the guest to return."),
+            Map.entry("restart_confirm", "You checked the console: Windows is back up after the restart."),
+            Map.entry("decline_restart", "Skip the optional restart and continue to finalization."),
+            Map.entry("finalize", "Live-migrates all disks onto Proxmox production storage. After authorization automatic rollback to Hyper-V is no longer possible."),
+            Map.entry("finalize_resume", "Follows the saved Proxmox task IDs; never guesses."),
+            Map.entry("finalize_retry", "Only after authoritative checks show no task or block job is running and each disk is original or verified destination."),
+            Map.entry("rollback", "Stops the Proxmox VM, verifies it stopped, then restores the Hyper-V VM. Anything written on Proxmox is lost."),
+            Map.entry("rollback_cancel", "Continues the migration with the clustered source role still offline."),
+            Map.entry("cleanup_ack", "Removes only verified unused temporary QCOW2 volumes, restores VM protection, keeps final disks and the audit journal, then hides the job."),
+            Map.entry("ack_finished", "Hides the job. No disks, overlays or VMs are deleted."),
+            Map.entry("resume_worker", "The detached worker is gone or never started. Re-runs the same step from the journal; ambiguous provider outcomes still stop for review."));
+
+    public DecisionResponse decision(String uuid) {
+        SourceCatalog.requireAdmin();
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE j.uuid=?")) {
+            p.setString(1, NodeCatalog.id(uuid));
+            Route route;
+            try (ResultSet r = p.executeQuery()) { if (!r.next()) { throw unavailable(); } route = new Route(r); }
+            try (var resolver = VaultSettings.open()) {
+                var envelope = new PinnedMigrationTransport().request(nodes.target(route.node, route.host), Map.of("version", 1, "op", "job", "args", Map.of("job", route.engine)), new MigrationCredentialVault(resolver));
+                var row = (Map<?, ?>) envelope.get("result"); apply(route, row);
+                DecisionResponse response = new DecisionResponse();
+                response.defaultChoice = "no"; response.choices = List.of("no", "yes"); response.requiresConfirmation = true;
+                response.revision = ((Number) row.get("revision")).longValue();
+                Object pending = row.get("pending_decision");
+                if (pending instanceof Map) {
+                    String name = (String) ((Map<?, ?>) pending).get("decision");
+                    if (!QUESTIONS.containsKey(name)) { throw unavailable(); }
+                    response.name = name; response.explanation = QUESTIONS.get(name);
+                }
+                // No affirmative answer is enabled before integration wires MigrationRecordGuard.
+                response.guardReady = false;
+                return response;
+            }
+        } catch (Exception e) { throw unavailable(); }
+    }
+
+    public JobResponse decide(String uuid, String name, String answer, Long revision) {
+        SourceCatalog.requireAdmin();
+        if (name == null || !QUESTIONS.containsKey(name) || !("no".equals(answer) || "yes".equals(answer)) || revision == null || revision < 0) {
+            throw new IllegalArgumentException("Select one current decision and answer");
+        }
+        // A negative answer is an audit entry, not authority to advance or contact a provider.
+        try (Connection c = db()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement p = c.prepareStatement("SELECT id FROM hvmig_job WHERE uuid=? AND revision=? AND pending_decision=? AND archived=0 AND pending_record_op IS NULL FOR UPDATE")) {
+                p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision); p.setString(3, name);
+                try (ResultSet r = p.executeQuery()) {
+                    if (!r.next()) { throw new IllegalStateException("The decision is no longer current"); }
+                    event(c, r.getLong(1), "decision", name + ("no".equals(answer) ? ": declined" : ": blocked; record guard unavailable"), Long.toString(CallContext.current().getCallingUserId()));
+                }
+                c.commit();
+            } catch (Exception e) { c.rollback(); throw e; }
+        } catch (SQLException e) { throw unavailable(); }
+        if ("yes".equals(answer)) { throw new IllegalStateException("Migration hold and rehome service unavailable. No action taken."); }
+        return list(uuid, true).get(0);
     }
 
     public JobResponse recordChange(String uuid, String op, String answer, Long revision) {
@@ -142,7 +222,7 @@ public class JobCatalog implements PluggableService {
         long revision = ((Number) row.get("revision")).longValue(); String phase = (String) row.get("phase"); boolean archived = (boolean) row.get("archived");
         Object raw = row.get("pending_decision"); if (raw instanceof Map) { raw = ((Map<?, ?>) raw).get("decision"); }
         String decision = (String) raw;
-        if (phase == null || !phase.matches("[a-z_]{1,64}") || (decision != null && !decision.matches("[a-z_]{1,64}"))) { throw unavailable(); }
+        if (phase == null || !phase.matches("[a-z_]{1,64}") || (decision != null && !QUESTIONS.containsKey(decision))) { throw unavailable(); }
         boolean alert;
         try (Connection c = db()) {
             c.setAutoCommit(false);
