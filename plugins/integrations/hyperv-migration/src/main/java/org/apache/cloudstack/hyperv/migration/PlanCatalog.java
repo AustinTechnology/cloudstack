@@ -101,6 +101,9 @@ public class PlanCatalog implements PluggableService {
         }
         frozen.put("disks",vm.disks); wire.put("disk_tiers",tiers); return wire;
     }
+    static Map<String,Object> engineArgs(Map<String,Object> binding,String vmId,Map<String,Object> answers) {
+        var args=new HashMap<>(binding); args.put("source_vm_id",NodeCatalog.id(vmId)); args.put("answers",answers); args.put("dry_run",true); return args;
+    }
     static Map<?,?> call(MigrationNodeTransport.NodeTarget target,MigrationCredentialVault vault,String source,Map<String,Object> args) throws Exception {
         var transport=new PinnedMigrationTransport(); var capabilities=(Map<?,?>)transport.request(target,Map.of("version",1,"op","capabilities"),vault).get("result");
         check(target.engineSha256().equals(capabilities.get("artifact_sha256")) && ((List<?>)capabilities.get("ops")).contains("plan"));
@@ -115,11 +118,11 @@ public class PlanCatalog implements PluggableService {
         SourceCatalog.requireAdmin(); NodeCatalog.id(source); NodeCatalog.id(vmId); NodeCatalog.id(access); NodeCatalog.id(host);
         boolean claimed=false; try {
             Map<String,Object> a=parse(input); var saved=CandidateCatalog.source(source); var target=nodes.target(access,host);
-            var args=new HashMap<String,Object>(new TrustedSourceBinding().inventoryArgs(new TrustedSourceBinding.InventorySelection(source),id->saved.record));
+            var binding=new TrustedSourceBinding().inventoryArgs(new TrustedSourceBinding.InventorySelection(source),id->saved.record);
             var matches=candidates.inventory(source,access,host).stream().filter(v->vmId.equals(v.sourceGuid)).collect(java.util.stream.Collectors.toList()); check(matches.size()==1 && matches.get(0).eligible);
             var vm=matches.get(0); var node=targets.discover(access,host); Map<String,Object> frozen;
             try(var c=JobCatalog.db()) { frozen=placement(c,vm,a,host); }
-            var wire=answers(vm,node,a,UUID.fromString(target.credentialReference()),frozen); args.put("answers",wire); args.put("source_vm_id",vmId); args.put("dry_run",true);
+            var wire=answers(vm,node,a,UUID.fromString(target.credentialReference()),frozen); var args=engineArgs(binding,vmId,wire);
             frozen.put("answers",wire); frozen.put("source",source); frozen.put("vm",vmId); frozen.put("host",host); frozen.put("access",access); frozen.put("engineSha",target.engineSha256());
             try(var resolver=VaultSettings.open()) { var vault=new MigrationCredentialVault(resolver); var preview=call(target,vault,source,args);
                 check(Boolean.TRUE.equals(preview.get("dry_run")) && Boolean.TRUE.equals(((Map<?,?>)preview.get("eligibility")).get("eligible")));
