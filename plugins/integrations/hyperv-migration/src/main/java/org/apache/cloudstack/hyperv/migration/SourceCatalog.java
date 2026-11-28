@@ -35,7 +35,7 @@ public class SourceCatalog implements PluggableService {
         return List.of(AddHyperVMigrationSourcesCmd.class, UpdateHyperVMigrationSourcesCmd.class, DeleteHyperVMigrationSourcesCmd.class, ListHyperVMigrationSourcesCmd.class);
     }
 
-    private static void requireAdmin() {
+    static void requireAdmin() {
         if (CallContext.current().getCallingAccount().getType() != Account.Type.ADMIN) {
             throw new SecurityException("Root administrator required");
         }

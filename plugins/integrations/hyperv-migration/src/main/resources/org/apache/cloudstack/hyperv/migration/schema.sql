@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `hvmig_node_access` (
   `credential_ref` varchar(255) NOT NULL,
   `engine_sha256` char(64) NOT NULL,
   `pinned_host_keys` mediumtext NOT NULL,
+  `public_key` text NOT NULL,
+  `management_ips` text NOT NULL,
   `created` datetime NOT NULL,
   `removed` datetime DEFAULT NULL,
   PRIMARY KEY (`id`), UNIQUE KEY `i_hvmig_node__uuid` (`uuid`), UNIQUE KEY `i_hvmig_node__cluster` (`cluster_uuid`)
