@@ -90,8 +90,8 @@ export default [
     icon: 'tags-outlined',
     docHelp: '',
     permission: ['listHaloSkuMaps'],
-    columns: ['name', 'haloitemid', 'model', 'source', 'basis', 'rounding', 'enabled', 'validfrom', 'validto'],
-    details: ['id', 'name', 'haloitemid', 'model', 'source', 'filter', 'basis', 'minpervm', 'rounding', 'enabled', 'validfrom', 'validto'],
+    columns: ['name', 'haloitemid', 'model', { field: 'source', customTitle: 'halopsa.source' }, 'basis', 'rounding', 'enabled', 'validfrom', 'validto'],
+    details: ['id', 'name', 'haloitemid', 'model', { field: 'source', customTitle: 'halopsa.source' }, 'filter', 'basis', 'minpervm', 'rounding', 'enabled', 'validfrom', 'validto'],
     tabs: [
       { name: 'details', component: details },
       { name: 'halopsa.history', component: shallowRef(defineAsyncComponent(() => import('@/views/halopsa/billing/SkuHistoryTab.vue'))) }

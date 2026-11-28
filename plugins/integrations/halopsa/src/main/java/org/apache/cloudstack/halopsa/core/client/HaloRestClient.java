@@ -200,7 +200,7 @@ public class HaloRestClient implements HaloClient {
         boolean replayed401 = false;
         String url = c.getBaseUrl() + "/api/" + (path.startsWith("/") ? path.substring(1) : path) + query(params);
         while (true) {
-            budget.acquire(callClass, callClass == CallClass.INTERACTIVE ? 5_000 : 10_000);
+            budget.acquire(callClass, callClass == CallClass.INTERACTIVE ? 5_000 : 90_000);
             String token;
             try {
                 token = tokens.token(c, this::fetchToken);
