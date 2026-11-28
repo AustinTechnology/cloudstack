@@ -73,6 +73,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 public class ProductionDryRunTool {
     private static final ObjectMapper M = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    /** The mapping rows start at 2026-11-29 00:00 UTC (08:00 AWST), so the plan is evaluated as at that moment. */
     private static final Instant AT = Instant.parse("2026-11-29T00:00:01Z");
 
     /** Counts every read the engine makes, so the evidence states exactly how many calls hit Halo. */
@@ -207,7 +208,7 @@ public class ProductionDryRunTool {
             tm.fieldMap.put(a, f++);
         }
         AssetSyncEngine engine = new AssetSyncEngine(halo, refuseWrites, x -> Mode.DRYRUN, mappings, org.mockito.Mockito.mock(HistoryService.class),
-                org.mockito.Mockito.mock(HaloAlerts.class), noMetrics, new MemStore(), () -> vms, () -> tm);
+                org.mockito.Mockito.mock(HaloAlerts.class), noMetrics, new MemStore(), () -> vms, () -> tm).withClock(() -> AT);
         List<PlanItem> plan = engine.plan(null, false);
 
         Map<String, Integer> byAction = new TreeMap<>();

@@ -272,6 +272,18 @@ public class AssetSyncEngineTest {
     }
 
     @Test
+    public void dirtyFlagIsClearedWhenHandledAndKeptWhenDeferred() {
+        featureMode = Mode.DRYRUN;
+        store.dirty.add(VM1);
+        engine.syncSome(Collections.singleton(VM1));
+        assertTrue("handled: flag cleared", store.dirty.isEmpty());
+        halo.incomplete = true;
+        store.dirty.add(VM2);
+        engine.syncSome(Collections.singleton(VM2));
+        assertEquals("deferred: flag kept", Collections.singletonList(VM2), store.dirty);
+    }
+
+    @Test
     public void missingAssetIsOrphanedAlertsAndIsRecreatedOnlyWhenAnAdminAsksForThatVm() {
         featureMode = Mode.LIVE;
         writer.mode = Mode.LIVE;

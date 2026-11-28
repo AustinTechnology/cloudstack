@@ -77,6 +77,7 @@ public class AssetSyncEngine {
     private final AssetLinkStore store;
     private final VmSource source;
     private final Supplier<AssetTypeMap> typeMap;
+    private Supplier<Instant> clock = Instant::now;
 
     public AssetSyncEngine(HaloClient client, HaloWriter writer, FeatureModes modes, CustomerMappingService mappings, HistoryService history, HaloAlerts alerts,
             HaloMetrics metrics, AssetLinkStore store, VmSource source, Supplier<AssetTypeMap> typeMap) {
@@ -90,6 +91,12 @@ public class AssetSyncEngine {
         this.store = store;
         this.source = source;
         this.typeMap = typeMap;
+    }
+
+    /** Overrides the clock used for mapping resolution (tests, and the dry-run evidence tool that evaluates the mapping as at its start date). */
+    public AssetSyncEngine withClock(Supplier<Instant> c) {
+        this.clock = c;
+        return this;
     }
 
     public Mode mode() {
@@ -124,7 +131,7 @@ public class AssetSyncEngine {
         }
         boolean providerOk = client.isConfigured();
         HaloAssetIndex idx = providerOk ? HaloAssetIndex.scan(client, tm.isConfigured() ? tm.assetTypeId : null) : HaloAssetIndex.notScanned();
-        Instant now = Instant.now();
+        Instant now = clock.get();
         SiteCache sites = new SiteCache();
         AssetPlanner.Resolver resolver = vm -> mappings.resolve(new ResourceRef(VmSnapshot.TYPE, vm.uuid, vm.domainId, vm.accountId, vm.projectUuid), now);
         List<PlanItem> items = AssetPlanner.plan(vms, true, resolver, providerOk ? sites : c -> null, tm, idx, links, now);
@@ -304,14 +311,22 @@ public class AssetSyncEngine {
         return summary(items);
     }
 
-    /** Syncs a set of VMs (dirty flags). Clears their dirty flag afterwards. */
+    /** Syncs a set of VMs (dirty flags). Clears the flag of every VM that was handled; a deferred or blocked VM stays dirty for the next run. */
     public String syncSome(Set<String> uuids) {
         List<PlanItem> items = plan(uuids, false);
         if (mode() != Mode.OFF) {
             apply(items, null);
         }
+        Set<String> deferred = new HashSet<>();
+        for (PlanItem p : items) {
+            if (p.action == Action.DEFERRED || p.blocked != null) {
+                deferred.add(p.resourceUuid);
+            }
+        }
         for (String u : uuids) {
-            store.clearDirty(VmSnapshot.TYPE, u);
+            if (!deferred.contains(u)) {
+                store.clearDirty(VmSnapshot.TYPE, u);
+            }
         }
         return summary(items);
     }
@@ -335,6 +350,6 @@ public class AssetSyncEngine {
 
     /** Resolution of one VM now, for the UI and for single-VM sync. */
     public Optional<Resolution> resolve(VmSnapshot vm) {
-        return mappings.resolve(new ResourceRef(VmSnapshot.TYPE, vm.uuid, vm.domainId, vm.accountId, vm.projectUuid), Instant.now());
+        return mappings.resolve(new ResourceRef(VmSnapshot.TYPE, vm.uuid, vm.domainId, vm.accountId, vm.projectUuid), clock.get());
     }
 }
