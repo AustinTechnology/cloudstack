@@ -76,3 +76,11 @@ Consumers of a lane SPI inject the list (`@Inject List<AssetLinks>`) and use the
 
 Build on dg-acs-build01 (never on a Mac): `-pl plugins/integrations/halopsa package` (checkstyle runs; the module adds no violations). Unit tests: the Halo client against
 a local stand-in serving P0-fixture shapes, mapping windows/precedence, call budget, modes, webhook verification, the Spring wiring.
+
+## Billing lane
+
+`org.apache.cloudstack.halopsa.billing` (design: `Docs/HaloPSA/DESIGN.md` section 15). SKU map (CloudStack meter to Halo catalogue item), monthly per-client aggregation from `cloud_usage` honouring the dated mapping per GMT usage day,
+quantity sync (subscription SKUs, quantity on the last usage day) and metered lines (average over the period) on **claimed** Halo recurring-invoice lines only, with the run lifecycle
+create (preview) > approve > apply (dry-run first) > readback, correction runs, History, and the exceptions (unmapped usage, VMs without CPU/memory) in the run totals. Key `halopsa.billing.mode` is `off` by default;
+a live apply is refused while `halopsa.billing.legacy.retired` is `false`. `billing.engine` has no CloudStack dependency; `tools/billing-preview/` runs it on a read-only export of production data.
+Seed SKUs: `tools/billing_sku_seed.json`.
