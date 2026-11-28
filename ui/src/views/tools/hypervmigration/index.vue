@@ -99,7 +99,7 @@ ok-text="Review plan"
       </template>
       <template v-else-if="wizardStep === 3">
         <div v-for="disk in form.disks" :key="disk.sourceDiskId" class="disk-row">
-          <span>{{ disk.label }} · {{ disk.sourceDiskId }} · {{ disk.path }}</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
+          <span>{{ disk.sourceDiskId }} · {{ disk.identity }} · {{ disk.sizeBytes }} bytes</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
           <a-select v-model:value="disk.choice" placeholder="Choose pool and offering"><a-select-option v-for="choice in storageChoices(disk)" :key="choice.id" :value="choice.id">{{ choice.storageId }} · {{ choice.offeringUuid }}</a-select-option></a-select>
         </div>
         <a-checkbox v-model:checked="form.pathsConfirmed">I checked each disk path and its destination.</a-checkbox>
@@ -119,7 +119,7 @@ ok-text="Review plan"
       <template v-else-if="wizardStep === 6">
         <div v-for="nic in form.nics" :key="nic.mac" class="disk-row">
           <span>{{ nic.mac }} · {{ nic.ip }} · VLAN {{ nic.vlan }}</span>
-          <a-select v-model:value="nic.targetBridge" placeholder="Target bridge"><a-select-option v-for="bridge in targetBridges" :key="bridge" :value="bridge">{{ bridge }}</a-select-option></a-select>
+          <span>Proxmox bridge: vmbr2 (MAC and VLAN are kept)</span>
           <a-input v-if="!selectedCandidate.inCloudStack" v-model:value="nic.networkUuid" placeholder="CloudStack network UUID" />
         </div>
         <a-checkbox v-model:checked="form.qgaEnabled">Use the Windows guest agent for boot checks.</a-checkbox>
@@ -135,7 +135,7 @@ ok-text="Review plan"
           <a-descriptions-item label="Source VM">{{ selectedCandidate?.name }} ({{ selectedCandidate?.sourceGuid }})</a-descriptions-item>
           <a-descriptions-item label="CloudStack state">{{ selectedCandidate?.inCloudStack ? `Managed · ${selectedCandidate.owner}` : 'Unmanaged; adoption required' }}</a-descriptions-item>
           <a-descriptions-item label="Target">{{ form.targetNode }} / VMID {{ form.targetVmid }}</a-descriptions-item>
-          <a-descriptions-item label="Sizing">{{ form.cpu }} vCPU · {{ form.memoryMiB }} MiB · {{ form.cpuType }}</a-descriptions-item>
+          <a-descriptions-item label="Sizing">{{ form.cpu }} vCPU · {{ form.memoryMiB }} MiB · Cascadelake-Server-v5</a-descriptions-item>
         </a-descriptions>
         <a-table row-key="sourceDiskId" :data-source="form.disks" :columns="diskReviewColumns" :pagination="false" />
         <a-alert v-if="planResult" type="info" show-icon message="Engine dry-run review" :description="JSON.stringify(planResult.review || planResult, null, 2)" />
@@ -217,7 +217,7 @@ export default {
       sourceColumns: [{ title: 'Source', dataIndex: 'name' }, { title: 'Seeds', key: 'seeds', customRender: ({ record }) => (record.seedHosts || []).join(', ') }, { title: 'Transport', dataIndex: 'transport' }, { title: 'TLS verified', dataIndex: 'tlsVerify' }, { title: 'Trust profile', dataIndex: 'trustProfile' }, { title: 'ID for vault setup', dataIndex: 'id' }, { title: 'Actions', key: 'actions' }],
       nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
       candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
-      jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
+      jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Worker', dataIndex: 'workerStatus' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
       adapterColumns: [{ title: 'Adapter', dataIndex: 'kind' }, { title: 'ID', dataIndex: 'guid' }, { title: 'MAC', dataIndex: 'mac' }, { title: 'IPv4 addresses', dataIndex: 'addresses' }],
       diskReviewColumns: [{ title: 'Disk', dataIndex: 'label' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'targetStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
     }
@@ -225,7 +225,7 @@ export default {
   computed: {
     inventoryHosts () { return this.nodes.find(n => n.id === this.inventoryNode)?.pinnedHostnames || [] },
     stepHelp () { return ['Which saved source and target node are you using?', 'Check the VM identity before choosing storage.', 'The VM reads its original disks over SMB. Until the final copy, all new writes land here.', 'Check each source path. Only a verified pool and offering in the same tier can be selected.', 'If you are unsure whether a VirtIO driver is installed, leave it off.', 'How much CPU and memory should the VM have?', 'Check where each adapter connects and how the guest will get its address.', 'Choose an unused VM number. The resource pool is optional.', 'Review the dry run. Creating a job does not start cutover.'][this.wizardStep] },
-    canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
+    canCreateJob () { return Boolean(this.planResult?.digest) && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge)  }
   },
   mounted () { this.loadSources(); this.loadNodes(); this.loadJobs(); this.startPolling() },
   beforeUnmount () { this.stopPolling() },
@@ -262,13 +262,25 @@ export default {
     },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
-    resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
-    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId, hostid: this.form.targetNode }); const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.temporaryStorage = data.temporaryStorage || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
-    storageChoices (disk) { return (disk.choices || []).filter(choice => choice.tier === disk.storageTier && this.targetStorages.some(pool => pool.uuid === choice.poolUuid)) },
+    resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.temporaryStorage = []; this.form.tempStorage = undefined; for (const d of this.form.disks) d.choice = undefined; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
+    async loadTargets () { const nodeaccessid = this.form.nodeAccessId; const hostid = this.form.targetNode; this.form.tempStorage = undefined; this.targetStorages = []; this.temporaryStorage = []; this.planResult = null; for (const d of this.form.disks) d.choice = undefined; const r = await this.api('listHyperVMigrationTargets', { nodeaccessid, hostid }); if (nodeaccessid !== this.form.nodeAccessId || hostid !== this.form.targetNode) return; const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.temporaryStorage = data.temporaryStorage || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
+    storageChoices (disk) {
+      return this.targetStorages.filter(pool => pool.tier === disk.storageTier && pool.storageId !== this.form.tempStorage && pool.freeBytes >= disk.sizeBytes)
+        .flatMap(pool => (pool.offerings || []).filter(o => o.custom || o.bytes === disk.sizeBytes).map(o => ({ id: `${pool.uuid}/${o.uuid}`, storageId: pool.storageId, offeringUuid: o.uuid })))
+    },
     beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { targetName: candidate.name, nodeAccessId: this.inventoryNode, qgaEnabled: false, restoreIp: false, storageVirtio: false, networkVirtio: false, windowsReady: false, pathsConfirmed: false, balloon: false, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.resetTarget(); this.planOpen = true },
     async nextStep () { if (this.wizardStep === 0 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
-    async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
-    async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = r; if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
+    planParams (dryrun) {
+      const f = this.form
+      const fields = ['cpu', 'memoryMiB', 'balloon', 'os', 'targetName', 'targetVmid', 'tempStorage', 'qgaEnabled', 'restoreIp', 'networkVirtio', 'storageVirtio', 'windowsReady', 'pathsConfirmed', 'owner', 'offering', 'template']
+      const answers = Object.fromEntries(fields.filter(k => f[k] !== undefined).map(k => [k, f[k]]))
+      answers.resourcePool = f.resourcePool || null
+      answers.diskChoices = Object.fromEntries(f.disks.map(d => [d.sourceDiskId, d.choice]))
+      answers.networkChoices = Object.fromEntries(f.nics.map(n => [n.mac, n.networkUuid]))
+      return { source: f.sourceId, sourcevmguid: f.sourceGuid, nodeaccessid: f.nodeAccessId, hostid: f.targetNode, answers: JSON.stringify(answers), dryrun, ...(dryrun ? {} : { digest: this.planResult.digest }) }
+    },
+    async reviewPlan () { this.planResult = null; this.saving = true; try { const r = await this.api('createHyperVMigrationJob', this.planParams(true)); this.planResult = r.plan || r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
+    async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', this.planParams(false)); this.planOpen = false; this.planResult = null; await this.loadJobs(); const j = r.plan || r; if (j.id) await this.openJob(j) } catch (e) { this.planResult = null; this.planOpen = false; await this.loadJobs(); this.$message.error('The job was not confirmed. Check Jobs and History before doing anything else. Do not repeat the request.') } finally { this.saving = false } },
     async openJob (job) {
       this.activeJob = job
       this.decision = null
@@ -283,7 +295,7 @@ export default {
       if (!id) return
       const serial = ++this.jobRead
       await this.run(async () => {
-        const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: id }), this.api('listHyperVMigrationJobEvents', { job: id })])
+        const [j, d, h] = await Promise.all([this.api('listHyperVMigrationJobs', { id, includearchived: true }), this.api('getHyperVMigrationDecision', { job: id }).catch(() => ({})), this.api('listHyperVMigrationJobEvents', { job: id })])
         if (serial !== this.jobRead || !this.jobOpen || this.activeJob?.id !== id) return
         const job = (j.job || []).find(item => item.id === id)
         const decision = d.decision || d
