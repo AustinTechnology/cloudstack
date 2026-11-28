@@ -1,0 +1,60 @@
+-- Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements.
+-- Isolated plugin schema. Apply once during plugin installation; intentionally not part of upstream upgrades.
+CREATE TABLE IF NOT EXISTS `hvmig_source` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `cluster_name` varchar(255) NOT NULL,
+  `seed_hosts` text NOT NULL,
+  `transport` varchar(32) NOT NULL DEFAULT 'NTLM',
+  `tls_verify` tinyint(1) NOT NULL DEFAULT 1,
+  `credential_ref` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  `removed` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`), UNIQUE KEY `i_hvmig_source__uuid` (`uuid`), UNIQUE KEY `i_hvmig_source__name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `hvmig_node_access` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `cluster_uuid` varchar(40) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `ssh_user` varchar(128) NOT NULL,
+  `credential_ref` varchar(255) NOT NULL,
+  `engine_sha256` char(64) NOT NULL,
+  `pinned_host_keys` mediumtext NOT NULL,
+  `created` datetime NOT NULL,
+  `removed` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`), UNIQUE KEY `i_hvmig_node__uuid` (`uuid`), UNIQUE KEY `i_hvmig_node__cluster` (`cluster_uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `hvmig_job` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(40) NOT NULL,
+  `engine_job_id` varchar(64) NOT NULL,
+  `source_id` bigint unsigned NOT NULL,
+  `node_id` bigint unsigned NOT NULL,
+  `source_vm_guid` varchar(128) NOT NULL,
+  `cloudstack_vm_id` bigint unsigned DEFAULT NULL,
+  `target_cluster_uuid` varchar(40) NOT NULL,
+  `target_node` varchar(255) NOT NULL,
+  `target_vmid` int unsigned DEFAULT NULL,
+  `phase` varchar(64) NOT NULL,
+  `pending_decision` varchar(128) DEFAULT NULL,
+  `revision` bigint unsigned NOT NULL DEFAULT 0,
+  `archived` tinyint(1) NOT NULL DEFAULT 0,
+  `created_by` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  `updated` datetime NOT NULL,
+  PRIMARY KEY (`id`), UNIQUE KEY `i_hvmig_job__uuid` (`uuid`), UNIQUE KEY `i_hvmig_job__engine` (`node_id`,`engine_job_id`), KEY `i_hvmig_job__active` (`archived`,`updated`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS `hvmig_job_event` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `job_id` bigint unsigned NOT NULL,
+  `event_type` varchar(64) NOT NULL,
+  `description` text NOT NULL,
+  `username` varchar(255) NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`), KEY `i_hvmig_event__job_time` (`job_id`,`created`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;

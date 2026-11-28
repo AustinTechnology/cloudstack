@@ -199,6 +199,13 @@ export default {
       ]
     },
     {
+      name: 'hypervmigration',
+      title: 'Hyper-V Migration',
+      icon: 'swap-outlined',
+      permission: ['listHyperVMigrationJobs'],
+      component: () => import('@/views/tools/hypervmigration/index.vue')
+    },
+    {
       name: 'webhookdeliveries',
       title: 'label.webhook.deliveries',
       icon: 'gateway-outlined',
