@@ -1,1 +1,0 @@
-{"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a":{"hosts":["hv01.example.test","hv02.example.test"],"transport":"ntlm","tls":{"verify":true,"trust_profile":"trust-profile-01"}}}

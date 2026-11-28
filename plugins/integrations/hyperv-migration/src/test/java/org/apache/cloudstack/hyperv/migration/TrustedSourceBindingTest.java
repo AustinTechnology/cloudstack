@@ -44,7 +44,8 @@ public class TrustedSourceBindingTest {
             return record(id);
         });
         assertEquals(1, lookups.get());
-        assertEquals(Map.of("source_id", SOURCE), args);
+        assertEquals(Map.of("source_id", SOURCE, "hosts", List.of("hv01.example.test", "hv02.example.test"),
+                "transport", "ntlm", "tls", Map.of("verify", true, "trust_profile", "trust-profile-01")), args);
         assertFalse(args.toString().contains("password"));
     }
 

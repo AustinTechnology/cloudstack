@@ -83,13 +83,15 @@ public final class TrustedSourceBinding {
         if (!source.configured()) {
             throw new IllegalStateException("Saved source credentials are not configured");
         }
-        return Map.of("source_id", source.uuid());
+        return Map.of("source_id", source.uuid(), "hosts", source.enrolledHosts(),
+                "transport", source.transport().name().toLowerCase(java.util.Locale.ROOT),
+                "tls", Map.of("verify", true, "trust_profile", source.trustProfile()));
     }
 
     public static void validateRecord(SourceRecord source) {
         if (source == null || !isUuid(source.uuid()) || source.name() == null || source.name().isBlank()
                 || source.enrolledHosts().isEmpty() || source.transport() == null
-                || source.trustProfile() == null || source.trustProfile().isBlank()
+                || source.trustProfile() == null || !source.trustProfile().matches("[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
                 || !expectedCredentialReference(source.uuid()).equals(source.credentialReference())) {
             throw new IllegalArgumentException("Invalid saved source configuration");
         }
