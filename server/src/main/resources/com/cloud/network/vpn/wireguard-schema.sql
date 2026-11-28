@@ -21,3 +21,5 @@ CALL `cloud`.`IDEMPOTENT_ADD_COLUMN`('`cloud`.`remote_access_vpn`', '`vpn_type`'
 CALL `cloud`.`IDEMPOTENT_ADD_COLUMN`('`cloud`.`remote_access_vpn`', '`public_key`', 'varchar(64) DEFAULT NULL COMMENT ''WireGuard server public key''');
 CALL `cloud`.`IDEMPOTENT_ADD_COLUMN`('`cloud`.`vpn_users`', '`public_key`', 'varchar(64) DEFAULT NULL COMMENT ''WireGuard user public key''');
 CALL `cloud`.`IDEMPOTENT_ADD_COLUMN`('`cloud`.`vpn_users`', '`tunnel_index`', 'int unsigned DEFAULT NULL COMMENT ''WireGuard slot in the VPN client range''');
+-- getVpnUserConfig is allowed wherever addVpnUser is (default and custom roles), once.
+INSERT INTO `cloud`.`role_permissions` (`uuid`, `role_id`, `rule`, `permission`, `sort_order`) SELECT UUID(), p.`role_id`, 'getVpnUserConfig', 'ALLOW', p.`sort_order` FROM `cloud`.`role_permissions` p WHERE p.`rule` = 'addVpnUser' AND p.`permission` = 'ALLOW' AND NOT EXISTS (SELECT 1 FROM `cloud`.`role_permissions` q WHERE q.`role_id` = p.`role_id` AND q.`rule` = 'getVpnUserConfig');
