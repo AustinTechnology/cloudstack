@@ -1,0 +1,123 @@
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements. See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership. The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package org.apache.cloudstack.hyperv.migration;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.apache.cloudstack.framework.extensions.credentials.ResolvedCredential;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
+import org.apache.sshd.client.channel.ClientChannel;
+import org.apache.sshd.client.channel.ClientChannelEvent;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.NamedResource;
+import org.apache.sshd.common.config.keys.FilePasswordProvider;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.common.util.security.SecurityUtils;
+
+/** Internal transport only. Never pass API argument maps directly to the engine. */
+final class PinnedMigrationTransport implements MigrationNodeTransport {
+    static final String COMMAND = "/usr/local/sbin/hvmigrate-api";
+    private static final int REQUEST_LIMIT = 65536;
+    private static final int RESPONSE_LIMIT = 4 * 1024 * 1024; // Batched inventory carries per-disk and NIC detail.
+    private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    @Override
+    public Map<String, Object> request(NodeTarget target, Map<String, Object> request, MigrationCredentialVault vault) throws IOException {
+        return exchange(target, request, vault::ssh);
+    }
+
+    @FunctionalInterface
+    interface IdentitySource { ResolvedCredential open(UUID cluster) throws Exception; }
+
+    Map<String, Object> exchange(NodeTarget target, Map<String, Object> request, IdentitySource identitySource) throws IOException {
+        if (!COMMAND.equals(target.fixedCommand()) || !Integer.valueOf(1).equals(request.get("version"))
+                || !Set.of("capabilities", "inventory", "targets", "plan", "jobs", "job", "archive", "restore").contains(request.get("op"))) {
+            throw new IOException("Unsupported migration operation");
+        }
+        byte[] wire = null;
+        try (SshClient client = SshClient.setUpDefaultClient()) {
+            client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+            client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+            client.setAgentFactory(null);
+            client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
+            client.setServerKeyVerifier((session, address, key) -> target.pinnedHostKey().equals(PublicKeyEntry.toString(key)));
+            client.start();
+            try (ClientSession session = client.connect(target.sshUser(), target.hostname(), target.port()).verify(5000).getSession()) {
+                try (ResolvedCredential identity = identitySource.open(UUID.fromString(target.credentialReference()))) {
+                    identity.useSecret(chars -> {
+                        ByteBuffer bytes = StandardCharsets.UTF_8.encode(CharBuffer.wrap(chars));
+                        try {
+                            ByteArrayInputStream input = new ByteArrayInputStream(bytes.array(), bytes.arrayOffset(), bytes.remaining());
+                            for (KeyPair key : SecurityUtils.loadKeyPairIdentities(session, NamedResource.ofName("migration-key"), input, FilePasswordProvider.EMPTY)) {
+                                session.addPublicKeyIdentity(key);
+                            }
+                        } finally { Arrays.fill(bytes.array(), (byte) 0); }
+                    });
+                }
+                session.auth().verify(5000);
+                wire = JSON.writeValueAsBytes(request);
+                if (wire.length > REQUEST_LIMIT) { throw new IOException(); }
+                try (ClientChannel channel = session.createExecChannel(COMMAND)) {
+                    ByteArrayOutputStream response = new ByteArrayOutputStream();
+                    channel.setOut(new OutputStream() {
+                        @Override public void write(int b) throws IOException {
+                            if (response.size() >= RESPONSE_LIMIT) { throw new IOException(); }
+                            response.write(b);
+                        }
+                        @Override public void write(byte[] b, int off, int len) throws IOException {
+                            if (len > RESPONSE_LIMIT - response.size()) { throw new IOException(); }
+                            response.write(b, off, len);
+                        }
+                    });
+                    channel.setErr(OutputStream.nullOutputStream());
+                    channel.setIn(new ByteArrayInputStream(wire));
+                    channel.open().verify(5000);
+                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), Set.of("inventory", "plan").contains(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)
+                            || !Integer.valueOf(0).equals(channel.getExitStatus())) { throw new IOException(); }
+                    Map<String, Object> result = JSON.readValue(response.toByteArray(), new TypeReference<Map<String, Object>>() { });
+                    if (!Integer.valueOf(1).equals(result.get("version")) || !Boolean.TRUE.equals(result.get("ok"))
+                            || !(result.get("result") instanceof Map)) { throw new IOException(); }
+                    return result;
+                }
+            }
+        } catch (Exception e) {
+            // Never include JSON, parser diagnostics, SSH output, vault material, or provider messages.
+            throw new IOException("Node request failed. Check the saved pin, credentials and engine status before retrying.");
+        } finally {
+            if (wire != null) { Arrays.fill(wire, (byte) 0); }
+        }
+    }
+}

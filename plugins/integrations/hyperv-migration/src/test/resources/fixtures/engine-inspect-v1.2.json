@@ -1,0 +1,53 @@
+{
+ "ok": true,
+ "result": {
+  "blockers": [],
+  "eligible": true,
+  "source_id": "7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",
+  "vm": {
+   "cpu_count": 2,
+   "disks": [
+    {
+     "controller_location": 0,
+     "controller_number": 0,
+     "controller_type": "IDE",
+     "differencing": false,
+     "disk_id": "IDE:0:0",
+     "format": "VHDX",
+     "identity": "b5644097-5070-448b-9498-ed60c3c3c230",
+     "parent_path": null,
+     "path": "C:\\VMs\\test.vhdx",
+     "shared": false,
+     "size_bytes": 1073741824,
+     "vhd_type": "Dynamic"
+    }
+   ],
+   "generation": 1,
+   "host": "hv01.example.test",
+   "memory": {
+    "dynamic": false,
+    "maximum_bytes": 2147483648,
+    "minimum_bytes": 1073741824,
+    "startup_bytes": 1073741824
+   },
+   "name": "test-vm",
+   "nics": [
+    {
+     "allowed_vlans": [],
+     "connected": true,
+     "guest_ips": [],
+     "mac": "00155D010203",
+     "name": "NIC",
+     "native_vlan": 0,
+     "nic_id": "nic0",
+     "switch": "LAN",
+     "vlan_id": 123,
+     "vlan_mode": "Access"
+    }
+   ],
+   "state": "Running",
+   "vm_id": "8a18fc76-1732-49fd-b157-c276c927ec76"
+  }
+ },
+ "version": 1
+}

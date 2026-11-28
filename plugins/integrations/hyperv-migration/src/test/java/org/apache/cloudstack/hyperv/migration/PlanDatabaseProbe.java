@@ -1,0 +1,63 @@
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements. See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership. The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+package org.apache.cloudstack.hyperv.migration;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/** Explicit disposable-database smoke check, not part of the default unit suite. */
+public final class PlanDatabaseProbe {
+    private PlanDatabaseProbe() { }
+    private static String resource(String path) throws Exception {
+        try(var in=PlanDatabaseProbe.class.getResourceAsStream(path)) { return new String(in.readAllBytes(),StandardCharsets.UTF_8); }
+    }
+    public static void main(String[] args) throws Exception {
+        int port=Integer.parseInt(args[0]); if(port<1024 || port>65535) { throw new IllegalArgumentException(); }
+        try(var c=DriverManager.getConnection("jdbc:mysql://127.0.0.1:"+port+"/hvmig_synthetic", "root", ""); var s=c.createStatement()) {
+            for(String script:List.of("schema.sql","schema.sql","/fixtures/plan-database.sql")) {
+                for(String statement:resource(script).replaceAll("(?m)^--.*$","").split(";")) { if(!statement.isBlank()) {s.execute(statement);} }
+            }
+            Map<?,?> envelope=new ObjectMapper().readValue(resource("/fixtures/engine-inspect-v1.2.json"),Map.class);
+            Map<?,?> detail=(Map<?,?>)((Map<?,?>)envelope.get("result")).get("vm");
+            // The packaged fixture's local VHDX lacks a CloudStack CSV identity. Simulate a verified CSV source.
+            Map disk=(Map)((List<?>)detail.get("disks")).get(0); disk.put("path","C:\\ClusterStorage\\vDisk1\\Test\\root.vhdx");
+            CandidateResponse vm=new CandidateResponse(); vm.inCloudStack=true;vm.sourceGuid=(String)detail.get("vm_id");vm.cloudStackVmId="00000000-0000-0000-0000-000000000004";vm.accountUuid="00000000-0000-0000-0000-000000000001";vm.serviceOfferingUuid="00000000-0000-0000-0000-000000000002";
+            CandidateDetails.join(c,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,detail); assertEquals("00000000-0000-0000-0000-000000000007",vm.disks.get(0).get("volumeUuid"));assertEquals("00000000-0000-0000-0000-000000000008",vm.nics.get(0).get("networkUuid"));
+            assertThrows(IllegalArgumentException.class,()->TargetCatalog.sourceTier(c,1,"other-raw-tag"));
+            var offerings=TargetCatalog.offerings(c,1,TargetCatalog.poolTier(c,1)); assertEquals(1,offerings.size());
+            TargetResponse target=new TargetResponse(); target.bridges=List.of("vmbr2");target.temporaryStorage=List.of("temp");target.storages=List.of(Map.of("uuid","00000000-0000-0000-0000-000000000005","storageId","rbd","tier","STANDARD_SSD","freeBytes",4294967296L,"offerings",offerings));
+            Map<String,Object> a=new HashMap<>(Map.of("tempStorage","temp","targetName","test-vm","targetVmid",900,"cpu",2,"memoryMiB",1024,"os","win10","networkChoices",Map.of("00155d010203","00000000-0000-0000-0000-000000000008"),"diskChoices",Map.of("IDE:0:0","00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000006")));
+            for(String field:List.of("balloon","qgaEnabled","restoreIp","networkVirtio","storageVirtio","windowsReady","pathsConfirmed")) { a.put(field,false); }
+            a.put("pathsConfirmed",true);a.put("windowsReady",true);var frozen=PlanCatalog.placement(c,vm,a,"00000000-0000-0000-0000-000000000003");
+            var wire=PlanCatalog.answers(vm,target,a,UUID.fromString("00000000-0000-0000-0000-00000000000b"),frozen); assertEquals(List.of(Map.of("disk_id","IDE:0:0","source_tier","Standard SSD","destination_tier","Standard SSD","destination_storage","rbd")),wire.get("disk_tiers"));
+            var wireFixture=new ObjectMapper().readValue(resource("/fixtures/synthetic-inventory-request.json"),Map.class);
+            Map binding=(Map)wireFixture.get("args"); var preview=PlanCatalog.engineArgs(binding,vm.sourceGuid,wire);
+            java.nio.file.Files.writeString(java.nio.file.Path.of("target/synthetic-plan-args.json"),new ObjectMapper().writeValueAsString(preview));
+            s.execute("UPDATE networks SET account_id=2"); assertThrows(IllegalArgumentException.class,()->PlanCatalog.placement(c,vm,a,"00000000-0000-0000-0000-000000000003"));
+            String first=UUID.randomUUID().toString(); PlanCatalog.reserve(c,first,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,"00000000-0000-0000-0000-00000000000a","00000000-0000-0000-0000-000000000003",900,new ObjectMapper().writeValueAsString(frozen),"synthetic");
+            assertThrows(java.sql.SQLException.class,()->PlanCatalog.reserve(c,UUID.randomUUID().toString(),"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,"00000000-0000-0000-0000-00000000000a","00000000-0000-0000-0000-000000000003",900,"{}","synthetic"));
+            assertEquals("create_unconfirmed",PlanCatalog.query(c,"SELECT phase FROM hvmig_job WHERE uuid=?",first));assertEquals("1",PlanCatalog.query(c,"SELECT COUNT(*) FROM hvmig_job_event"));
+            System.out.println("PASS: repeated schema, managed disk/NIC joins, exact tier and offerings, tenant denial, durable ambiguous claim, duplicate refusal");
+        }
+    }
+}

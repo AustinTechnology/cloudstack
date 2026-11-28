@@ -82,7 +82,7 @@ public class ExtensionResourceResponse extends BaseResponse {
     }
 
     public void setDetails(Map<String, String> details) {
-        this.details = details;
+        this.details = ExtensionDetailMasker.mask(details);
     }
 
     public Date getCreated() {

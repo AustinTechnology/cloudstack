@@ -1,0 +1,11 @@
+<!-- Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-3.0.xsd">
+    <bean id="hyperVMigrationSourceCatalog" class="org.apache.cloudstack.hyperv.migration.SourceCatalog" />
+    <bean id="hyperVMigrationNodeCatalog" class="org.apache.cloudstack.hyperv.migration.NodeCatalog" />
+    <bean id="hyperVMigrationJobs" class="org.apache.cloudstack.hyperv.migration.JobCatalog" init-method="start" destroy-method="stop" />
+    <bean id="hyperVMigrationCandidates" class="org.apache.cloudstack.hyperv.migration.CandidateCatalog" />
+    <bean id="hyperVMigrationTargets" class="org.apache.cloudstack.hyperv.migration.TargetCatalog" />
+    <bean id="hyperVMigrationPlans" class="org.apache.cloudstack.hyperv.migration.PlanCatalog" />
+</beans>

@@ -697,6 +697,11 @@
             <artifactId>cloud-plugin-integrations-site-connections</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.apache.cloudstack</groupId>
+            <artifactId>cloud-plugin-integrations-hyperv-migration</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
     </dependencies>
     <build>
