@@ -328,17 +328,16 @@ public class SnapshotDataStoreDaoImpl extends GenericDaoBase<SnapshotDataStoreVO
     protected SnapshotDataStoreVO findOldestOrLatestSnapshotForVolume(long volumeId, DataStoreRole role, boolean oldest) {
         String order = oldest ? "ASC" : "DESC";
 
-        try (TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn()) {
-            try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(String.format(FIND_OLDEST_OR_LATEST_SNAPSHOT, order))) {
-                preparedStatement.setString(1, role.toString());
-                preparedStatement.setLong(2, volumeId);
+        TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn();
+        try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(String.format(FIND_OLDEST_OR_LATEST_SNAPSHOT, order))) {
+            preparedStatement.setString(1, role.toString());
+            preparedStatement.setLong(2, volumeId);
 
-                try (ResultSet resultSet = preparedStatement.executeQuery()) {
-                    if (resultSet.next()) {
-                        long storeId = resultSet.getLong(1);
-                        long snapshotId = resultSet.getLong(3);
-                        return findByStoreSnapshot(role, storeId, snapshotId);
-                    }
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                if (resultSet.next()) {
+                    long storeId = resultSet.getLong(1);
+                    long snapshotId = resultSet.getLong(3);
+                    return findByStoreSnapshot(role, storeId, snapshotId);
                 }
             }
         } catch (SQLException e) {
@@ -413,15 +412,14 @@ public class SnapshotDataStoreDaoImpl extends GenericDaoBase<SnapshotDataStoreVO
 
     @Override
     public SnapshotDataStoreVO findOneBySnapshotId(long snapshotId, long zoneId) {
-        try (TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn()) {
-            try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(FIND_SNAPSHOT_IN_ZONE)) {
-                preparedStatement.setLong(1, snapshotId);
-                preparedStatement.setLong(2, zoneId);
+        TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn();
+        try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(FIND_SNAPSHOT_IN_ZONE)) {
+            preparedStatement.setLong(1, snapshotId);
+            preparedStatement.setLong(2, zoneId);
 
-                try (ResultSet resultSet = preparedStatement.executeQuery()) {
-                    if (resultSet.next()) {
-                        return toEntityBean(resultSet, false);
-                    }
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                if (resultSet.next()) {
+                    return toEntityBean(resultSet, false);
                 }
             }
         } catch (SQLException e) {
@@ -775,14 +773,13 @@ public class SnapshotDataStoreDaoImpl extends GenericDaoBase<SnapshotDataStoreVO
     @Override
     public long getSnapshotsPhysicalSizeOnPrimaryStorageByAccountId(long accountId) {
         long snapshotsPhysicalSize = 0;
-        try (TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn()) {
-            try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(GET_PHYSICAL_SIZE_OF_SNAPSHOTS_ON_PRIMARY_BY_ACCOUNT)) {
-                preparedStatement.setLong(1, accountId);
+        TransactionLegacy transactionLegacy = TransactionLegacy.currentTxn();
+        try (PreparedStatement preparedStatement = transactionLegacy.prepareStatement(GET_PHYSICAL_SIZE_OF_SNAPSHOTS_ON_PRIMARY_BY_ACCOUNT)) {
+            preparedStatement.setLong(1, accountId);
 
-                try (ResultSet resultSet = preparedStatement.executeQuery()) {
-                    if (resultSet.next()) {
-                        snapshotsPhysicalSize = resultSet.getLong(1);
-                    }
+            try (ResultSet resultSet = preparedStatement.executeQuery()) {
+                if (resultSet.next()) {
+                    snapshotsPhysicalSize = resultSet.getLong(1);
                 }
             }
         } catch (SQLException e) {

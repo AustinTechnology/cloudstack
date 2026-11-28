@@ -859,12 +859,11 @@ public class VolumeDaoImpl extends GenericDaoBase<VolumeVO, Long> implements Vol
 
     @Override
     public void updateDiskOffering(long volumeId, long diskOfferingId) {
-        try (TransactionLegacy txn = TransactionLegacy.currentTxn();
-                PreparedStatement pstmt = txn.prepareAutoCloseStatement(sqlUpdateDiskOffering)) {
+        TransactionLegacy txn = TransactionLegacy.currentTxn();
+        try (PreparedStatement pstmt = txn.prepareAutoCloseStatement(sqlUpdateDiskOffering)) {
             pstmt.setLong(1, diskOfferingId);
             pstmt.setLong(2, volumeId);
             pstmt.executeUpdate();
-            txn.commit();
         } catch (SQLException e) {
             throw new CloudRuntimeException(e);
         }
