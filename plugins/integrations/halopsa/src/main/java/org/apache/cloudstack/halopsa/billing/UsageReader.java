@@ -127,9 +127,16 @@ public class UsageReader {
         T run(Connection c) throws SQLException;
     }
 
+    /**
+     * A standalone connection to the usage database. {@code TransactionLegacy.open(USAGE_DB)} would switch the thread's current transaction to the
+     * usage database and leave it there, so the next DAO call of the billing thread (a domain lookup in the mapping service) would read the wrong schema.
+     */
     private static <T> T usage(UsageBody<T> body) {
-        try (TransactionLegacy txn = TransactionLegacy.open(TransactionLegacy.USAGE_DB)) {
-            return body.run(txn.getConnection());
+        try (Connection c = TransactionLegacy.getStandaloneUsageConnection()) {
+            if (c == null) {
+                throw new CloudRuntimeException("Usage database: no connection available");
+            }
+            return body.run(c);
         } catch (SQLException e) {
             throw new CloudRuntimeException("Usage database: " + e.getMessage(), e);
         }

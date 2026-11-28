@@ -357,7 +357,8 @@ public class StepRunner {
             VmInfo existing = null;
             if (found.isPresent() && !found.get().isGone()) {
                 existing = found.get();
-                if (existing.isUp()) {
+                // only a Running VM counts as deployed: a Stopped one with this key is a start that a restart cancelled, and submitDeployVm refuses it
+                if ("Running".equals(existing.state)) {
                     d.hist(o, "Step", "VM " + str(p, "name") + " already exists (" + existing.state + "): reused", userId);
                     return done(j, "vm", existing.uuid);
                 }
