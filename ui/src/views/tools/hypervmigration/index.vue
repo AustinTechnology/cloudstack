@@ -81,44 +81,54 @@ ok-text="Review plan"
       </a-steps>
       <a-alert type="info" show-icon :message="stepHelp" style="margin-bottom: 16px" />
       <template v-if="wizardStep === 0">
-        <a-form-item label="Proxmox target cluster"><a-select v-model:value="form.nodeAccessId" @change="resetTarget"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
+        <p>Source: {{ sources.find(item => item.id === sourceId)?.name }}. Only the saved hosts can receive its credentials.</p>
+        <a-form-item label="Target cluster"><a-select v-model:value="form.nodeAccessId" @change="resetTarget"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
+        <a-form-item label="Pinned target node"><a-select v-model:value="form.targetNode" @change="loadTargets"><a-select-option v-for="n in targetNodes" :key="n" :value="n">{{ n }}</a-select-option></a-select></a-form-item>
       </template>
       <template v-else-if="wizardStep === 1">
-        <a-form-item label="Target node"><a-select v-model:value="form.targetNode" @change="loadTargets"><a-select-option v-for="n in targetNodes" :key="n" :value="n">{{ n }}</a-select-option></a-select></a-form-item>
+        <p>{{ selectedCandidate.name }} · {{ selectedCandidate.sourceGuid }}</p>
+        <p v-if="selectedCandidate.inCloudStack">Keep the existing record and owner: {{ selectedCandidate.owner }}.</p>
+        <template v-else>
+          <a-form-item label="Owner account UUID"><a-input v-model:value="form.owner" /></a-form-item>
+          <a-form-item label="Service offering UUID"><a-input v-model:value="form.offering" /></a-form-item>
+          <a-form-item label="Template UUID"><a-input v-model:value="form.template" /></a-form-item>
+        </template>
       </template>
       <template v-else-if="wizardStep === 2">
-        <a-form-item label="VMID"><a-input-number v-model:value="form.targetVmid" :min="100" /></a-form-item>
+        <a-form-item label="Temporary overlay storage"><a-select v-model:value="form.tempStorage"><a-select-option v-for="storage in temporaryStorage" :key="storage" :value="storage">{{ storage }}</a-select-option></a-select></a-form-item>
       </template>
       <template v-else-if="wizardStep === 3">
-        <a-form-item label="vCPU"><a-input-number v-model:value="form.cpu" :min="1" /></a-form-item>
-        <a-alert v-if="form.cpu < selectedCandidate.cpu" type="warning" message="This is fewer processors than the source has." />
+        <div v-for="disk in form.disks" :key="disk.sourceDiskId" class="disk-row">
+          <span>{{ disk.label }} · {{ disk.sourceDiskId }} · {{ disk.path }}</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
+          <a-select v-model:value="disk.choice" placeholder="Choose pool and offering"><a-select-option v-for="choice in storageChoices(disk)" :key="choice.id" :value="choice.id">{{ choice.storageId }} · {{ choice.offeringUuid }}</a-select-option></a-select>
+        </div>
+        <a-checkbox v-model:checked="form.pathsConfirmed">I checked each disk path and its destination.</a-checkbox>
       </template>
       <template v-else-if="wizardStep === 4">
-        <a-form-item label="Memory (MiB)"><a-input-number v-model:value="form.memoryMiB" :min="128" /></a-form-item>
-        <a-form-item label="CPU type"><a-input v-model:value="form.cpuType" /></a-form-item>
-        <a-form-item label="Ballooning (MiB; 0 disables)"><a-input-number v-model:value="form.balloonMiB" :min="0" /></a-form-item>
+        <a-form-item label="Guest operating system"><a-select v-model:value="form.os" :options="[{value: 'win11', label: 'Windows 11 / Server 2022 or newer'}, {value: 'win10', label: 'Windows 10 / Server 2016–2019'}, {value: 'l26', label: 'Linux'}]" /></a-form-item>
+        <a-checkbox v-model:checked="form.storageVirtio">The guest already has the VirtIO SCSI driver.</a-checkbox>
+        <a-checkbox v-model:checked="form.networkVirtio">The guest already has the VirtIO network driver.</a-checkbox>
+        <a-checkbox v-if="form.os?.startsWith('win')" v-model:checked="form.windowsReady">BitLocker is off or suspended, the recovery key is held, and this guest has no shared disks or guest cluster.</a-checkbox>
       </template>
       <template v-else-if="wizardStep === 5">
-        <a-alert type="warning" show-icon message="The source tags determine the tier. If a disk has no single tier, fix its tags before continuing." />
-        <div v-for="disk in form.disks" :key="disk.sourceDiskId" class="disk-row">
-          <strong>{{ disk.label }}</strong> ({{ disk.sizeBytes }} bytes)
-          <span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
-          <a-select v-model:value="disk.targetStorage" placeholder="Select eligible target pool"><a-select-option v-for="pool in storageChoices(disk)" :key="pool.uuid" :value="pool.uuid">{{ pool.name }} · {{ pool.tier }}</a-select-option></a-select>
-          <a-alert v-if="!disk.storageTier || !disk.targetStorage" type="error" message="Disk tier and target pool are required" />
-        </div>
+        <a-form-item label="vCPU"><a-input-number v-model:value="form.cpu" :min="2" :step="2" /></a-form-item>
+        <a-form-item label="Memory (MiB)"><a-input-number v-model:value="form.memoryMiB" :min="1024" :step="1024" /></a-form-item>
+        <a-checkbox v-model:checked="form.balloon">Enable memory ballooning</a-checkbox>
+        <a-alert v-if="form.cpu < selectedCandidate.cpu || form.memoryMiB * 1048576 < selectedCandidate.memoryBytes" type="warning" message="This gives the VM less CPU or memory than it has on Hyper-V." />
       </template>
       <template v-else-if="wizardStep === 6">
-        <div v-for="(nic, index) in form.nics" :key="nic.mac || index" class="disk-row">
-          <strong>{{ nic.label || `NIC ${index + 1}` }}</strong> · MAC {{ nic.mac }} · IP {{ nic.ip || '—' }}
+        <div v-for="nic in form.nics" :key="nic.mac" class="disk-row">
+          <span>{{ nic.mac }} · {{ nic.ip }} · VLAN {{ nic.vlan }}</span>
           <a-select v-model:value="nic.targetBridge" placeholder="Target bridge"><a-select-option v-for="bridge in targetBridges" :key="bridge" :value="bridge">{{ bridge }}</a-select-option></a-select>
-          <a-input v-model:value="nic.vlan" placeholder="VLAN (optional)" />
+          <a-input v-if="!selectedCandidate.inCloudStack" v-model:value="nic.networkUuid" placeholder="CloudStack network UUID" />
         </div>
+        <a-checkbox v-model:checked="form.qgaEnabled">Use the Windows guest agent for boot checks.</a-checkbox>
+        <a-checkbox v-model:checked="form.restoreIp" :disabled="!form.qgaEnabled">Review the old IP settings after boot. Restart is a separate decision.</a-checkbox>
       </template>
       <template v-else-if="wizardStep === 7">
-        <a-form-item label="QGA enabled"><a-switch v-model:checked="form.qgaEnabled" /></a-form-item>
-        <a-form-item label="Restore Windows IP configuration"><a-switch v-model:checked="form.restoreIp" /></a-form-item>
-        <a-form-item label="Guest restart after IP restoration"><a-switch v-model:checked="form.restartGuest" /></a-form-item>
-        <a-alert type="warning" show-icon message="Cutover, finalize, rollback, restart and cleanup require separate explicit confirmations. Safety decisions default to No." />
+        <a-form-item label="Proxmox VM name"><a-input v-model:value="form.targetName" /></a-form-item>
+        <a-form-item label="VM number"><a-input-number v-model:value="form.targetVmid" :min="100" /></a-form-item>
+        <a-form-item label="Proxmox resource pool (optional)"><a-input v-model:value="form.resourcePool" /></a-form-item>
       </template>
       <template v-else>
         <a-descriptions bordered size="small" :column="2">
@@ -191,12 +201,13 @@ export default {
       planOpen: false,
       planResult: null,
       wizardStep: 0,
-      stepLabels: ['Cluster', 'Node', 'VM number', 'Processors', 'Memory', 'Disks', 'Network', 'Guest', 'Review'],
+      stepLabels: ['Connect', 'Choose VM', 'Temporary storage', 'Disk files', 'Drivers and OS', 'CPU and memory', 'Network', 'Name and ID', 'Review'],
       jobOpen: false,
       activeJob: null,
       decision: null,
       decisionAnswer: null,
       confirmed: false,
+      temporaryStorage: [],
       targetNodes: [],
       targetStorages: [],
       targetBridges: [],
@@ -211,8 +222,8 @@ export default {
   },
   computed: {
     inventoryHosts () { return this.nodes.find(n => n.id === this.inventoryNode)?.pinnedHostnames || [] },
-    stepHelp () { return ['Which Proxmox cluster will run this VM?', 'Choose a node whose SSH host key you have checked.', 'Choose an unused VM number on the target.', 'How many processors should the VM have?', 'How much memory should the VM have?', 'Choose a pool that matches the source disk tier. Ambiguous matches require an explicit selection; no automatic downgrade is permitted.', 'Review each NIC and map its original MAC and IP to an explicit target bridge/VLAN.', 'Choose QGA/IP restoration and restart behavior. Every operational action later requires a new confirmation.', 'Inspect the dry-run review, blockers and warnings. Creating a job only persists the plan; it does not begin cutover.'][this.wizardStep] },
-    canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.targetStorage) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
+    stepHelp () { return ['Which saved source and target node are you using?', 'Check the VM identity before choosing storage.', 'The VM reads its original disks over SMB. Until the final copy, all new writes land here.', 'Check each source path. Only a verified pool and offering in the same tier can be selected.', 'If you are unsure whether a VirtIO driver is installed, leave it off.', 'How much CPU and memory should the VM have?', 'Check where each adapter connects and how the guest will get its address.', 'Choose an unused VM number. The resource pool is optional.', 'Review the dry run. Creating a job does not start cutover.'][this.wizardStep] },
+    canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
   },
   mounted () { this.loadSources(); this.loadNodes(); this.loadJobs() },
   beforeUnmount () { this.stopPolling() },
@@ -237,10 +248,10 @@ export default {
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
     resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
-    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId, hostid: this.form.targetNode }); const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
-    storageChoices (disk) { return this.targetStorages.filter(pool => pool.tier === disk.storageTier && pool.eligible) },
-    beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { ...this.form, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.resetTarget(); this.planOpen = true },
-    async nextStep () { if (this.wizardStep === 0 && !this.form.nodeAccessId) return; if (this.wizardStep === 1 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
+    async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId, hostid: this.form.targetNode }); const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.temporaryStorage = data.temporaryStorage || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
+    storageChoices (disk) { return (disk.choices || []).filter(choice => choice.tier === disk.storageTier && this.targetStorages.some(pool => pool.uuid === choice.poolUuid)) },
+    beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { targetName: candidate.name, nodeAccessId: this.inventoryNode, qgaEnabled: false, restoreIp: false, storageVirtio: false, networkVirtio: false, windowsReady: false, pathsConfirmed: false, balloon: false, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.resetTarget(); this.planOpen = true },
+    async nextStep () { if (this.wizardStep === 0 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },
     async reviewPlan () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: true }); this.planResult = r; this.wizardStep = 8 } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async createJob () { this.saving = true; try { const r = await this.api('createHyperVMigrationJob', { source: this.sourceId, sourcevmguid: this.selectedCandidate.sourceGuid, nodeaccessid: this.form.nodeAccessId, targetnode: this.form.targetNode, targetvmid: this.form.targetVmid, answers: JSON.stringify(this.form), dryrun: false }); this.planOpen = false; await this.loadJobs(); const j = r; if (j.id) await this.openJob(j) } catch (e) { this.$message.error('Request failed. Refresh the job or plan before trying again.') } finally { this.saving = false } },
     async openJob (job) { this.activeJob = job; this.jobOpen = true; await this.loadJob(); this.startPolling() },
