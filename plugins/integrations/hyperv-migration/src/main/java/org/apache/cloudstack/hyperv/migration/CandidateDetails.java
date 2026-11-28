@@ -82,11 +82,11 @@ final class CandidateDetails {
                 if (r.getLong(2)!=row.memoryBytes/1048576L) { row.warnings.add("CloudStack's memory differs from Hyper-V startup memory."); }
             }
         }
-        try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id,p.uuid FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN storage_pool p ON p.id=v.pool_id AND p.removed IS NULL LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
+        try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id,p.uuid,o.tags FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN storage_pool p ON p.id=v.pool_id AND p.removed IS NULL LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
             q.setString(1,row.cloudStackVmId); try (var r=q.executeQuery()) { while (r.next()) {
                 String path=r.getString(2); require(path!=null); var d=disks.remove(path.toLowerCase(Locale.ROOT));
                 require(d!=null && r.getLong(3)==(long)d.get("sizeBytes") && r.getString(5)!=null && "Ready".equals(r.getString(6)) && r.getBoolean(7));
-                require(r.getString(8)!=null); d.put("sourcePoolUuid",r.getString(8)); d.put("volumeUuid", r.getString(1)); d.put("sourceOfferingUuid", r.getString(5)); d.put("storageTier", TargetCatalog.poolTier(db,r.getLong(4)).name());
+                require(r.getString(8)!=null); d.put("sourcePoolUuid",r.getString(8)); d.put("volumeUuid", r.getString(1)); d.put("sourceOfferingUuid", r.getString(5)); d.put("storageTier", TargetCatalog.sourceTier(db,r.getLong(4),r.getString(9)).name());
             } }
         }
         require(disks.isEmpty());
