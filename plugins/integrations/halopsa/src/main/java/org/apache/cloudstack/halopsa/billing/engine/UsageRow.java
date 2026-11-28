@@ -57,6 +57,7 @@ public class UsageRow {
     private boolean sourceNat;
     private Boolean windows;
     private Boolean splaOverride;
+    private boolean vmIdUnreliable;
 
     /** The GMT usage day the row belongs to: the UTC date of its start, never the AWST date (P5). */
     public LocalDate day() {
@@ -245,6 +246,19 @@ public class UsageRow {
 
     public UsageRow setSplaOverride(Boolean splaOverride) {
         this.splaOverride = splaOverride;
+        return this;
+    }
+
+    /**
+     * The row's virtual machine id points at a system VM (console proxy, router...) although the row is a user VM's usage: the usage record of some
+     * External VMs carries the wrong instance id. The VM uuid is then not usable as a resource key and only the domain attributes the row.
+     */
+    public boolean isVmIdUnreliable() {
+        return vmIdUnreliable;
+    }
+
+    public UsageRow setVmIdUnreliable(boolean v) {
+        this.vmIdUnreliable = v;
         return this;
     }
 

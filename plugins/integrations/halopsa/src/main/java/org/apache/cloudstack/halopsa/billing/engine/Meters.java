@@ -51,6 +51,26 @@ public final class Meters {
         return s.getHypervisors().isEmpty() || (r.getHypervisor() != null && s.getHypervisors().contains(r.getHypervisor()));
     }
 
+    /**
+     * True when the row belongs to the SKU but lacks the CPU or memory the quantity needs (a usage record of a dynamic offering without its values). The
+     * quantity is then unknown and must be reported, never counted as zero.
+     */
+    public static boolean isIncomplete(Sku s, UsageRow r) {
+        if (!filterOk(s, r) || r.getUsageType() != vmType(s)) {
+            return false;
+        }
+        switch (s.getSource()) {
+            case VCPU:
+                return r.getCpu() == null;
+            case RAM_GB:
+                return r.getMemoryMb() == null;
+            case SPLA_VCPU:
+                return r.isSpla() && r.getCpu() == null;
+            default:
+                return false;
+        }
+    }
+
     public static BigDecimal quantity(Sku s, UsageRow r) {
         if (!filterOk(s, r)) {
             return null;

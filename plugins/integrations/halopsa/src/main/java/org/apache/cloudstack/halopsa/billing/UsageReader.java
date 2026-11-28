@@ -55,6 +55,7 @@ public class UsageReader {
     private final Map<Long, Object[]> vmOs = new HashMap<>();
     private final Map<Long, String> domains = new HashMap<>();
     private final Map<Long, String> offerings = new HashMap<>();
+    private final Map<Long, Long[]> offeringCpuRam = new HashMap<>();
     private final Map<Long, String> projectsByAccount = new HashMap<>();
     private final Map<String, String[]> others = new HashMap<>();
     private final Map<Long, Boolean> templateWindows = new HashMap<>();
@@ -204,6 +205,9 @@ public class UsageReader {
         for (Row r : HaloDb.query("SELECT id, uuid FROM cloud.disk_offering")) {
             offerings.put(r.lng("id"), r.str("uuid"));
         }
+        for (Row r : HaloDb.query("SELECT id, cpu, ram_size FROM cloud.service_offering WHERE cpu IS NOT NULL AND ram_size IS NOT NULL")) {
+            offeringCpuRam.put(r.lng("id"), new Long[] {r.lng("cpu"), r.lng("ram_size")});
+        }
         for (Row r : HaloDb.query("SELECT project_account_id, uuid FROM cloud.projects WHERE removed IS NULL")) {
             projectsByAccount.put(r.lng("project_account_id"), r.str("uuid"));
         }
@@ -252,8 +256,8 @@ public class UsageReader {
             }
         }
         for (Set<Long> c : chunks(vmIds)) {
-            for (Row r : HaloDb.query("SELECT v.id, v.uuid, v.instance_name, v.display_name, v.guest_os_id FROM cloud.vm_instance v WHERE v.id IN (" + inList(c) + ")")) {
-                vms.put(r.lng("id"), new String[] {r.str("uuid"), r.str("display_name") != null ? r.str("display_name") : r.str("instance_name")});
+            for (Row r : HaloDb.query("SELECT v.id, v.uuid, v.instance_name, v.display_name, v.guest_os_id, v.`type` AS vm_type FROM cloud.vm_instance v WHERE v.id IN (" + inList(c) + ")")) {
+                vms.put(r.lng("id"), new String[] {r.str("uuid"), r.str("display_name") != null ? r.str("display_name") : r.str("instance_name"), r.str("vm_type")});
                 vmOs.put(r.lng("id"), new Object[] {r.lng("guest_os_id")});
             }
             for (Row r : HaloDb.query("SELECT vm_id, `value` FROM cloud.user_vm_details WHERE name = 'halo.billing.spla' AND vm_id IN (" + inList(c) + ")")) {
@@ -305,8 +309,19 @@ public class UsageReader {
         if (r.type == UsageRow.IP_ADDRESS) {
             u.setSystem(r.size != null && r.size == 1).setSourceNat("SourceNat".equals(r.kind));
         }
-        if (r.vmId != null) {
-            String[] vm = vms.get(r.vmId);
+        // a user VM's usage record must not point at a system VM: some External VMs' records carry the console proxy's id (the row's own vm_name still names the VM)
+        String[] vm = r.vmId == null ? null : vms.get(r.vmId);
+        boolean unreliable = vm != null && vm[2] != null && !"User".equalsIgnoreCase(vm[2]) && r.type != UsageRow.VPC;
+        if (r.cpu == null && r.offeringId != null && offeringCpuRam.containsKey(r.offeringId) && (r.type == UsageRow.RUNNING_VM || r.type == UsageRow.ALLOCATED_VM)) {
+            u.setCpu(offeringCpuRam.get(r.offeringId)[0]);
+        }
+        if (r.memory == null && r.offeringId != null && offeringCpuRam.containsKey(r.offeringId) && (r.type == UsageRow.RUNNING_VM || r.type == UsageRow.ALLOCATED_VM)) {
+            u.setMemoryMb(offeringCpuRam.get(r.offeringId)[1]);
+        }
+        if (r.vmId != null && unreliable) {
+            u.setVmIdUnreliable(true).setResourceType("VirtualMachine").setResourceUuid("vmname:" + r.vmName).setResourceName(r.vmName);
+            u.setWindows(r.templateId == null ? null : templateWindows.get(r.templateId));
+        } else if (r.vmId != null) {
             u.setVmUuid(vm == null ? "vm:" + r.vmId : vm[0]).setResourceType("VirtualMachine").setResourceUuid(u.getVmUuid()).setResourceName(vm != null ? vm[1] : r.vmName);
             Object[] os = vmOs.get(r.vmId);
             Boolean win = r.templateId == null ? null : templateWindows.get(r.templateId);

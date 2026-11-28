@@ -219,4 +219,66 @@ public class AggregatorTest {
         later.setEnabled(false);
         assertTrue(!later.appliesOn(LocalDate.parse("2026-12-20")));
     }
+
+    @Test
+    public void aMonthToDateIsOnlyForPreviews() {
+        Period nov = Period.toDate("2026-11", LocalDate.parse("2026-11-27"));
+        assertEquals(LocalDate.parse("2026-11-27"), nov.lastDay());
+        assertEquals(27, nov.days());
+        assertTrue(nov.describe().startsWith("PARTIAL month, preview only"));
+        assertEquals(java.time.Instant.parse("2026-11-28T00:00:00Z"), nov.endUtc());
+        MappingRow m = Fx.domain(10, 100, "2026-11-01", null);
+        Sku vcpu = Fx.sku(1, Sku.Source.VCPU, Sku.Model.SUBSCRIPTION, Sku.Rounding.CEIL, 565);
+        Aggregator a = new Aggregator(nov, Arrays.asList(vcpu), Fx.attribution(m));
+        runMonth(a, nov, d -> Arrays.asList(Fx.vm(d, "vm1", 10, 2, 1024, 24)));
+        ClientSkuQty q = Fx.find(a.clientQuantities(), 100, 1);
+        assertEquals("2", q.getProposedQty().toPlainString());
+        assertEquals("2", q.getAverageQty().setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
+        try {
+            Period.toDate("2026-11", LocalDate.parse("2026-12-01"));
+            org.junit.Assert.fail("through must be inside the month");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("2026-11"));
+        }
+    }
+
+    @Test
+    public void oneResourceIdUnderTwoOwnersIsNotMerged() {
+        // usage records of several External VMs carry the same (system VM) instance id: rows with the same resource uuid but different domains belong to different clients
+        MappingRow a = Fx.domain(10, 100, "2026-11-01", null);
+        MappingRow b = Fx.domain(11, 200, "2026-11-01", null);
+        Sku vcpu = Fx.sku(1, Sku.Source.VCPU, Sku.Model.SUBSCRIPTION, Sku.Rounding.CEIL, 565);
+        Aggregator agg = new Aggregator(DEC, Arrays.asList(vcpu), Fx.attribution(a, b));
+        List<UsageRow> rows = Arrays.asList(Fx.vm("2026-12-31", "same-id", 10, 4, 1024, 24).setVmIdUnreliable(true), Fx.vm("2026-12-31", "same-id", 11, 2, 1024, 24).setVmIdUnreliable(true));
+        List<DetailRow> out = agg.addDay(LocalDate.parse("2026-12-31"), rows);
+        assertEquals(2, out.size());
+        assertEquals(2L, agg.getRowsOnSystemVmIds());
+        assertEquals("4", Fx.find(agg.clientQuantities(), 100, 1).getLastDayQty().stripTrailingZeros().toPlainString());
+        assertEquals("2", Fx.find(agg.clientQuantities(), 200, 1).getLastDayQty().stripTrailingZeros().toPlainString());
+    }
+
+    @Test
+    public void aVmWithoutCpuOrMemoryIsReportedNeverCountedAsZero() {
+        MappingRow m = Fx.domain(10, 100, "2026-11-01", null);
+        Sku vcpu = Fx.sku(1, Sku.Source.VCPU, Sku.Model.SUBSCRIPTION, Sku.Rounding.CEIL, 565);
+        Sku ram = Fx.sku(2, Sku.Source.RAM_GB, Sku.Model.SUBSCRIPTION, Sku.Rounding.ROUND2, 566);
+        Aggregator agg = new Aggregator(DEC, Arrays.asList(vcpu, ram), Fx.attribution(m));
+        UsageRow known = Fx.vm("2026-12-31", "vmA", 10, 4, 8192, 24);
+        UsageRow noCpu = Fx.vm("2026-12-31", "vmB", 10, 2, 4096, 24).setCpu(null);
+        UsageRow neither = Fx.vm("2026-12-31", "vmC", 10, 2, 4096, 24).setCpu(null).setMemoryMb(null);
+        List<DetailRow> out = agg.addDay(LocalDate.parse("2026-12-31"), Arrays.asList(known, noCpu, neither));
+        List<ClientSkuQty> q = agg.clientQuantities();
+        // vmB still contributes its memory (4 GB), vmC nothing; neither is counted as a zero-size VM
+        assertEquals("4", Fx.find(q, 100, 1).getLastDayQty().stripTrailingZeros().toPlainString());
+        assertEquals("12", Fx.find(q, 100, 2).getLastDayQty().stripTrailingZeros().toPlainString());
+        int incomplete = 0;
+        for (DetailRow d : out) {
+            if (Aggregator.INCOMPLETE_USAGE.equals(d.getExcludedReason())) {
+                incomplete++;
+            }
+        }
+        assertEquals(3, incomplete);
+        assertEquals(2, agg.getIncomplete().get("d10").getResourceCount());
+        assertEquals("3", agg.getIncomplete().get("d10").getUnitDays().values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).toPlainString());
+    }
 }

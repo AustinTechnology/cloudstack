@@ -36,6 +36,16 @@ size="small"
 :columns="unmappedColumns"
 :dataSource="unmappedRows"
 rowKey="domain" />
+    <h4 style="margin-top: 16px">{{ $t('label.halopsa.billing.incomplete') }}</h4>
+    <a-alert v-if="!totals.incompleteUsage || totals.incompleteUsage.length === 0" type="success" show-icon :message="$t('message.halopsa.billing.incomplete.none')" />
+    <a-table
+      v-else
+      size="small"
+      :pagination="false"
+      :columns="incompleteColumns"
+      :dataSource="incompleteRows"
+      rowKey="domain" />
+    <a-alert v-if="totals.usageRowsOnSystemVmIds" type="warning" show-icon style="margin-top: 8px" :message="$t('label.halopsa.billing.systemvm.rows') + ': ' + totals.usageRowsOnSystemVmIds" />
     <h4 style="margin-top: 16px">{{ $t('label.halopsa.billing.excluded') }}</h4>
     <a-tag v-for="(q, reason) in totals.excludedUnitDays" :key="reason">{{ reason }}: {{ q }}</a-tag>
     <h4 style="margin-top: 16px">{{ $t('label.halopsa.billing.types.nosku') }}</h4>
@@ -56,6 +66,11 @@ export default {
   },
   data () {
     return {
+      incompleteColumns: [
+        { title: this.$t('label.domain'), dataIndex: 'domain' },
+        { title: this.$t('label.halopsa.billing.resources'), dataIndex: 'resources', width: 120 },
+        { title: this.$t('label.halopsa.billing.resource.days'), dataIndex: 'units' }
+      ],
       unmappedColumns: [
         { title: this.$t('label.domain'), dataIndex: 'domain' },
         { title: this.$t('label.halopsa.billing.resources'), dataIndex: 'resources', width: 120 },
@@ -70,6 +85,13 @@ export default {
       } catch (e) {
         return null
       }
+    },
+    incompleteRows () {
+      return (this.totals.incompleteUsage || []).map(u => ({
+        domain: u.domain,
+        resources: u.resources,
+        units: Object.entries(u.resourceDays).map(([k, q]) => k + ' ' + q).join(', ')
+      }))
     },
     unmappedRows () {
       return (this.totals.unmapped || []).map(u => ({

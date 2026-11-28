@@ -24,6 +24,7 @@
         <a-descriptions-item :label="$t('label.halopsa.billing.changed')">{{ totals.changedLines }}</a-descriptions-item>
         <a-descriptions-item :label="$t('label.halopsa.billing.value.change')">{{ totals.estimatedValueChangeExTax }}</a-descriptions-item>
         <a-descriptions-item :label="$t('label.halopsa.billing.unmapped')">{{ unmappedResources }}</a-descriptions-item>
+        <a-descriptions-item :label="$t('label.halopsa.billing.incomplete')">{{ incompleteResources }}</a-descriptions-item>
         <a-descriptions-item :label="$t('label.halopsa.billing.mode')">{{ resource.mode }}</a-descriptions-item>
       </a-descriptions>
       <a-alert v-if="error" type="error" show-icon :message="error" style="margin-bottom: 16px" />
@@ -69,6 +70,9 @@ export default {
       } catch (e) {
         return null
       }
+    },
+    incompleteResources () {
+      return ((this.totals && this.totals.incompleteUsage) || []).reduce((n, u) => n + u.resources, 0)
     },
     unmappedResources () {
       return ((this.totals && this.totals.unmapped) || []).reduce((n, u) => n + u.resources, 0)

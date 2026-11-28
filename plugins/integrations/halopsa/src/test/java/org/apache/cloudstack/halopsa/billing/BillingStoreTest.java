@@ -23,7 +23,9 @@ import static org.junit.Assert.fail;
 
 import java.math.BigDecimal;
 
+import org.apache.cloudstack.halopsa.billing.engine.PlannedLine;
 import org.apache.cloudstack.halopsa.billing.engine.Sku;
+import org.apache.cloudstack.halopsa.spi.OutboxState;
 import org.junit.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -66,5 +68,18 @@ public class BillingStoreTest {
         n = new ObjectMapper().readTree(BillingStore.linePayload(-28, 26639, new BigDecimal("98.39"), "item_shortdescription", "Backup Dec 2026 (avg GB)"));
         assertEquals("Backup Dec 2026 (avg GB)", n.get(0).get("lines").get(0).get("item_shortdescription").asText());
         assertEquals(98.39, n.get(0).get("lines").get(0).get("qty_order").asDouble(), 0.0001);
+    }
+
+    @Test
+    public void outboxOutcomesMapToLineStates() {
+        assertEquals(PlannedLine.State.APPLIED, ApplyRunner.stateOf(OutboxState.verified));
+        assertEquals(PlannedLine.State.NO_CHANGE, ApplyRunner.stateOf(OutboxState.no_change));
+        assertEquals(PlannedLine.State.DRY_RUN, ApplyRunner.stateOf(OutboxState.dry_run));
+        assertEquals(PlannedLine.State.UNKNOWN, ApplyRunner.stateOf(OutboxState.unknown));
+        // a write that was not sent (live read failure) stays open for the next apply, a rejected one is final
+        assertEquals(PlannedLine.State.PLANNED, ApplyRunner.stateOf(OutboxState.planned));
+        assertEquals(PlannedLine.State.REJECTED, ApplyRunner.stateOf(OutboxState.rejected));
+        assertTrue(PlannedLine.State.PLANNED.isOpen() && PlannedLine.State.DRY_RUN.isOpen() && PlannedLine.State.UNKNOWN.isOpen());
+        assertTrue(!PlannedLine.State.APPLIED.isOpen() && !PlannedLine.State.CONFLICT.isOpen() && !PlannedLine.State.REJECTED.isOpen());
     }
 }

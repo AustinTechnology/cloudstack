@@ -30,7 +30,6 @@ import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
 import org.apache.cloudstack.halopsa.spi.CallClass;
 import org.apache.cloudstack.halopsa.spi.Feature;
-import org.apache.cloudstack.halopsa.spi.HaloApiException;
 import org.apache.cloudstack.halopsa.spi.HaloClient;
 import org.apache.cloudstack.halopsa.spi.HaloMetrics;
 import org.apache.cloudstack.halopsa.spi.HaloWriteIntent;
@@ -156,14 +155,14 @@ public class ApplyRunner {
             }
         }, "RecurringInvoice", ri).byUser(userId);
         HaloWriteResult r = writer.submit(intent);
-        State s = stateOf(r.getState(), mode);
+        State s = stateOf(r.getState());
         setLine(lineRow, s, r.getOutboxId() == 0 ? null : r.getOutboxId(), r.getMessage());
         if (s == State.APPLIED) {
             HaloDb.update("UPDATE cloud.halo_billing_line SET last_written_qty = proposed_qty WHERE id = ?", lineRow);
         }
     }
 
-    static State stateOf(OutboxState o, Mode mode) {
+    static State stateOf(OutboxState o) {
         switch (o) {
             case verified:
                 return State.APPLIED;
@@ -184,9 +183,5 @@ public class ApplyRunner {
     private static void setLine(long id, State s, Long outboxId, String note) {
         HaloDb.update("UPDATE cloud.halo_billing_line SET state = ?, outbox_id = COALESCE(?, outbox_id), note = ? WHERE id = ?", s.db(), outboxId,
                 note == null ? null : BillingStore.abbreviate(note, 1000), id);
-    }
-
-    static boolean isHaloError(Exception e) {
-        return e instanceof HaloApiException;
     }
 }

@@ -45,6 +45,8 @@ public class Aggregator {
     public static final String CLASS_INTERNAL = "class:internal";
     public static final String CLASS_MANAGED = "class:managed-service";
     public static final String NOT_BILLABLE = "not-billable";
+    public static final String INCOMPLETE_USAGE = "incomplete:cpu-memory";
+    private static final BigDecimal INCOMPLETE = new BigDecimal("-1");
 
     /** Usage that no mapping row covers, summed per domain so an operator can act on it. */
     public static class UnmappedBucket {
@@ -80,6 +82,8 @@ public class Aggregator {
     private final Map<Integer, Long> unskuedTypes = new TreeMap<>();
     private final Map<String, BigDecimal> excludedUnitDays = new TreeMap<>();
     private long rowsRead;
+    private long rowsOnSystemVmIds;
+    private final Map<String, UnmappedBucket> incomplete = new TreeMap<>();
 
     public Aggregator(Period period, List<Sku> skus, Attribution attribution) {
         this.period = period;
@@ -103,23 +107,30 @@ public class Aggregator {
                 throw new IllegalArgumentException("usage row starting " + r.getStart() + " is on GMT day " + r.day() + ", not " + day);
             }
             rowsRead++;
+            if (r.isVmIdUnreliable()) {
+                rowsOnSystemVmIds++;
+            }
             boolean fed = false;
             for (Sku s : skus) {
                 if (!s.appliesOn(day)) {
                     continue;
                 }
-                BigDecimal q = Meters.quantity(s, r);
+                BigDecimal q = Meters.isIncomplete(s, r) ? INCOMPLETE : Meters.quantity(s, r);
                 if (q == null) {
                     continue;
                 }
                 fed = true;
-                String k = r.getResourceType() + "|" + r.getResourceUuid() + "|" + s.getId();
+                // the key holds everything attribution depends on: one resource id can show up under several owners (system VM ids on usage records)
+                String k = r.getResourceType() + "|" + r.getResourceUuid() + "|" + r.getDomainId() + "|" + r.getProjectUuid() + "|" + s.getId() + "|" + (q == INCOMPLETE);
                 DetailAcc a = acc.get(k);
                 if (a == null) {
                     a = new DetailAcc(r, s);
+                    a.incomplete = q == INCOMPLETE;
                     acc.put(k, a);
                 }
-                a.qty = a.qty.add(q, MC);
+                if (q != INCOMPLETE) {
+                    a.qty = a.qty.add(q, MC);
+                }
             }
             if (!fed) {
                 unskuedTypes.merge(r.getUsageType(), 1L, Long::sum);
@@ -130,7 +141,9 @@ public class Aggregator {
             Optional<Resolution> res = attribution.resolve(a.row, day);
             String reason;
             Resolution rr = res.orElse(null);
-            if (rr == null) {
+            if (a.incomplete) {
+                reason = INCOMPLETE_USAGE;
+            } else if (rr == null) {
                 reason = UNMAPPED;
             } else if (rr.getServiceClass() == ServiceClass.INTERNAL) {
                 reason = CLASS_INTERNAL;
@@ -143,7 +156,11 @@ public class Aggregator {
             }
             out.add(new DetailRow(day, rr == null ? null : rr.getMappingId(), rr == null ? null : rr.getHaloClientId(), a.row.getResourceType(), a.row.getResourceUuid(),
                     a.row.getResourceName(), a.row.getDomainUuid(), a.sku.getId(), a.qty, reason));
-            if (reason == null) {
+            if (INCOMPLETE_USAGE.equals(reason)) {
+                UnmappedBucket b = incomplete.computeIfAbsent(String.valueOf(a.row.getDomainUuid()), UnmappedBucket::new);
+                b.unitDays.merge(a.sku.getName(), BigDecimal.ONE, (x, y) -> x.add(y));
+                b.resources.add(a.row.getResourceType() + ":" + a.row.getResourceUuid());
+            } else if (reason == null) {
                 String ck = key(rr.getHaloClientId(), a.sku.getId());
                 daily.computeIfAbsent(ck, x -> new TreeMap<>()).merge(day, a.qty, (x, y) -> x.add(y, MC));
                 clientNames.putIfAbsent(ck, rr.getRow().getHaloClientName());
@@ -203,6 +220,16 @@ public class Aggregator {
         return excludedUnitDays;
     }
 
+    /** Usage rows of VMs without CPU or memory values, per domain: SKU names with the number of resource-days that could not be counted. */
+    public Map<String, UnmappedBucket> getIncomplete() {
+        return incomplete;
+    }
+
+    /** Rows whose VM id is a system VM's: counted for the data-quality exceptions. */
+    public long getRowsOnSystemVmIds() {
+        return rowsOnSystemVmIds;
+    }
+
     public long getRowsRead() {
         return rowsRead;
     }
@@ -211,6 +238,7 @@ public class Aggregator {
         final UsageRow row;
         final Sku sku;
         BigDecimal qty = BigDecimal.ZERO;
+        boolean incomplete;
 
         DetailAcc(UsageRow row, Sku sku) {
             this.row = row;

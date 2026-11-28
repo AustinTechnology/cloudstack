@@ -18,16 +18,13 @@ package org.apache.cloudstack.halopsa.billing;
 
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.UUID;
 
 import org.apache.cloudstack.halopsa.billing.engine.Claim;
@@ -45,7 +42,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /** SQL for the billing tables. Rows to and from the engine classes; no business rules here. */
 public final class BillingStore {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final TimeZone UTC = TimeZone.getTimeZone("UTC");
 
     private BillingStore() {
     }
@@ -229,13 +225,5 @@ public final class BillingStore {
             line.put(descriptionField, description);
         }
         return arr.toString();
-    }
-
-    static Timestamp ts(Instant i) {
-        return i == null ? null : Timestamp.from(i);
-    }
-
-    static Calendar utc() {
-        return Calendar.getInstance(UTC);
     }
 }

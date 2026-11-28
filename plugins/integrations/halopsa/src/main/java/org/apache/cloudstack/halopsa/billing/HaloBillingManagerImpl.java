@@ -761,6 +761,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
 
     /** Hourly: from the run day and hour (AWST) create the previous month's run once, waiting for the usage server (DESIGN 7.5 step 1). */
     void monthlyTick(org.apache.cloudstack.halopsa.spi.SyncContext ctx) {
+        reapStuckRuns();
         if (billingMode() == Mode.OFF || !halo.isConfigured()) {
             return;
         }
@@ -792,6 +793,13 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         }
         ctx.setCursor(null);
         startRun(p.id(), "monthly", null);
+    }
+
+    /** A run left in collecting or applying by a restart: after two hours it is closed as failed or partially applied, so nothing waits on it for ever. */
+    static void reapStuckRuns() {
+        Instant cutoff = Instant.now().minus(Duration.ofHours(2));
+        HaloDb.update("UPDATE cloud.halo_billing_run SET state = 'failed', error = 'interrupted: the run did not finish (management server restart?)' WHERE state = 'collecting' AND created < ?", cutoff);
+        HaloDb.update("UPDATE cloud.halo_billing_run SET state = 'partially_applied', error = 'interrupted: the apply did not finish; apply again to continue' WHERE state = 'applying' AND approved < ?", cutoff);
     }
 
     // ------------------------------------------------------------------ PluggableService / Configurable

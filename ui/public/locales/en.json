@@ -4599,5 +4599,9 @@
 "message.halopsa.billing.claim.create": "Claim one existing Halo recurring-invoice line for a client and SKU. Only claimed lines are ever written. The line is read from Halo first.",
 "message.halopsa.billing.claim.release": "Release this claim? The plugin stops writing that line.",
 "message.halopsa.billing.unmapped.none": "Every billable resource is mapped to a Halo client.",
-"message.halopsa.billing.collecting": "The preview is still being built."
+"message.halopsa.billing.collecting": "The preview is still being built.",
+"label.halopsa.billing.incomplete": "VMs without CPU or memory values (not counted, exceptions)",
+"label.halopsa.billing.resource.days": "Resource-days",
+"label.halopsa.billing.systemvm.rows": "Usage rows carrying a system VM id (attributed by domain only)",
+"message.halopsa.billing.incomplete.none": "Every VM usage row has its CPU and memory."
 }

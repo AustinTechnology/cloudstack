@@ -127,6 +127,18 @@ public final class PreviewBuilder {
             un.add(m);
         }
         t.put("unmapped", un);
+        List<Map<String, Object>> inc = new ArrayList<>();
+        for (Aggregator.UnmappedBucket b : agg.getIncomplete().values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("domain", b.getDomainUuid());
+            m.put("resources", b.getResourceCount());
+            Map<String, String> ud = new TreeMap<>();
+            b.getUnitDays().forEach((k, v) -> ud.put(k, v.toPlainString()));
+            m.put("resourceDays", ud);
+            inc.add(m);
+        }
+        t.put("incompleteUsage", inc);
+        t.put("usageRowsOnSystemVmIds", agg.getRowsOnSystemVmIds());
         Map<String, String> ex = new TreeMap<>();
         agg.getExcludedUnitDays().forEach((k, v) -> ex.put(k, v.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()));
         t.put("excludedUnitDays", ex);

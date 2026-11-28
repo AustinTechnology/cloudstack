@@ -33,9 +33,27 @@ public final class Period {
     private static final DateTimeFormatter LABEL = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", java.util.Locale.ENGLISH);
 
     private final YearMonth month;
+    private final LocalDate through;
+
+    private Period(YearMonth month, LocalDate through) {
+        this.month = month;
+        this.through = through;
+    }
 
     private Period(YearMonth month) {
-        this.month = month;
+        this(month, null);
+    }
+
+    /**
+     * A month cut off at a usage day, for previews of an unfinished month only (the quantity of the last day, the average over the days so far). A real run is
+     * never built on it: the manager refuses a period that has not closed.
+     */
+    public static Period toDate(String yyyyMm, LocalDate through) {
+        Period full = of(yyyyMm);
+        if (through.isBefore(full.firstDay()) || through.isAfter(full.lastDay())) {
+            throw new IllegalArgumentException("through must be inside " + yyyyMm);
+        }
+        return new Period(full.month, through);
     }
 
     public static Period of(String yyyyMm) {
@@ -59,11 +77,11 @@ public final class Period {
     }
 
     public LocalDate lastDay() {
-        return month.atEndOfMonth();
+        return through != null ? through : month.atEndOfMonth();
     }
 
     public int days() {
-        return month.lengthOfMonth();
+        return lastDay().getDayOfMonth();
     }
 
     /** 00:00 GMT of the first usage day. */
@@ -86,7 +104,7 @@ public final class Period {
 
     /** Header text for the preview: the service period as usage days plus its AWST span. */
     public String describe() {
-        return "service period = GMT usage days " + firstDay() + " to " + lastDay() + " (" + awstStartLabel() + " to " + awstEndLabel() + ")";
+        return (through != null ? "PARTIAL month, preview only: " : "") + "service period = GMT usage days " + firstDay() + " to " + lastDay() + " (" + awstStartLabel() + " to " + awstEndLabel() + ")";
     }
 
     public String monthLabel() {
