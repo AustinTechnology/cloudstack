@@ -49,3 +49,16 @@ CREATE TABLE external_adoption_legacy_export (
  id INTEGER PRIMARY KEY, export_json LONGTEXT NOT NULL,
  imported_at DATETIME(6) NOT NULL
 ) ENGINE=InnoDB;
+-- Durable per-VM migration hold. No lease or expiry: worker crashes require
+-- explicit verified recovery, and HA is restored atomically with hold release.
+CREATE TABLE external_vm_migration_holds (
+ vm_id BIGINT UNSIGNED NOT NULL,
+ vm_uuid VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ job_uuid VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ original_ha BOOLEAN NOT NULL,
+ phase VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'held',
+ created_at DATETIME(6) NOT NULL,
+ updated_at DATETIME(6) NOT NULL,
+ PRIMARY KEY (vm_id),
+ UNIQUE KEY uq_external_vm_migration_hold_job (job_uuid)
+) ENGINE=InnoDB;

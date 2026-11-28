@@ -408,6 +408,8 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     @Inject
     private VMInstanceDetailsDao vmInstanceDetailsDao;
     @Inject
+    private MigrationHoldService migrationHoldService;
+    @Inject
     private VolumeOrchestrationService volumeMgr;
     @Inject
     private GpuService gpuService;
@@ -2691,7 +2693,15 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
         _stateMachine = VirtualMachine.State.getStateMachine();
     }
 
+    private void rejectIfMigrationHeld(VMInstanceVO vm) {
+        if (vm != null && HypervisorType.External.equals(vm.getHypervisorType())
+                && (migrationHoldService == null || migrationHoldService.isHeld(vm.getId()))) {
+            throw new CloudRuntimeException("CloudStack operation rejected: External VM is under a migration hold");
+        }
+    }
+
     protected boolean stateTransitTo(final VMInstanceVO vm, final VirtualMachine.Event e, final Long hostId, final String reservationId) throws NoTransitionException {
+        rejectIfMigrationHeld(vm);
         vm.setReservationId(reservationId);
         return _stateMachine.transitTo(vm, e, new Pair<>(vm.getHostId(), hostId), _vmDao);
     }
@@ -2699,6 +2709,7 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     @Override
     public boolean stateTransitTo(final VirtualMachine vm1, final VirtualMachine.Event e, final Long hostId) throws NoTransitionException {
         final VMInstanceVO vm = (VMInstanceVO)vm1;
+        rejectIfMigrationHeld(vm);
 
         final State oldState = vm.getState();
         if (oldState == State.Starting) {

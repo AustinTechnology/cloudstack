@@ -541,6 +541,8 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
     @Inject
     private VMInstanceDao _vmInstanceDao;
     @Inject
+    private MigrationHoldService migrationHoldService;
+    @Inject
     private ResourceLimitService _resourceLimitMgr;
     @Inject
     private FirewallManager _firewallMgr;
@@ -2089,6 +2091,7 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
         }
 
         UserVmVO vmInstance = _vmDao.findById(nic.getInstanceId());
+        rejectIfMigrationHeld(vmInstance);
         if (vmInstance == null) {
             throw new InvalidParameterValueException("Unable to find a virtual machine associated with the specified NIC.");
         }
@@ -3112,6 +3115,13 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
         }
     }
 
+    private void rejectIfMigrationHeld(VirtualMachine vm) {
+        if (vm != null && HypervisorType.External.equals(vm.getHypervisorType())
+                && (migrationHoldService == null || migrationHoldService.isHeld(vm.getId()))) {
+            throw new InvalidParameterValueException("CloudStack operation rejected: External VM is under a migration hold");
+        }
+    }
+
     @Override
     @ActionEvent(eventType = EVENT_VM_UPDATE, eventDescription = "updating Vm")
     public UserVm updateVirtualMachine(UpdateVMCmd cmd) throws ResourceUnavailableException, InsufficientCapacityException {
@@ -3132,6 +3142,7 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
         boolean cleanupExtraConfig = cmd.isCleanupExtraConfig();
 
         UserVmVO vmInstance = _vmDao.findById(cmd.getId());
+        rejectIfMigrationHeld(vmInstance);
         VMTemplateVO template = _templateDao.findById(vmInstance.getTemplateId());
 
         UserVmVO userVm = _vmDao.findById(cmd.getId());
@@ -3372,6 +3383,7 @@ public class UserVmManagerImpl extends ManagerBase implements UserVmManager, Vir
         if (vm == null) {
             throw new CloudRuntimeException("Unable to find virtual machine with id " + id);
         }
+        rejectIfMigrationHeld(vm);
 
         if (instanceName != null) {
             VMInstanceVO vmInstance = _vmInstanceDao.findVMByInstanceName(instanceName);
