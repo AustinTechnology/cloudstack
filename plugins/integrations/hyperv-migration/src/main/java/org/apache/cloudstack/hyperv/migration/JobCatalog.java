@@ -70,13 +70,13 @@ public class JobCatalog implements PluggableService {
     public List<JobResponse> list(String uuid, boolean archived) {
         SourceCatalog.requireAdmin();
         List<JobResponse> rows = new ArrayList<>();
-        String sql = "SELECT j.uuid,j.phase,j.source_vm_guid,s.name,j.target_node,j.target_vmid,j.revision,j.pending_decision,j.archived FROM hvmig_job j JOIN hvmig_source s ON s.id=j.source_id WHERE 1=1"
+        String sql = "SELECT j.uuid,j.phase,j.source_vm_guid,s.name,j.target_node,j.target_vmid,j.revision,j.pending_decision,j.archived,j.worker_status,j.requires_hold FROM hvmig_job j JOIN hvmig_source s ON s.id=j.source_id WHERE 1=1"
                 + (archived ? "" : " AND j.archived=0") + (uuid == null ? "" : " AND j.uuid=?") + " ORDER BY j.id DESC";
         try (Connection c = db(); PreparedStatement p = c.prepareStatement(sql)) {
             if (uuid != null) { p.setString(1, NodeCatalog.id(uuid)); }
             try (ResultSet r = p.executeQuery()) { while (r.next()) {
                 JobResponse j = new JobResponse(); j.id = r.getString(1); j.phase = r.getString(2); j.sourceGuid = r.getString(3); j.sourceName = r.getString(4);
-                j.targetNode = r.getString(5); j.targetVmid = r.getInt(6); j.revision = r.getLong(7); j.pendingDecision = r.getString(8); j.archived = r.getBoolean(9); rows.add(j);
+                j.targetNode = r.getString(5); j.targetVmid = r.getInt(6); j.revision = r.getLong(7); j.pendingDecision = r.getString(8); j.archived = r.getBoolean(9); j.workerStatus = r.getString(10); j.requiresHold = r.getBoolean(11); rows.add(j);
             } }
         } catch (SQLException e) { throw unavailable(); }
         return rows;
@@ -244,23 +244,30 @@ public class JobCatalog implements PluggableService {
         long revision = ((Number) row.get("revision")).longValue(); String phase = (String) row.get("phase"); boolean archived = (boolean) row.get("archived");
         Object raw = row.get("pending_decision"); if (raw instanceof Map) { raw = ((Map<?, ?>) raw).get("decision"); }
         String decision = (String) raw;
+        if (!row.containsKey("pending_decision")) { throw unavailable(); }
+        Object pending = row.get("pending_decision");
+        Object hold = pending instanceof Map ? ((Map<?, ?>) pending).get("requires_hold_token") : row.get("requires_hold_token");
+        if (decision != null && !(hold instanceof Boolean)) { throw unavailable(); }
+        boolean requiresHold = Boolean.TRUE.equals(hold);
+        Object worker = row.get("worker") instanceof Map ? ((Map<?, ?>) row.get("worker")).get("status") : row.get("worker_status");
+        if (worker != null && !List.of("launching", "running", "finished", "stopped", "lost", "launch_failed").contains(worker)) { throw unavailable(); }
+        String status = (String) worker;
         if (phase == null || !phase.matches("[a-z_]{1,64}") || (decision != null && !QUESTIONS.containsKey(decision))) { throw unavailable(); }
         boolean alert;
         try (Connection c = db()) {
             c.setAutoCommit(false);
-            try (PreparedStatement p = c.prepareStatement("SELECT revision,phase,pending_decision,pending_record_op,archived FROM hvmig_job WHERE id=? FOR UPDATE")) {
+            try (PreparedStatement p = c.prepareStatement("SELECT revision,phase,pending_decision,pending_record_op,archived,worker_status,requires_hold FROM hvmig_job WHERE id=? FOR UPDATE")) {
                 p.setLong(1, route.id);
                 try (ResultSet r = p.executeQuery()) {
                     if (!r.next() || revision < r.getLong(1)) { c.rollback(); return; }
-                    if (!row.containsKey("pending_decision")) { decision = r.getString(3); }
                     String intent = r.getString(4);
                     boolean resolved = intent != null && revision > r.getLong(1) && archived == "archive".equals(intent);
-                    if (revision == r.getLong(1) && phase.equals(r.getString(2)) && archived == r.getBoolean(5) && java.util.Objects.equals(decision, r.getString(3))) { c.rollback(); return; }
-                    alert = (!phase.equals(r.getString(2)) && phase.contains("fail")) || (decision != null && !decision.equals(r.getString(3)));
-                    try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET phase=?,pending_decision=?,revision=?,archived=?,pending_record_op=?,updated=NOW() WHERE id=?")) {
-                        u.setString(1, phase); u.setString(2, decision); u.setLong(3, revision); u.setBoolean(4, archived); u.setString(5, resolved ? null : intent); u.setLong(6, route.id); u.executeUpdate();
+                    if (revision == r.getLong(1) && phase.equals(r.getString(2)) && archived == r.getBoolean(5) && java.util.Objects.equals(decision, r.getString(3)) && java.util.Objects.equals(status, r.getString(6)) && requiresHold == r.getBoolean(7)) { c.rollback(); return; }
+                    alert = (("lost".equals(status) || "launch_failed".equals(status)) && !status.equals(r.getString(6))) || (!phase.equals(r.getString(2)) && phase.contains("fail")) || (decision != null && !decision.equals(r.getString(3)));
+                    try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET phase=?,pending_decision=?,revision=?,archived=?,pending_record_op=?,worker_status=?,requires_hold=?,updated=NOW() WHERE id=?")) {
+                        u.setString(1, phase); u.setString(2, decision); u.setLong(3, revision); u.setBoolean(4, archived); u.setString(5, resolved ? null : intent); u.setString(6, status); u.setBoolean(7, requiresHold); u.setLong(8, route.id); u.executeUpdate();
                     }
-                    event(c, route.id, "engine_readback", "Phase: " + phase + (decision == null ? "" : "; decision: " + decision) + (archived ? "; archived" : ""), "engine");
+                    event(c, route.id, "engine_readback", "Phase: " + phase + (decision == null ? "" : "; decision: " + decision) + (status == null ? "" : "; worker: " + status) + (archived ? "; archived" : ""), "engine");
                 }
                 c.commit();
             } catch (Exception e) { c.rollback(); throw e; }

@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS `hvmig_job_event` (
   PRIMARY KEY (`id`), KEY `i_hvmig_event__job_time` (`job_id`,`created`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
+-- Upgrade an existing plugin schema as well as a fresh install (MariaDB).
+ALTER TABLE hvmig_job ADD COLUMN IF NOT EXISTS worker_status varchar(24) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS requires_hold tinyint(1) NOT NULL DEFAULT 0;
+
 -- Operator-owned mappings. A provider storage ID is not a CloudStack pool display name.
 CREATE TABLE IF NOT EXISTS hvmig_tier_catalog (
   tag_id bigint unsigned NOT NULL PRIMARY KEY,

@@ -29,5 +29,7 @@ public class JobResponse extends BaseResponse {
     @SerializedName("revision") @Param(description = "Engine revision") long revision;
     @SerializedName("pendingDecision") @Param(description = "Pending decision") String pendingDecision;
     @SerializedName("archived") @Param(description = "Record archived") boolean archived;
+    @SerializedName("workerStatus") @Param(description = "Worker status at last readback") String workerStatus;
+    @SerializedName("requiresHold") @Param(description = "Pending decision needs a hold") boolean requiresHold;
     public JobResponse() { setObjectName("job"); }
 }
