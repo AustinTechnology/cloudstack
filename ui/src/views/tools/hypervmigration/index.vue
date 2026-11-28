@@ -99,7 +99,7 @@ ok-text="Review plan"
       </template>
       <template v-else-if="wizardStep === 3">
         <div v-for="disk in form.disks" :key="disk.sourceDiskId" class="disk-row">
-          <span>{{ disk.sourceDiskId }} · {{ disk.identity }} · {{ disk.sizeBytes }} bytes</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
+          <span>{{ disk.sourceDiskId }} · {{ disk.path }} · {{ disk.identity }} · {{ disk.sizeBytes }} bytes</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
           <a-select v-model:value="disk.choice" placeholder="Choose pool and offering"><a-select-option v-for="choice in storageChoices(disk)" :key="choice.id" :value="choice.id">{{ choice.storageId }} · {{ choice.offeringUuid }}</a-select-option></a-select>
         </div>
         <a-checkbox v-model:checked="form.pathsConfirmed">I checked each disk path and its destination.</a-checkbox>
@@ -137,8 +137,9 @@ ok-text="Review plan"
           <a-descriptions-item label="Target">{{ form.targetNode }} / VMID {{ form.targetVmid }}</a-descriptions-item>
           <a-descriptions-item label="Sizing">{{ form.cpu }} vCPU · {{ form.memoryMiB }} MiB · Cascadelake-Server-v5</a-descriptions-item>
         </a-descriptions>
-        <a-table row-key="sourceDiskId" :data-source="form.disks" :columns="diskReviewColumns" :pagination="false" />
-        <a-alert v-if="planResult" type="info" show-icon message="Engine dry-run review" :description="JSON.stringify(planResult.review || planResult, null, 2)" />
+        <a-table row-key="sourceDiskId" :data-source="planResult?.review?.disks || []" :columns="diskReviewColumns" :pagination="false" />
+        <a-alert v-for="warning in planResult?.review?.warnings || []" :key="warning" type="warning" show-icon :message="warning" />
+        <p v-if="planResult?.digest">The engine checked this plan without creating a job. Creating it saves a record; it does not prepare or start the VM.</p>
       </template>
       <template #footer>
         <a-button @click="planOpen = false">Cancel</a-button>
@@ -219,13 +220,13 @@ export default {
       candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
       jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Worker', dataIndex: 'workerStatus' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
       adapterColumns: [{ title: 'Adapter', dataIndex: 'kind' }, { title: 'ID', dataIndex: 'guid' }, { title: 'MAC', dataIndex: 'mac' }, { title: 'IPv4 addresses', dataIndex: 'addresses' }],
-      diskReviewColumns: [{ title: 'Disk', dataIndex: 'label' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'targetStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
+      diskReviewColumns: [{ title: 'Disk', dataIndex: 'sourceDiskId' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'destinationStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
     }
   },
   computed: {
     inventoryHosts () { return this.nodes.find(n => n.id === this.inventoryNode)?.pinnedHostnames || [] },
     stepHelp () { return ['Which saved source and target node are you using?', 'Check the VM identity before choosing storage.', 'The VM reads its original disks over SMB. Until the final copy, all new writes land here.', 'Check each source path. Only a verified pool and offering in the same tier can be selected.', 'If you are unsure whether a VirtIO driver is installed, leave it off.', 'How much CPU and memory should the VM have?', 'Check where each adapter connects and how the guest will get its address.', 'Choose an unused VM number. The resource pool is optional.', 'Review the dry run. Creating a job does not start cutover.'][this.wizardStep] },
-    canCreateJob () { return Boolean(this.planResult?.digest) && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge)  }
+    canCreateJob () { return Boolean(this.planResult?.digest) && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge) }
   },
   mounted () { this.loadSources(); this.loadNodes(); this.loadJobs(); this.startPolling() },
   beforeUnmount () { this.stopPolling() },

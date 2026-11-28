@@ -121,7 +121,17 @@ public class PlanCatalog implements PluggableService {
             try(var resolver=VaultSettings.open()) { var vault=new MigrationCredentialVault(resolver); var preview=call(target,vault,source,args);
                 check(Boolean.TRUE.equals(preview.get("dry_run")) && Boolean.TRUE.equals(((Map<?,?>)preview.get("eligibility")).get("eligible")));
                 // Bind provider review/warnings to the receipt, but never persist arbitrary provider text.
-                String json=JSON.writeValueAsString(frozen); String hash=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(List.of(frozen,args,preview.get("review"),preview.get("warnings")))));
+                List<String> warnings=new ArrayList<>();
+                for(Object warning:(List<?>)preview.get("warnings")) {
+                    if (!(warning instanceof String)) { throw new IllegalArgumentException(); }
+                    String w=(String)warning;
+                    if (w.startsWith("Fewer vCPUs than")) { warnings.add("The target has fewer vCPUs than the source."); }
+                    else if (w.startsWith("Less RAM than")) { warnings.add("The target starts with less memory than the source."); }
+                    else if (w.startsWith("Windows returns memory only")) { warnings.add("Windows ballooning requires the guest driver and service."); }
+                    else if (w.startsWith("E1000 ignores")) { warnings.add("Verify MTU 1500 inside the guest before finalization."); }
+                    else { throw new IllegalStateException("Unreviewable engine warning"); }
+                }
+                frozen.put("warnings",warnings); String json=JSON.writeValueAsString(frozen); String hash=java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(JSON.writeValueAsBytes(List.of(frozen,args,preview.get("review"),preview.get("warnings")))));
                 PlanResponse out=new PlanResponse(); out.review=frozen; out.digest=hash; if(dry) { return out; } check(hash.equals(digest));
                 String uuid=UUID.randomUUID().toString(); long key=reserve(uuid,source,vm,access,host,(int)a.get("targetVmid"),json); claimed=true;
                 // Setup edits are now excluded by the durable intent. Refuse any change since validation.
@@ -129,7 +139,7 @@ public class PlanCatalog implements PluggableService {
                 var now=nodes.target(access,host); check(now.pinnedHostKey().equals(target.pinnedHostKey()) && now.hostname().equals(target.hostname()) && now.engineSha256().equals(target.engineSha256()) && now.credentialReference().equals(target.credentialReference()));
                 args.put("dry_run",false); var created=call(target,vault,source,args); String engine=NodeCatalog.id((String)created.get("job"));
                 check("planned".equals(created.get("phase")) && Integer.valueOf(0).equals(created.get("revision")) && "prepare".equals(((Map<?,?>)created.get("pending_decision")).get("decision")));
-                try(var c=JobCatalog.db()) { c.setAutoCommit(false); try(var q=c.prepareStatement("UPDATE hvmig_job SET engine_job_id=?,phase='planned',pending_record_op=NULL,pending_decision='prepare',requires_hold=1,updated=NOW() WHERE id=? AND pending_record_op='create'")) {
+                try(var c=JobCatalog.db()) { c.setAutoCommit(false); try(var q=c.prepareStatement("UPDATE hvmig_job SET engine_job_id=?,phase='planned',pending_record_op=NULL,pending_decision=NULL,requires_hold=0,updated=NOW() WHERE id=? AND pending_record_op='create'")) {
                     q.setString(1,engine);q.setLong(2,key); check(q.executeUpdate()==1); JobCatalog.event(c,key,"created","Plan recorded. Preparation requires a separate decision.","engine"); c.commit();
                 } catch(Exception e) { c.rollback(); throw e; } }
                 out.id=uuid; return out;

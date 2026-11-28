@@ -55,6 +55,8 @@ final class CandidateDetails {
             require(slot != null && slot.matches("(IDE|SCSI):[0-9]+:[0-9]+") && slots.add(slot) && identities.add(identity));
             require(Boolean.FALSE.equals(disk.get("differencing")) && Boolean.FALSE.equals(disk.get("shared")) && disk.get("parent_path") == null);
             Map<String,Object> d = new HashMap<>(); d.put("sourceDiskId", slot); d.put("identity", identity); d.put("sizeBytes", positive(disk.get("size_bytes")));
+            Object sourcePath=disk.get("path"); require(sourcePath instanceof String && ((String)sourcePath).matches("(?i)[A-Z]:[\\\\/][A-Z0-9 _().\\\\/-]{1,500}\\.vhdx"));
+            d.put("path",sourcePath);
             row.disks.add(d); if (row.inCloudStack) { require(disks.put(csvPath(disk.get("path")), d) == null); }
         }
         require(!row.disks.isEmpty());
@@ -74,11 +76,11 @@ final class CandidateDetails {
             return;
         }
         require(row.accountUuid != null && row.serviceOfferingUuid != null);
-        try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
+        try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id,p.uuid FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN storage_pool p ON p.id=v.pool_id AND p.removed IS NULL LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
             q.setString(1,row.cloudStackVmId); try (var r=q.executeQuery()) { while (r.next()) {
                 String path=r.getString(2); require(path!=null); var d=disks.remove(path.toLowerCase(Locale.ROOT));
                 require(d!=null && r.getLong(3)==(long)d.get("sizeBytes") && r.getString(5)!=null && "Ready".equals(r.getString(6)) && r.getBoolean(7));
-                d.put("volumeUuid", r.getString(1)); d.put("sourceOfferingUuid", r.getString(5)); d.put("storageTier", TargetCatalog.poolTier(db,r.getLong(4)).name());
+                require(r.getString(8)!=null); d.put("sourcePoolUuid",r.getString(8)); d.put("volumeUuid", r.getString(1)); d.put("sourceOfferingUuid", r.getString(5)); d.put("storageTier", TargetCatalog.poolTier(db,r.getLong(4)).name());
             } }
         }
         require(disks.isEmpty());
