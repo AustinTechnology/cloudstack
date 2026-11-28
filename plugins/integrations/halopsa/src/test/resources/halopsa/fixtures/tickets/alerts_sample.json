@@ -1,0 +1,82 @@
+[
+ {
+  "name": "ALERT.USERVM",
+  "description": "Unable to restart vm-a which was running on host Host {\"id\":18,\"name\":\"p2-hv04\",\"type\":\"Routing\",\"uuid\":\"bb111111-2222-3333-4444-555555555555\"}, availability zone: Zone {\"id\": \"zz\"}"
+ },
+ {
+  "name": "ALERT.USERVM",
+  "description": "Failed to deploy Instance [ID: 1a311623-fbcb-4001-b7e4-a21902fe8279]"
+ },
+ {
+  "name": "ALERT.SITE.CONNECTION",
+  "description": "Site connection down: Site A - NBN: 1 EXAMPLE ST, PERTH WA - AVC000000000001"
+ },
+ {
+  "name": "ALERT.SITE.CONNECTION",
+  "description": "Site connection restored: Site A - NBN: 1 EXAMPLE ST, PERTH WA - AVC000000000001"
+ },
+ {
+  "name": "ALERT.COMPUTE.HOST",
+  "description": "Host disconnected, name: p1-hv01 (id:f3b2a27b-0a63-4c7e-8e96-345a1847c851), availability zone: Western Australia, pod: P1-1A-05-42"
+ },
+ {
+  "name": "ALERT.COMPUTE.HOST",
+  "description": "Host in ALERT state, Host {\"id\":19,\"name\":\"p2-hv05\",\"type\":\"Routing\",\"uuid\":\"e9b2af8e-33aa-4664-88c4-d4f272069c4d\"}, availability zone: Zone {\"id\": \"zz\"}"
+ },
+ {
+  "name": "ALERT.STORAGE",
+  "description": "System Alert: Low Available Storage in cluster [P2-KVM-Cluster01] pod [P2-1A-02-02] of availability zone [Western Australia - P2]."
+ },
+ {
+  "name": "ALERT.SERVICE.CONSOLEPROXY",
+  "description": "Console proxy creation failure. Zone [Western Australia - P2]. Error details: null"
+ },
+ {
+  "name": "ALERT.SERVICE.CONSOLEPROXY",
+  "description": "Console proxy up in zone [Western Australia - P2], proxy [v-416-VM], public IP [203.0.113.200], private IP [10.0.0.217]."
+ },
+ {
+  "name": "ALERT.SERVICE.CONSOLEPROXY",
+  "description": "Console proxy is rebooted in zone [Western Australia - P2], proxy [v-416-VM], public IP [203.0.113.200], private IP [10.0.0.217]."
+ },
+ {
+  "name": "ALERT.SERVICE.SSVM",
+  "description": "Secondary Storage Vm creation failure in zone [Western Australia - P2]. Error details: null"
+ },
+ {
+  "name": "ALERT.SERVICE.SSVM",
+  "description": "Secondary Storage Vm is up in zone [Western Australia - P2], secStorageVm [s-463-VM], public IP [203.0.113.202], private IP [10.0.0.224]."
+ },
+ {
+  "name": "ALERT.SERVICE.DOMAINROUTER",
+  "description": "Health checks failed: 2 failing checks on router r-467-VM / e26fd87c-19de-4c5b-83a9-e86176b98d4d"
+ },
+ {
+  "name": "ALERT.SERVICE.DOMAINROUTER",
+  "description": "Site-to-site Vpn Connection to Customer Site just switched from Connected to Disconnected"
+ },
+ {
+  "name": "ALERT.MANAGEMENT",
+  "description": "Management server node 10.0.0.22 is up"
+ },
+ {
+  "name": "ALERT.TYPE.SYNC",
+  "description": "VM state sync alert"
+ },
+ {
+  "name": "ALERT.HALOPSA",
+  "description": "HaloPSA stream failing: halo.tickets.open"
+ },
+ {
+  "name": "ALERT.HALOPSA",
+  "description": "Recovered: HaloPSA stream failing: halo.tickets.open"
+ },
+ {
+  "name": "ALERT.UPLOAD.FAILED",
+  "description": "Failed to register template: 631e8a20-8c8d-11f0-9947-00505689d4e8 with error: Template download is already in progress or already downloaded"
+ },
+ {
+  "name": "ALERT.TYPE.EXTENSION.PATH.NOT.READY",
+  "description": "Path for Extension {\"id\":5,\"name\":\"Hyper-V Failover Cluster\"} not ready across management servers"
+ }
+]
