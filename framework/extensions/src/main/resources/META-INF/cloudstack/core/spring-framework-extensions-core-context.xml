@@ -36,4 +36,17 @@
     <bean id="networkExtension" class="org.apache.cloudstack.framework.extensions.network.NetworkExtensionElement">
         <property name="name" value="NetworkExtension" />
     </bean>
+
+    <!-- The element provides VPNs for VPCs whose offering gives the Vpn service to a network extension. The network
+         context's type-based RegistryLifecycle does not scan this (core) context, so register it explicitly. -->
+    <bean class="org.springframework.beans.factory.config.MethodInvokingBean">
+        <property name="targetObject" ref="site2SiteVpnServiceProvidersRegistry" />
+        <property name="targetMethod" value="register" />
+        <property name="arguments"><list><ref bean="networkExtension" /></list></property>
+    </bean>
+    <bean class="org.springframework.beans.factory.config.MethodInvokingBean">
+        <property name="targetObject" ref="remoteAccessVPNServiceProviderRegistry" />
+        <property name="targetMethod" value="register" />
+        <property name="arguments"><list><ref bean="networkExtension" /></list></property>
+    </bean>
 </beans>
