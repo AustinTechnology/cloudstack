@@ -45,12 +45,12 @@ public class SourceCatalog implements PluggableService {
         requireAdmin();
         List<SourceResponse> rows = new ArrayList<>();
         try (Connection conn = TransactionLegacy.getStandaloneConnectionWithException(); PreparedStatement ps = conn.prepareStatement(
-                "SELECT uuid,name,seed_hosts,transport,trust_profile,credential_ref FROM hvmig_source WHERE removed IS NULL ORDER BY name"); ResultSet rs = ps.executeQuery()) {
+                "SELECT uuid,name,seed_hosts,transport,trust_profile,credential_ref,cluster_uuid FROM hvmig_source WHERE removed IS NULL ORDER BY name"); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 TrustedSourceBinding.SourceRecord row = new TrustedSourceBinding.SourceRecord(rs.getString(1), rs.getString(2), List.of(rs.getString(3).split(",", -1)),
                         TrustedSourceBinding.Transport.valueOf(rs.getString(4)), rs.getString(5), rs.getString(6), false);
                 TrustedSourceBinding.validateRecord(row);
-                rows.add(new SourceResponse(row));
+                SourceResponse response = new SourceResponse(row); response.clusterUuid = rs.getString(7); rows.add(response);
             }
             return rows;
         } catch (SQLException e) {
@@ -58,7 +58,7 @@ public class SourceCatalog implements PluggableService {
         }
     }
 
-    public SourceResponse save(boolean create, String id, String name, List<String> hosts, String transport, String profile) {
+    public SourceResponse save(boolean create, String id, String name, List<String> hosts, String transport, String profile, String clusterId) {
         requireAdmin();
         String uuid = create ? UUID.randomUUID().toString() : id;
         String reference = TrustedSourceBinding.expectedCredentialReference(uuid);
@@ -70,14 +70,21 @@ public class SourceCatalog implements PluggableService {
         catch (IllegalArgumentException e) { throw new IllegalArgumentException("Unsupported WinRM authentication"); }
         TrustedSourceBinding.SourceRecord row = new TrustedSourceBinding.SourceRecord(uuid, name, hosts, auth, profile, reference, false);
         TrustedSourceBinding.validateRecord(row);
-        String columns = "name=?,seed_hosts=?,transport=?,trust_profile=?,credential_ref=?,cluster_name=?";
+        if (clusterId != null) { NodeCatalog.id(clusterId); }
+        String columns = "name=?,seed_hosts=?,transport=?,trust_profile=?,credential_ref=?,cluster_name=?,cluster_uuid=?";
         String sql = create ? "INSERT INTO hvmig_source SET " + columns + ",uuid=?,created=NOW()" : "UPDATE hvmig_source SET " + columns
                 + " WHERE uuid=? AND removed IS NULL AND NOT EXISTS (SELECT 1 FROM hvmig_job WHERE source_id=hvmig_source.id)";
         try (Connection conn = TransactionLegacy.getStandaloneConnectionWithException(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, name); ps.setString(2, String.join(",", hosts)); ps.setString(3, auth.name()); ps.setString(4, profile);
-            ps.setString(5, reference); ps.setString(6, name); ps.setString(7, uuid);
+            ps.setString(5, reference); ps.setString(6, name); ps.setString(7, clusterId); ps.setString(8, uuid);
+            if (clusterId != null) {
+                try (PreparedStatement cp = conn.prepareStatement("SELECT id FROM cluster WHERE uuid=? AND removed IS NULL AND hypervisor_type='External'")) {
+                    cp.setString(1, clusterId);
+                    try (ResultSet rows = cp.executeQuery()) { if (!rows.next()) { throw new IllegalArgumentException("External source cluster not found"); } }
+                }
+            }
             if (ps.executeUpdate() != 1) { throw new IllegalStateException("Source missing or referenced by a job"); }
-            return new SourceResponse(row);
+            SourceResponse response = new SourceResponse(row); response.clusterUuid = clusterId; return response;
         } catch (SQLException e) { throw new IllegalStateException("Cannot save migration source"); }
     }
 

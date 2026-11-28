@@ -29,6 +29,8 @@ public class SourceResponse extends BaseResponse {
     @SerializedName("trustProfile") @Param(description = "Operator trust profile") private String trustProfile;
     @SerializedName("tlsVerify") @Param(description = "TLS verification required") private boolean tlsVerify;
 
+    @SerializedName("clusterUuid") @Param(description = "Optional existing external source cluster UUID") String clusterUuid;
+
     public SourceResponse(TrustedSourceBinding.SourceRecord row) {
         setObjectName("source");
         id = row.uuid();

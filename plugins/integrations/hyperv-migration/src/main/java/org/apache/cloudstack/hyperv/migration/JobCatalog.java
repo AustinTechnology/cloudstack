@@ -140,7 +140,7 @@ public class JobCatalog implements PluggableService {
     private void apply(Route route, Map<?, ?> row) throws SQLException {
         if (!route.engine.equals(row.get("job")) || !(row.get("revision") instanceof Number) || !(row.get("archived") instanceof Boolean)) { throw unavailable(); }
         long revision = ((Number) row.get("revision")).longValue(); String phase = (String) row.get("phase"); boolean archived = (boolean) row.get("archived");
-        Object raw = row.get("pending_decision"); if (raw instanceof Map) { raw = ((Map<?, ?>) raw).get("name"); }
+        Object raw = row.get("pending_decision"); if (raw instanceof Map) { raw = ((Map<?, ?>) raw).get("decision"); }
         String decision = (String) raw;
         if (phase == null || !phase.matches("[a-z_]{1,64}") || (decision != null && !decision.matches("[a-z_]{1,64}"))) { throw unavailable(); }
         boolean alert;

@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS `hvmig_source` (
   `uuid` varchar(40) NOT NULL,
   `name` varchar(255) NOT NULL,
   `cluster_name` varchar(255) NOT NULL,
+  `cluster_uuid` varchar(40) DEFAULT NULL,
   `seed_hosts` text NOT NULL,
   `transport` varchar(32) NOT NULL DEFAULT 'NTLM',
   `tls_verify` tinyint(1) NOT NULL DEFAULT 1,

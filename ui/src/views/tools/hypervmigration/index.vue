@@ -19,8 +19,9 @@
           <a-modal v-model:open="sourceOpen" title="Save a Hyper-V source" ok-text="Save source" @ok="saveSource">
             <p>Enter only hosts that may receive this source’s service account. Set the password in OpenBao, not here.</p>
             <a-form-item label="Name"><a-input v-model:value="sourceForm.name" /></a-form-item>
+            <a-form-item label="Existing External cluster UUID (optional)"><a-input v-model:value="sourceForm.clusterid" /></a-form-item>
             <a-form-item label="Enrolled hosts (comma-separated)"><a-input v-model:value="sourceForm.hosts" /></a-form-item>
-            <a-form-item label="Authentication"><a-select v-model:value="sourceForm.transport" :options="[{ value: 'NTLM' }, { value: 'KERBEROS' }]" /></a-form-item>
+            <a-form-item label="Authentication"><a-select v-model:value="sourceForm.transport" :options="[{ value: 'NTLM' }, { value: 'HTTPS' }]" /></a-form-item>
             <a-form-item label="TLS trust profile"><a-input v-model:value="sourceForm.trustprofile" /></a-form-item>
           </a-modal>
         </a-tab-pane>
@@ -42,10 +43,12 @@
         </a-tab-pane>
         <a-tab-pane key="candidates" tab="Candidates">
           <a-space wrap>
-            <a-select v-model:value="sourceId" style="min-width: 260px" placeholder="Choose Hyper-V source" @change="loadCandidates">
+            <a-select v-model:value="sourceId" style="min-width: 260px" placeholder="Choose Hyper-V source" @change="candidates = []">
               <a-select-option v-for="item in sources" :key="item.id" :value="item.id">{{ item.name }}</a-select-option>
             </a-select>
-            <a-button :disabled="!sourceId" @click="loadCandidates">Inventory</a-button>
+            <a-select v-model:value="inventoryNode" placeholder="Target cluster" style="min-width: 180px" @change="inventoryHost = undefined; candidates = []"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select>
+            <a-select v-model:value="inventoryHost" placeholder="Pinned host" style="min-width: 180px" @change="candidates = []"><a-select-option v-for="host in inventoryHosts" :key="host" :value="host">{{ host }}</a-select-option></a-select>
+            <a-button :disabled="!sourceId || !inventoryHost" @click="loadCandidates">Inventory</a-button>
           </a-space>
           <a-table row-key="sourceGuid" :data-source="candidates" :columns="candidateColumns" :pagination="false">
             <template #bodyCell="{ column, record }">
@@ -180,6 +183,8 @@ export default {
       jobs: [],
       events: [],
       sourceId: undefined,
+      inventoryNode: undefined,
+      inventoryHost: undefined,
       includeArchived: false,
       selectedCandidate: null,
       planOpen: false,
@@ -203,6 +208,7 @@ export default {
     }
   },
   computed: {
+    inventoryHosts () { return this.nodes.find(n => n.id === this.inventoryNode)?.pinnedHostnames || [] },
     stepHelp () { return ['Which Proxmox cluster will run this VM?', 'Choose a node whose SSH host key you have checked.', 'Choose an unused VM number on the target.', 'How many processors should the VM have?', 'How much memory should the VM have?', 'Choose a pool that matches the source disk tier. Ambiguous matches require an explicit selection; no automatic downgrade is permitted.', 'Review each NIC and map its original MAC and IP to an explicit target bridge/VLAN.', 'Choose QGA/IP restoration and restart behavior. Every operational action later requires a new confirmation.', 'Inspect the dry-run review, blockers and warnings. Creating a job only persists the plan; it does not begin cutover.'][this.wizardStep] },
     canCreateJob () { return this.planResult?.eligibility?.eligible === true && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.targetStorage) && this.form.nics.every(n => n.targetBridge) && this.nodes.some(n => n.id === this.form.nodeAccessId && n.tested && n.readiness === 'Ready') }
   },
@@ -216,7 +222,7 @@ export default {
       return data[responseName] || data
     },
     async run (fn) { this.loading = true; try { await fn() } catch (e) { this.$message.error('Request failed. Check your access and the saved configuration.') } finally { this.loading = false } },
-    editSource (row) { this.sourceForm = { id: row?.id, name: row?.name || '', hosts: (row?.seedHosts || []).join(', '), transport: row?.transport || 'NTLM', trustprofile: row?.trustProfile || '' }; this.sourceOpen = true },
+    editSource (row) { this.sourceForm = { id: row?.id, name: row?.name || '', clusterid: row?.clusterUuid || undefined, hosts: (row?.seedHosts || []).join(', '), transport: row?.transport || 'HTTPS', trustprofile: row?.trustProfile || '' }; this.sourceOpen = true },
     async saveSource () { await this.run(async () => { const { id, ...args } = this.sourceForm; if (id) args.id = id; args.hosts = args.hosts.split(',').map(host => host.trim()).join(','); await this.api(id ? 'updateHyperVMigrationSources' : 'addHyperVMigrationSources', args); this.sourceOpen = false; await this.loadSources() }) },
     async removeSource (row) { if (window.confirm('Remove this source? Existing jobs keep their source record.')) await this.run(async () => { await this.api('deleteHyperVMigrationSources', { id: row.id }); await this.loadSources() }) },
     async loadSources () { await this.run(async () => { const r = await this.api('listHyperVMigrationSources'); this.sources = r.source || [] }) },
@@ -225,7 +231,7 @@ export default {
     async removeNode (row) { if (window.confirm('Remove access to this cluster?')) await this.run(async () => { await this.api('deleteHyperVMigrationNodeAccess', { id: row.id }); await this.loadNodes() }) },
     async testNode (row) { await this.run(async () => { const updated = await this.api('testHyperVMigrationNodeAccess', { id: row.id }); this.nodes = this.nodes.map(n => n.id === row.id ? updated.nodeaccess : n) }) },
     async loadNodes () { await this.run(async () => { const r = await this.api('listHyperVMigrationNodeAccess'); this.nodes = (r.nodeaccess || []) }) },
-    async loadCandidates () { if (!this.sourceId) return; await this.run(async () => { const r = await this.api('listHyperVMigrationCandidates', { source: this.sourceId }); this.candidates = (r.candidate || []) }) },
+    async loadCandidates () { if (!this.sourceId) return; await this.run(async () => { const r = await this.api('listHyperVMigrationCandidates', { source: this.sourceId, nodeaccessid: this.inventoryNode, hostid: this.inventoryHost }); this.candidates = (r.candidate || []) }) },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
     async loadTargets () { const r = await this.api('listHyperVMigrationTargets', { nodeaccessid: this.form.nodeAccessId }); const data = r; this.targetNodes = data.nodes || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },

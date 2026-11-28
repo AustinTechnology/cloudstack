@@ -55,6 +55,13 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
 
     @Override
     public Map<String, Object> request(NodeTarget target, Map<String, Object> request, MigrationCredentialVault vault) throws IOException {
+        return exchange(target, request, vault::ssh);
+    }
+
+    @FunctionalInterface
+    interface IdentitySource { ResolvedCredential open(UUID cluster) throws Exception; }
+
+    Map<String, Object> exchange(NodeTarget target, Map<String, Object> request, IdentitySource identitySource) throws IOException {
         if (!COMMAND.equals(target.fixedCommand()) || !Integer.valueOf(1).equals(request.get("version"))
                 || !Set.of("capabilities", "inventory", "targets", "jobs", "job", "archive", "restore").contains(request.get("op"))) {
             throw new IOException("Unsupported migration operation");
@@ -68,7 +75,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
             client.setServerKeyVerifier((session, address, key) -> target.pinnedHostKey().equals(PublicKeyEntry.toString(key)));
             client.start();
             try (ClientSession session = client.connect(target.sshUser(), target.hostname(), target.port()).verify(5000).getSession()) {
-                try (ResolvedCredential identity = vault.ssh(UUID.fromString(target.credentialReference()))) {
+                try (ResolvedCredential identity = identitySource.open(UUID.fromString(target.credentialReference()))) {
                     identity.useSecret(chars -> {
                         ByteBuffer bytes = StandardCharsets.UTF_8.encode(CharBuffer.wrap(chars));
                         try {
@@ -97,7 +104,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
                     channel.setErr(OutputStream.nullOutputStream());
                     channel.setIn(new ByteArrayInputStream(wire));
                     channel.open().verify(5000);
-                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), 20000).contains(ClientChannelEvent.CLOSED)
+                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), "inventory".equals(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)
                             || !Integer.valueOf(0).equals(channel.getExitStatus())) { throw new IOException(); }
                     Map<String, Object> result = JSON.readValue(response.toByteArray(), new TypeReference<Map<String, Object>>() { });
                     if (!Integer.valueOf(1).equals(result.get("version")) || !Boolean.TRUE.equals(result.get("ok"))

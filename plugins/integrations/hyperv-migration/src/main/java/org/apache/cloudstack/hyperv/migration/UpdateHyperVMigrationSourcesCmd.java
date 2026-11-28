@@ -36,12 +36,14 @@ public class UpdateHyperVMigrationSourcesCmd extends BaseCmd {
     private String transport;
     @Parameter(name = "trustprofile", type = CommandType.STRING, required = true, description = "Source trustprofile")
     private String trustprofile;
+    @Parameter(name = "clusterid", type = CommandType.STRING, description = "Optional external source cluster UUID")
+    private String clusterid;
     @Override
     public long getEntityOwnerId() { return CallContext.current().getCallingAccount().getId(); }
 
     @Override
     public void execute() {
-        SourceResponse result = catalog.save(false, id, name, hosts, transport, trustprofile);
+        SourceResponse result = catalog.save(false, id, name, hosts, transport, trustprofile, clusterid);
         result.setResponseName(getCommandName());
         setResponseObject(result);
     }

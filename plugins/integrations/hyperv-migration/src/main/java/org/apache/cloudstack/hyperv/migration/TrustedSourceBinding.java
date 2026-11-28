@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 public final class TrustedSourceBinding {
     private static final Pattern HOST = Pattern.compile("(?i)(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*");
 
-    public enum Transport { NTLM, KERBEROS }
+    public enum Transport { NTLM, HTTPS }
 
     /** Stored record shape; endpoints and trustProfile are written only by root-admin setup APIs. */
     public static final class SourceRecord {
