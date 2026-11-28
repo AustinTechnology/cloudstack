@@ -1252,7 +1252,7 @@ export default {
       icon: 'user-switch-outlined',
       permission: ['listVpnUsers'],
       columns: ['username', 'state', 'account', 'domain'],
-      details: ['username', 'state', 'account', 'domain'],
+      details: ['username', 'state', 'publickey', 'account', 'domain'],
       actions: [
         {
           api: 'addVpnUser',
@@ -1260,13 +1260,17 @@ export default {
           label: 'label.add.vpn.user',
           listView: true,
           show: isZoneCreated,
-          args: (record, store) => {
-            if (store.userInfo.roletype === 'User') {
-              return ['username', 'password']
-            }
-
-            return ['username', 'password', 'domainid', 'account']
-          }
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/AddVpnUser.vue')))
+        },
+        {
+          api: 'getVpnUserConfig',
+          icon: 'download-outlined',
+          label: 'label.download.wireguard.config',
+          dataView: true,
+          show: (record) => !!record.publickey,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/DownloadVpnUserConfig.vue')))
         },
         {
           api: 'removeVpnUser',
