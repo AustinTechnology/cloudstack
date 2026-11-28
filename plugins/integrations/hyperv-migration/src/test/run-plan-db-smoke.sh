@@ -2,7 +2,7 @@
 # Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements.
 # Run from the module after packaging, as a non-root user inside a fresh network namespace.
 set -euo pipefail
-[[ $EUID != 0 && $(ls /sys/class/net) = lo && -d target/test-classes ]]
+[[ $EUID != 0 && $(ip -o link show | cut -d: -f2 | xargs) = lo && -d target/test-classes ]]
 t=$(mktemp -d "$PWD/target/db-probe.XXXXXX")
 pid=
 cleanup() { if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || :; wait "$pid" || :; fi; rm -rf -- "$t"; }
