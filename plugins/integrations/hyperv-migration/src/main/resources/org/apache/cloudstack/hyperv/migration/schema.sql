@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS `hvmig_job_event` (
 ALTER TABLE hvmig_job ADD COLUMN IF NOT EXISTS worker_status varchar(24) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS requires_hold tinyint(1) NOT NULL DEFAULT 0;
 
+-- Bind unmanaged VHD identities to an authoritative source pool (no caller-provided tier).
+CREATE TABLE IF NOT EXISTS hvmig_source_disk_pool (
+  source_uuid varchar(40) NOT NULL, vm_guid varchar(40) NOT NULL, vhd_guid varchar(40) NOT NULL,
+  pool_uuid varchar(40) NOT NULL, PRIMARY KEY(source_uuid,vm_guid,vhd_guid)
+) ENGINE=InnoDB;
+
+-- A lost create reply must not permit a second journal, even through another enrollment.
+CREATE TABLE IF NOT EXISTS hvmig_create_claim (
+  vm_guid varchar(40) NOT NULL PRIMARY KEY, job_uuid varchar(40) NOT NULL UNIQUE
+) ENGINE=InnoDB;
+
 -- Operator-owned mappings. A provider storage ID is not a CloudStack pool display name.
 CREATE TABLE IF NOT EXISTS hvmig_tier_catalog (
   tag_id bigint unsigned NOT NULL PRIMARY KEY,

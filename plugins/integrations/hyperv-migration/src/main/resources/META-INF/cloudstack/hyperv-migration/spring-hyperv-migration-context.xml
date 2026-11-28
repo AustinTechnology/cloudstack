@@ -7,4 +7,5 @@
     <bean id="hyperVMigrationJobs" class="org.apache.cloudstack.hyperv.migration.JobCatalog" init-method="start" destroy-method="stop" />
     <bean id="hyperVMigrationCandidates" class="org.apache.cloudstack.hyperv.migration.CandidateCatalog" />
     <bean id="hyperVMigrationTargets" class="org.apache.cloudstack.hyperv.migration.TargetCatalog" />
+    <bean id="hyperVMigrationPlans" class="org.apache.cloudstack.hyperv.migration.PlanCatalog" />
 </beans>

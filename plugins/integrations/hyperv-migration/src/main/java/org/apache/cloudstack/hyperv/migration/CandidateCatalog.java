@@ -32,7 +32,7 @@ public class CandidateCatalog implements PluggableService {
     @Inject private NodeCatalog nodes;
     @Override public List<Class<?>> getCommands() { return List.of(ListHyperVMigrationCandidatesCmd.class); }
 
-    private static final class Source {
+    static final class Source {
         final String cluster;
         final TrustedSourceBinding.SourceRecord record;
         Source(ResultSet r) throws SQLException {
@@ -41,7 +41,7 @@ public class CandidateCatalog implements PluggableService {
                     TrustedSourceBinding.Transport.valueOf(r.getString(4)), r.getString(5), r.getString(6), true);
         }
     }
-    private static Source source(String id) throws SQLException {
+    static Source source(String id) throws SQLException {
         try (Connection c = JobCatalog.db(); PreparedStatement p = c.prepareStatement("SELECT uuid,name,seed_hosts,transport,trust_profile,credential_ref,cluster_uuid FROM hvmig_source WHERE uuid=? AND removed IS NULL AND tls_verify=1")) {
             p.setString(1, NodeCatalog.id(id));
             try (ResultSet r = p.executeQuery()) { if (r.next()) { return new Source(r); } }
@@ -98,10 +98,9 @@ public class CandidateCatalog implements PluggableService {
                 else { row.cloudStackVmId = r.getString(1); row.owner = r.getString(2); row.accountUuid = r.getString(4); row.serviceOfferingUuid = r.getString(5); row.inCloudStack = true; }
             } }
         }
-        try { CandidateDetails.join(c, row, vm.get("detail")); }
+        try { CandidateDetails.join(c, saved.record.uuid(), row, vm.get("detail")); }
         catch (IllegalArgumentException e) { row.blockers.add("The inventory or CloudStack record has a missing or conflicting identity."); }
-        row.blockers.add("Target pool, offering and tenant eligibility must be verified before creating a plan.");
-        row.eligible = false;
+        row.eligible = row.blockers.isEmpty();
         return row;
     }
 }

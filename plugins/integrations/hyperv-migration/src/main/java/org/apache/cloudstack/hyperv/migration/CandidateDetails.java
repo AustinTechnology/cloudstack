@@ -43,7 +43,7 @@ final class CandidateDetails {
         for (String s : parts) { require(!s.startsWith(".") && !s.endsWith(".") && !s.endsWith(" ")); }
         return (parts[0] + ":" + String.join("/", java.util.Arrays.copyOfRange(parts, 1, parts.length))).toLowerCase(Locale.ROOT);
     }
-    static void join(Connection db, CandidateResponse row, Object raw) throws SQLException {
+    static void join(Connection db, String source, CandidateResponse row, Object raw) throws SQLException {
         require(raw instanceof Map); Map<?, ?> vm = (Map<?, ?>) raw;
         require(row.sourceGuid.equals(vm.get("vm_id")) && vm.get("memory") instanceof Map);
         row.cpu = Math.toIntExact(positive(vm.get("cpu_count"))); row.memoryBytes = positive(((Map<?, ?>) vm.get("memory")).get("startup_bytes"));
@@ -64,7 +64,15 @@ final class CandidateDetails {
             long vlan = positive(nic.get("vlan_id")); require(vlan < 4095);
             Map<String,Object> n = new HashMap<>(); n.put("mac", key); n.put("vlan", vlan); n.put("targetBridge", "vmbr2"); row.nics.add(n); require(nics.put(key,n) == null);
         }
-        if (!row.inCloudStack) { return; }
+        if (!row.inCloudStack) {
+            for (var d : row.disks) {
+                try (var q = db.prepareStatement("SELECT p.id FROM hvmig_source_disk_pool b JOIN storage_pool p ON p.uuid=b.pool_uuid AND p.removed IS NULL WHERE b.source_uuid=? AND b.vm_guid=? AND b.vhd_guid=?")) {
+                    q.setString(1, source); q.setString(2, row.sourceGuid); q.setString(3, (String) d.get("identity"));
+                    try (var r=q.executeQuery()) { require(r.next()); d.put("storageTier", TargetCatalog.poolTier(db,r.getLong(1)).name()); }
+                }
+            }
+            return;
+        }
         require(row.accountUuid != null && row.serviceOfferingUuid != null);
         try (var q = db.prepareStatement("SELECT v.uuid,v.path,v.size,v.pool_id,o.uuid,v.state,v.account_id=i.account_id FROM volumes v JOIN vm_instance i ON i.id=v.instance_id LEFT JOIN disk_offering o ON o.id=v.disk_offering_id AND o.removed IS NULL WHERE i.uuid=? AND v.removed IS NULL")) {
             q.setString(1,row.cloudStackVmId); try (var r=q.executeQuery()) { while (r.next()) {

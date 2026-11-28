@@ -63,7 +63,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
 
     Map<String, Object> exchange(NodeTarget target, Map<String, Object> request, IdentitySource identitySource) throws IOException {
         if (!COMMAND.equals(target.fixedCommand()) || !Integer.valueOf(1).equals(request.get("version"))
-                || !Set.of("capabilities", "inventory", "targets", "jobs", "job", "archive", "restore").contains(request.get("op"))) {
+                || !Set.of("capabilities", "inventory", "targets", "plan", "jobs", "job", "archive", "restore").contains(request.get("op"))) {
             throw new IOException("Unsupported migration operation");
         }
         byte[] wire = null;
@@ -104,7 +104,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
                     channel.setErr(OutputStream.nullOutputStream());
                     channel.setIn(new ByteArrayInputStream(wire));
                     channel.open().verify(5000);
-                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), "inventory".equals(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)
+                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), Set.of("inventory", "plan").contains(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)
                             || !Integer.valueOf(0).equals(channel.getExitStatus())) { throw new IOException(); }
                     Map<String, Object> result = JSON.readValue(response.toByteArray(), new TypeReference<Map<String, Object>>() { });
                     if (!Integer.valueOf(1).equals(result.get("version")) || !Boolean.TRUE.equals(result.get("ok"))
