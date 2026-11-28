@@ -83,12 +83,7 @@ public final class TrustedSourceBinding {
         if (!source.configured()) {
             throw new IllegalStateException("Saved source credentials are not configured");
         }
-        return Map.of("source", Map.of(
-                "id", source.uuid(),
-                "endpoint", Map.of("hosts", source.enrolledHosts()),
-                "transport", source.transport().name().toLowerCase(),
-                "tls", Map.of("verify", true, "trust_profile", source.trustProfile()),
-                "credential_ref", source.credentialReference()));
+        return Map.of("source_id", source.uuid());
     }
 
     public static void validateRecord(SourceRecord source) {

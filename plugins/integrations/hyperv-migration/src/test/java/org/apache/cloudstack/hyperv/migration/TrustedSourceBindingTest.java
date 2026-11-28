@@ -44,9 +44,7 @@ public class TrustedSourceBindingTest {
             return record(id);
         });
         assertEquals(1, lookups.get());
-        assertEquals(Map.of("hosts", List.of("hv01.example.test", "hv02.example.test")), ((Map<?, ?>) ((Map<?, ?>) args.get("source")).get("endpoint")));
-        assertEquals("hvmigrate/" + SOURCE + "/winrm", ((Map<?, ?>) args.get("source")).get("credential_ref"));
-        assertEquals(Map.of("verify", true, "trust_profile", "trust-profile-01"), ((Map<?, ?>) ((Map<?, ?>) args.get("source")).get("tls")));
+        assertEquals(Map.of("source_id", SOURCE), args);
         assertFalse(args.toString().contains("password"));
     }
 
