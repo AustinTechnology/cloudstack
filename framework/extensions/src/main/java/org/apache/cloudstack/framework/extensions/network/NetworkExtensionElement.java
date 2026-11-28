@@ -61,6 +61,14 @@ import com.cloud.network.dao.IPAddressVO;
 import com.cloud.network.dao.NetworkDetailsDao;
 import com.cloud.network.dao.NetworkServiceMapDao;
 import com.cloud.network.vpc.dao.VpcDao;
+import com.cloud.network.vpc.dao.VpcOfferingServiceMapDao;
+import com.cloud.network.vpc.VpcOfferingServiceMapVO;
+import com.cloud.network.Site2SiteCustomerGateway;
+import com.cloud.network.Site2SiteVpnConnection;
+import com.cloud.network.Site2SiteVpnGateway;
+import com.cloud.network.dao.Site2SiteCustomerGatewayDao;
+import com.cloud.network.dao.Site2SiteVpnGatewayDao;
+import com.cloud.network.element.Site2SiteVpnServiceProvider;
 import com.cloud.network.element.AggregatedCommandExecutor;
 import com.cloud.network.element.DhcpServiceProvider;
 import com.cloud.network.element.DnsServiceProvider;
@@ -139,7 +147,7 @@ public class NetworkExtensionElement extends AdapterBase implements
         PortForwardingServiceProvider, IpDeployer, NetworkCustomActionProvider,
         DhcpServiceProvider, DnsServiceProvider, FirewallServiceProvider,
         UserDataServiceProvider, LoadBalancingServiceProvider,
-        VpcProvider, NetworkACLServiceProvider, AggregatedCommandExecutor {
+        VpcProvider, NetworkACLServiceProvider, AggregatedCommandExecutor, Site2SiteVpnServiceProvider {
 
     private static final Map<Service, Map<Capability, String>> DEFAULT_CAPABILITIES = new HashMap<>();
 
@@ -198,6 +206,12 @@ public class NetworkExtensionElement extends AdapterBase implements
     private VpcDao vpcDao;
     @Inject
     private VpcDetailsDao vpcDetailsDao;
+    @Inject
+    private VpcOfferingServiceMapDao vpcOfferingServiceMapDao;
+    @Inject
+    private Site2SiteVpnGatewayDao s2sVpnGatewayDao;
+    @Inject
+    private Site2SiteCustomerGatewayDao s2sCustomerGatewayDao;
 
     // ---- Script argument names ----
 
@@ -246,6 +260,8 @@ public class NetworkExtensionElement extends AdapterBase implements
     public static final String CMD_CUSTOM_ACTION = "custom-action";
     public static final String CMD_PREPARE_NIC = "prepare-nic";
     public static final String CMD_RELEASE_NIC = "release-nic";
+    public static final String CMD_START_SITE2SITE_VPN = "start-site2site-vpn";
+    public static final String CMD_STOP_SITE2SITE_VPN = "stop-site2site-vpn";
 
     // ---- Network detail key ----
 
@@ -306,6 +322,9 @@ public class NetworkExtensionElement extends AdapterBase implements
         copy.ipAddressDao                   = this.ipAddressDao;
         copy.vpcDao                         = this.vpcDao;
         copy.vpcDetailsDao                  = this.vpcDetailsDao;
+        copy.vpcOfferingServiceMapDao       = this.vpcOfferingServiceMapDao;
+        copy.s2sVpnGatewayDao               = this.s2sVpnGatewayDao;
+        copy.s2sCustomerGatewayDao          = this.s2sCustomerGatewayDao;
         copy.providerName                   = providerName;
 
         logger.debug("NetworkExtensionElement initialised with provider name '{}'", providerName);
@@ -931,7 +950,7 @@ public class NetworkExtensionElement extends AdapterBase implements
             JsonObject payload, String logPrefix) {
         File payloadFile = null;
         try {
-            payloadFile = File.createTempFile("cs-extnet-" + command + "-", ".payload");
+            payloadFile = createPrivateTempFile("cs-extnet-" + command + "-", ".payload");
             String payloadJson = payload != null ? new Gson().toJson(payload) : "{}";
             logger.debug("Writing payload to payload file {}", payloadFile);
             Files.writeString(payloadFile.toPath(), payloadJson, StandardCharsets.UTF_8);
@@ -975,6 +994,16 @@ public class NetworkExtensionElement extends AdapterBase implements
             if (payloadFile != null && payloadFile.exists() && !payloadFile.delete()) {
                 payloadFile.deleteOnExit();
             }
+        }
+    }
+
+    /** A temp file only the management server's user can read: payloads can carry VM passwords and VPN keys. */
+    private static File createPrivateTempFile(String prefix, String suffix) throws java.io.IOException {
+        try {
+            return Files.createTempFile(prefix, suffix, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))).toFile();
+        } catch (UnsupportedOperationException e) {  // not a POSIX file system
+            return File.createTempFile(prefix, suffix);
         }
     }
 
@@ -2457,6 +2486,83 @@ public class NetworkExtensionElement extends AdapterBase implements
         result = result && vpcResult;
 
         return result;
+    }
+
+    // ---- VPN ----
+    // The VPN managers call every registered provider, through this (unscoped) bean. Act only for VPCs whose offering
+    // gives the Vpn service to a network extension, through that provider's scoped element; succeed without doing
+    // anything for any other VPC (CloudStack ANDs every provider's answer).
+
+    /** The element for the network extension that provides the VPC's Vpn service, or null when no extension does. */
+    protected NetworkExtensionElement vpnProviderFor(Vpc vpc) {
+        if (vpc == null || vpcOfferingServiceMapDao == null) {
+            return null;
+        }
+        for (VpcOfferingServiceMapVO map : vpcOfferingServiceMapDao.listProvidersForServiceForVpcOffering(vpc.getVpcOfferingId(), Service.Vpn)) {
+            String provider = map.getProvider();
+            if (StringUtils.isNotBlank(provider) && extensionHelper.isNetworkExtensionProvider(provider)) {
+                return provider.equals(providerName) ? this : withProviderName(provider);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public boolean startSite2SiteVpn(Site2SiteVpnConnection conn) throws ResourceUnavailableException {
+        return site2SiteVpn(conn, CMD_START_SITE2SITE_VPN);
+    }
+
+    @Override
+    public boolean stopSite2SiteVpn(Site2SiteVpnConnection conn) throws ResourceUnavailableException {
+        return site2SiteVpn(conn, CMD_STOP_SITE2SITE_VPN);
+    }
+
+    protected boolean site2SiteVpn(Site2SiteVpnConnection conn, String command) {
+        Site2SiteVpnGateway gateway = s2sVpnGatewayDao.findById(conn.getVpnGatewayId());
+        Vpc vpc = gateway != null ? vpcDao.findById(gateway.getVpcId()) : null;
+        NetworkExtensionElement element = vpnProviderFor(vpc);
+        if (element == null) {
+            return true;  // not provided by a network extension
+        }
+        Site2SiteCustomerGateway peer = s2sCustomerGatewayDao.findById(conn.getCustomerGatewayId());
+        if (peer == null) {
+            logger.error("{}: customer gateway {} of VPN connection {} not found", command, conn.getCustomerGatewayId(), conn.getUuid());
+            return false;
+        }
+        JsonObject payload = site2SitePayload(element, vpc, gateway, peer, conn);
+        boolean result = element.executeVpcScript(vpc, command, payload);
+        if (!result) {
+            logger.warn("{} failed for VPN connection {} of VPC {}", command, conn.getUuid(), vpc);
+        }
+        return result;
+    }
+
+    /**
+     * The payload of {@code start-site2site-vpn} / {@code stop-site2site-vpn}: the VPC, the VPN gateway's public IP, and
+     * the connection and its customer gateway exactly as CloudStack holds them (policies in CloudStack's own format, for
+     * example {@code aes128-sha1;modp1536}). {@code psk} is the pre-shared key.
+     */
+    protected JsonObject site2SitePayload(NetworkExtensionElement element, Vpc vpc, Site2SiteVpnGateway gateway,
+            Site2SiteCustomerGateway peer, Site2SiteVpnConnection conn) {
+        JsonObject payload = new JsonObject();
+        element.addVpcToPayload(payload, vpc);
+        element.addPublicIpToPayload(payload, gateway.getAddrId(), false);
+        payload.addProperty("vpn_connection_id", safeStr(conn.getUuid()));
+        payload.addProperty("passive", String.valueOf(conn.isPassive()));
+        payload.addProperty("customer_gateway_id", safeStr(peer.getUuid()));
+        payload.addProperty("customer_gateway_name", safeStr(peer.getName()));
+        payload.addProperty("peer_address", safeStr(peer.getGatewayIp()));
+        payload.addProperty("peer_cidrs", safeStr(peer.getGuestCidrList()));
+        payload.addProperty("ike_version", safeStr(peer.getIkeVersion()));
+        payload.addProperty("ike_policy", safeStr(peer.getIkePolicy()));
+        payload.addProperty("esp_policy", safeStr(peer.getEspPolicy()));
+        payload.addProperty("ike_lifetime", String.valueOf(peer.getIkeLifetime()));
+        payload.addProperty("esp_lifetime", String.valueOf(peer.getEspLifetime()));
+        payload.addProperty("dpd", String.valueOf(Boolean.TRUE.equals(peer.getDpd())));
+        payload.addProperty("encap", String.valueOf(Boolean.TRUE.equals(peer.getEncap())));
+        payload.addProperty("split_connections", String.valueOf(Boolean.TRUE.equals(peer.getSplitConnections())));
+        payload.addProperty("psk", safeStr(peer.getIpsecPsk()));
+        return payload;
     }
 
     @Override

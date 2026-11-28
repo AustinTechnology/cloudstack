@@ -1115,6 +1115,35 @@ Each `vm_data[].content` is a plain UTF-8 string (same encoding as in `save-vm-d
 
 ---
 
+### `start-site2site-vpn` / `stop-site2site-vpn`
+
+**Called:** When a site-to-site VPN connection is created or reset (`start`), and when it is reset or deleted (`stop`),
+for a VPC whose VPC offering gives the **Vpn** service to this extension. The VPN gateway is the VPC's source NAT IP.
+
+**Purpose:** Bring the IPsec tunnel to the customer gateway up, or take it down.
+
+**Payload fields (`payload` object):** the VPC fields (`vpc_id`, `zone_id`, `vpc_cidr`, ...), the gateway's public IP
+fields (`public_ip`, `public_vlan`, `public_gateway`, `public_cidr`), and:
+
+| Field | Description |
+| --- | --- |
+| `vpn_connection_id` | UUID of the VPN connection. |
+| `passive` | `"true"` when the connection only answers (does not initiate). |
+| `customer_gateway_id` / `customer_gateway_name` | The customer gateway. |
+| `peer_address` | The peer's public IP or hostname. |
+| `peer_cidrs` | Comma-separated peer subnets. |
+| `ike_version` | `ike`, `ikev1` or `ikev2`, as stored by CloudStack. |
+| `ike_policy` / `esp_policy` | CloudStack's format, e.g. `aes128-sha1;modp1536` (encryption-hash, then `;` DH group; ESP without a group means no PFS). |
+| `ike_lifetime` / `esp_lifetime` | Seconds. |
+| `dpd`, `encap`, `split_connections` | Stringified booleans. |
+| `psk` | **The pre-shared key.** Keep it out of logs. |
+
+Payload files are created readable only by the management server's user.
+
+**Exit 0:** the connection is up (start) or removed (stop). Non-zero marks the connection `Error`.
+
+---
+
 ### `custom-action`
 
 **Called:** Via the `runNetworkCustomAction` API.
@@ -1167,6 +1196,7 @@ Hook scripts should parse the payload file directly.
 | **Firewall** | `apply-fw-rules` |
 | **Lb** | `apply-lb-rules` |
 | **NetworkACL** | `apply-network-acl` |
+| **Vpn** (`VpnTypes` includes `s2svpn`) | `start-site2site-vpn`, `stop-site2site-vpn` |
 | **Dhcp** | `add-dhcp-entry`, `remove-dhcp-entry`, `config-dhcp-subnet`, `remove-dhcp-subnet`, `set-dhcp-options` |
 | **Dns** | `add-dns-entry`, `config-dns-subnet`, `remove-dns-subnet` |
 | **UserData** | `save-vm-data`, `save-password`, `save-userdata`, `save-sshkey`, `save-hypervisor-hostname` |
