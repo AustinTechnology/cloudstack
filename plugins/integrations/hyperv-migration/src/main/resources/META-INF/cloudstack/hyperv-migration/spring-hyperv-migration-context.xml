@@ -2,5 +2,5 @@
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-3.0.xsd">
-    <!-- Intentionally no service bean until engine, vault and record-guard adapters are integrated. -->
+    <bean id="hyperVMigrationSourceCatalog" class="org.apache.cloudstack.hyperv.migration.SourceCatalog" />
 </beans>

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS `hvmig_source` (
   `seed_hosts` text NOT NULL,
   `transport` varchar(32) NOT NULL DEFAULT 'NTLM',
   `tls_verify` tinyint(1) NOT NULL DEFAULT 1,
+  `trust_profile` varchar(64) NOT NULL,
   `credential_ref` varchar(255) NOT NULL,
   `created` datetime NOT NULL,
   `removed` datetime DEFAULT NULL,
