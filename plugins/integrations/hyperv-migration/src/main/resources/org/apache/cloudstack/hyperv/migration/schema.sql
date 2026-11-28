@@ -64,3 +64,15 @@ CREATE TABLE IF NOT EXISTS `hvmig_job_event` (
   `created` datetime NOT NULL,
   PRIMARY KEY (`id`), KEY `i_hvmig_event__job_time` (`job_id`,`created`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- Operator-owned mappings. A provider storage ID is not a CloudStack pool display name.
+CREATE TABLE IF NOT EXISTS hvmig_tier_catalog (
+  tag_id bigint unsigned NOT NULL PRIMARY KEY,
+  tier enum('STANDARD_SSD','PREMIUM_HDD','STANDARD_HDD') NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS hvmig_pool_binding (
+  pool_uuid varchar(40) NOT NULL PRIMARY KEY,
+  node_access_uuid varchar(40) NOT NULL,
+  storage_id varchar(128) NOT NULL,
+  UNIQUE KEY hvmig_pool_engine (node_access_uuid,storage_id)
+) ENGINE=InnoDB;
