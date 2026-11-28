@@ -59,12 +59,25 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
         return exchange(target, request, vault::ssh);
     }
 
+    /** The engine exits 1 after a well-formed {@code ok:false}; only its fixed error code is read, never its message. */
+    static IOException refusal(byte[] body) {
+        try {
+            Map<String, Object> parsed = JSON.readValue(body, new TypeReference<Map<String, Object>>() { });
+            Object error = parsed.get("error");
+            if (Integer.valueOf(1).equals(parsed.get("version")) && Boolean.FALSE.equals(parsed.get("ok")) && error instanceof Map
+                    && ((Map<?, ?>) error).get("code") instanceof String && EngineRefusal.NOTHING_CHANGED.contains(((Map<?, ?>) error).get("code"))) {
+                return new EngineRefusal((String) ((Map<?, ?>) error).get("code"));
+            }
+        } catch (Exception e) { /* not a recognisable refusal: an unknown outcome */ }
+        return new IOException();
+    }
+
     @FunctionalInterface
     interface IdentitySource { ResolvedCredential open(UUID cluster) throws Exception; }
 
     Map<String, Object> exchange(NodeTarget target, Map<String, Object> request, IdentitySource identitySource) throws IOException {
         if (!COMMAND.equals(target.fixedCommand()) || !Integer.valueOf(1).equals(request.get("version"))
-                || !Set.of("capabilities", "inventory", "targets", "plan", "jobs", "job", "archive", "restore").contains(request.get("op"))) {
+                || !Set.of("capabilities", "inventory", "targets", "plan", "jobs", "job", "decide", "archive", "restore").contains(request.get("op"))) {
             throw new IOException("Unsupported migration operation");
         }
         byte[] wire = null;
@@ -105,14 +118,16 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
                     channel.setErr(OutputStream.nullOutputStream());
                     channel.setIn(new ByteArrayInputStream(wire));
                     channel.open().verify(5000);
-                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), Set.of("inventory", "plan").contains(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)
-                            || !Integer.valueOf(0).equals(channel.getExitStatus())) { throw new IOException(); }
+                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), Set.of("inventory", "plan").contains(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)) { throw new IOException(); }
+                    if (!Integer.valueOf(0).equals(channel.getExitStatus())) { throw refusal(response.toByteArray()); }
                     Map<String, Object> result = JSON.readValue(response.toByteArray(), new TypeReference<Map<String, Object>>() { });
                     if (!Integer.valueOf(1).equals(result.get("version")) || !Boolean.TRUE.equals(result.get("ok"))
                             || !(result.get("result") instanceof Map)) { throw new IOException(); }
                     return result;
                 }
             }
+        } catch (EngineRefusal e) {
+            throw e;
         } catch (Exception e) {
             // Never include JSON, parser diagnostics, SSH output, vault material, or provider messages.
             throw new IOException("Node request failed. Check the saved pin, credentials and engine status before retrying.");

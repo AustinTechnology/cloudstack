@@ -517,6 +517,27 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
     // ---- the rehome ----------------------------------------------------------------------------------------
 
     @Override
+    public String providerCluster(long hostId) {
+        HostVO host = hostDao.findById(hostId);
+        if (host == null || host.getRemoved() != null || host.getHypervisorType() != HypervisorType.External) {
+            throw refuse("the host is not an External host");
+        }
+        try {
+            return AdoptionRegistry.canonicalCluster(hostDetails(host).get("proxmox_cluster"));
+        } catch (RuntimeException e) {
+            throw refuse("the host has no exact provider cluster identity");
+        }
+    }
+
+    @Override
+    public String adoptUnmanaged(long hostId, int vmid, long serviceOfferingId, long templateId, String accountName, long domainId,
+            String name, boolean dryRun) {
+        ExternalAdoptionResponse response = adoption.adopt(new NativeInstanceAdoption.Request(hostId, vmid, serviceOfferingId,
+                templateId, accountName, domainId, name, null, dryRun));
+        return dryRun ? null : response.getVmUuid();
+    }
+
+    @Override
     public RehomeResult rehome(RehomeRequest request) {
         if (request == null || request.volumes == null) {
             throw refuse("a request is required");

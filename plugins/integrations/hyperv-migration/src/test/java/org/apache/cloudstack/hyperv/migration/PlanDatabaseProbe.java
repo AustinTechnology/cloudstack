@@ -33,7 +33,7 @@ public final class PlanDatabaseProbe {
     }
     public static void main(String[] args) throws Exception {
         int port=Integer.parseInt(args[0]); if(port<1024 || port>65535) { throw new IllegalArgumentException(); }
-        try(var c=DriverManager.getConnection("jdbc:mysql://127.0.0.1:"+port+"/hvmig_synthetic", "root", ""); var s=c.createStatement()) {
+        try(var c=DriverManager.getConnection("jdbc:mysql://127.0.0.1:"+port+"/hvmig_synthetic?permitMysqlScheme", "root", ""); var s=c.createStatement()) {
             for(String script:List.of("schema.sql","schema.sql","/fixtures/plan-database.sql")) {
                 for(String statement:resource(script).replaceAll("(?m)^--.*$","").split(";")) { if(!statement.isBlank()) {s.execute(statement);} }
             }
@@ -57,7 +57,15 @@ public final class PlanDatabaseProbe {
             String first=UUID.randomUUID().toString(); PlanCatalog.reserve(c,first,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,"00000000-0000-0000-0000-00000000000a","00000000-0000-0000-0000-000000000003",900,new ObjectMapper().writeValueAsString(frozen),"synthetic");
             assertThrows(java.sql.SQLException.class,()->PlanCatalog.reserve(c,UUID.randomUUID().toString(),"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,"00000000-0000-0000-0000-00000000000a","00000000-0000-0000-0000-000000000003",900,"{}","synthetic"));
             assertEquals("create_unconfirmed",PlanCatalog.query(c,"SELECT phase FROM hvmig_job WHERE uuid=?",first));assertEquals("1",PlanCatalog.query(c,"SELECT COUNT(*) FROM hvmig_job_event"));
-            System.out.println("PASS: repeated schema, managed disk/NIC joins, exact tier and offerings, tenant denial, durable ambiguous claim, duplicate refusal");
+            // Orchestrator reads: the saved job row, the plan's disk moves and the target host, on the same relations the plan used.
+            s.execute("INSERT INTO disk_offering(id,uuid) SELECT 99,'00000000-0000-0000-0000-0000000000d1' FROM dual WHERE NOT EXISTS (SELECT 1 FROM disk_offering WHERE id=99)");
+            s.execute("UPDATE hvmig_job SET plan_json='{\"disks\":[{\"sourceDiskId\":\"IDE:0:0\",\"volumeUuid\":\"00000000-0000-0000-0000-000000000007\",\"offeringUuid\":\"00000000-0000-0000-0000-0000000000d1\"}]}' WHERE uuid='"+first+"'");
+            var saved=MigrationOrchestrator.load(c,first,true); assertEquals(first,saved.uuid); assertEquals(null,saved.recordState); assertEquals(900,saved.vmid);
+            var moves=MigrationOrchestrator.request(c,saved,"00000000-0000-0000-0000-000000000004",1,0,false,null);
+            assertEquals(99L,(long)moves.volumes.get(0).targetDiskOfferingId); assertEquals(null,moves.volumes.get(0).providerDisk);
+            assertEquals("scsi0",MigrationOrchestrator.request(c,saved,"00000000-0000-0000-0000-000000000004",1,900,true,Map.of("IDE:0:0","scsi0")).volumes.get(0).providerDisk);
+            assertThrows(IllegalStateException.class,()->MigrationOrchestrator.request(c,saved,"00000000-0000-0000-0000-000000000004",1,900,true,Map.of()));
+            System.out.println("PASS: repeated schema, managed disk/NIC joins, exact tier and offerings, tenant denial, durable ambiguous claim, duplicate refusal, orchestrator job load and volume moves");
         }
     }
 }

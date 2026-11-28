@@ -37,12 +37,8 @@ public class PlanCatalogTest {
         for(var f:DecideHyperVMigrationJobCmd.class.getDeclaredFields()) {
             var a=f.getAnnotation(org.apache.cloudstack.api.Parameter.class); if(a!=null) { params.add(a.name()); }
         }
-        assertEquals(java.util.Set.of("job","decision","answer","expectedrevision"),params);
+        assertEquals(java.util.Set.of("job","decision","answer","expectedrevision","payload"),params);
         assertEquals("Answering a migration decision",new DecideHyperVMigrationJobCmd().getEventDescription());
-    }
-    @Test public void unwiredGuardNeverAcceptsYes() {
-        MigrationRecordGuard.rejectUnwiredAffirmative("no");
-        assertThrows(IllegalStateException.class,()->MigrationRecordGuard.rejectUnwiredAffirmative("yes"));
     }
     @Test public void csvAndMacJoinNeverUseBasenameOrOrdinal() {
         assertEquals("vdisk1:hyper-v/guest/root.vhdx",CandidateDetails.csvPath("C:\\ClusterStorage\\vDisk1\\Hyper-V\\Guest\\root.vhdx"));

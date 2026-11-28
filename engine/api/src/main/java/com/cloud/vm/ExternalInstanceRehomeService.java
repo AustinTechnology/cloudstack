@@ -44,6 +44,17 @@ public interface ExternalInstanceRehomeService {
      */
     RehomeResult rehome(RehomeRequest request);
 
+    /** Canonical provider cluster name of an External host (the identity used by adoption claims and source guards). */
+    String providerCluster(long hostId);
+
+    /**
+     * Adopt a provider instance that CloudStack does not own, through the existing native adoption (same rules as
+     * {@code adoptExternalInstance}). The caller's CallContext must be a root administrator. A dry run writes nothing
+     * and returns null; otherwise the UUID of the adopted VM.
+     */
+    String adoptUnmanaged(long hostId, int vmid, long serviceOfferingId, long templateId, String accountName, long domainId,
+            String name, boolean dryRun);
+
     final class VolumeMove {
         public final String volumeUuid;
         /** The disk of the target VM that is this volume, as the provider reports it (for example scsi0). */

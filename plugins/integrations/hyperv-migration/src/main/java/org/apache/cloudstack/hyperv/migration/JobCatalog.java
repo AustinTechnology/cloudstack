@@ -41,6 +41,7 @@ import com.cloud.utils.db.GlobalLock;
 /** Tracks only records created by this plugin. Never imports engine jobs or retries an uncertain write. */
 public class JobCatalog implements PluggableService {
     @Inject private NodeCatalog nodes;
+    @Inject private MigrationOrchestrator orchestrator;
     @Inject private AlertManager alerts;
     private ScheduledExecutorService timer;
     private static final AlertService.AlertType ALERT = AlertService.AlertType.generateAlert((short) 121, "ALERT.HYPERV.MIGRATION");
@@ -56,6 +57,7 @@ public class JobCatalog implements PluggableService {
             for (String statement : script.split(";")) { if (!statement.isBlank()) { ddl.execute(statement); } }
             ensureColumn(c, "worker_status", "varchar(24) DEFAULT NULL");
             ensureColumn(c, "requires_hold", "tinyint(1) NOT NULL DEFAULT 0");
+            ensureColumn(c, "record_state", "varchar(16) DEFAULT NULL");
         } catch (Exception e) { throw new IllegalStateException("Migration schema unavailable"); }
         timer = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "HyperVMigrationPoller"); t.setDaemon(true); return t; });
         timer.scheduleWithFixedDelay(new ManagedContextRunnable() {
@@ -112,7 +114,7 @@ public class JobCatalog implements PluggableService {
         }
     }
     private static final String ROUTE = "SELECT j.id,j.uuid,n.uuid,j.target_node,j.engine_job_id,c.data_center_id FROM hvmig_job j JOIN hvmig_node_access n ON n.id=j.node_id JOIN cluster c ON c.uuid=n.cluster_uuid ";
-    private static final class Route {
+    static final class Route {
         final long id, zone; final String uuid, node, host, engine;
         Route(ResultSet r) throws SQLException { id = r.getLong(1); uuid = r.getString(2); node = r.getString(3); host = r.getString(4); engine = r.getString(5); zone = r.getLong(6); }
     }
@@ -161,8 +163,8 @@ public class JobCatalog implements PluggableService {
                     response.name = name; response.explanation = QUESTIONS.get(name);
                     if ("ip_restore".equals(name)) { response.reviewData = review(((Map<?, ?>) pending).get("review")); }
                 }
-                // No affirmative answer is enabled before integration wires MigrationRecordGuard.
-                response.guardReady = false;
+                // Affirmative answers need the server-owned hold and the rehome service; without them the UI keeps them disabled.
+                response.guardReady = orchestrator.ready();
                 return response;
             }
         } catch (Exception e) { throw unavailable(); }
@@ -183,31 +185,66 @@ public class JobCatalog implements PluggableService {
                     if (parts.length != 2 || !parts[1].matches("[0-9]{1,2}") || Integer.parseInt(parts[1]) > 32) { throw unavailable(); }
                     addresses.add(NodeCatalog.ips(parts[0]) + "/" + parts[1]);
                 }
-                rows.add(Map.of("kind", kind, "guid", guid, "mac", mac, "addresses", String.join(", ", addresses)));
+                String slot = adapter.get("slot") instanceof String && ((String) adapter.get("slot")).matches("net[0-9]{1,2}") ? (String) adapter.get("slot") : "";
+                rows.add(Map.of("kind", kind, "guid", guid, "mac", mac, "addresses", String.join(", ", addresses), "slot", slot));
             }
         }
         return rows;
     }
 
-    public JobResponse decide(String uuid, String name, String answer, Long revision) {
+    public JobResponse decide(String uuid, String name, String answer, Long revision, String payload) {
         SourceCatalog.requireAdmin();
         if (name == null || !QUESTIONS.containsKey(name) || !("no".equals(answer) || "yes".equals(answer)) || revision == null || revision < 0) {
             throw new IllegalArgumentException("Select one current decision and answer");
         }
-        // A negative answer is an audit entry, not authority to advance or contact a provider.
+        String actor = Long.toString(CallContext.current().getCallingUserId());
+        MigrationOrchestrator.Job job;
         try (Connection c = db()) {
             c.setAutoCommit(false);
             try (PreparedStatement p = c.prepareStatement("SELECT id FROM hvmig_job WHERE uuid=? AND revision=? AND pending_decision=? AND archived=0 AND pending_record_op IS NULL FOR UPDATE")) {
                 p.setString(1, NodeCatalog.id(uuid)); p.setLong(2, revision); p.setString(3, name);
                 try (ResultSet r = p.executeQuery()) {
                     if (!r.next()) { throw new IllegalStateException("The decision is no longer current"); }
-                    event(c, r.getLong(1), "decision", name + ("no".equals(answer) ? ": declined" : ": blocked; record guard unavailable"), Long.toString(CallContext.current().getCallingUserId()));
+                    if ("no".equals(answer)) {
+                        // A negative answer is an audit entry, not authority to advance or contact a provider.
+                        event(c, r.getLong(1), "decision", name + ": declined", actor); c.commit();
+                        return list(uuid, true).get(0);
+                    }
                 }
-                c.commit();
+                job = MigrationOrchestrator.load(c, uuid, false);
+                // The intent excludes a second administrator, the poller's mirror and archive/restore until the engine answer is read back.
+                try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET pending_record_op='decide',updated=NOW() WHERE id=?")) { u.setLong(1, job.id); u.executeUpdate(); }
+                event(c, job.id, "decision", name + ": confirmed", actor); c.commit();
             } catch (Exception e) { c.rollback(); throw e; }
         } catch (SQLException e) { throw unavailable(); }
-        MigrationRecordGuard.rejectUnwiredAffirmative(answer);
+        try (Connection c = db()) { orchestrator.beforeDecision(c, job, name); }
+        catch (Exception e) { release(job, "blocked before the engine: " + MigrationOrchestrator.clip(String.valueOf(e.getMessage()))); throw new IllegalStateException(MigrationOrchestrator.clip(String.valueOf(e.getMessage()))); }
+        Map<?, ?> view;
+        try { view = orchestrator.send(job, name, revision, payload); }
+        catch (EngineRefusal e) {
+            if ("prepare".equals(name)) { orchestrator.undoPrepare(job); }
+            release(job, "refused by the engine (" + e.code() + "); nothing changed");
+            throw new IllegalStateException("The engine refused the decision (" + e.code() + "). Nothing changed.");
+        }
+        catch (IllegalArgumentException e) { release(job, "rejected before sending"); throw e; }
+        catch (Exception e) {
+            try (Connection c = db()) { event(c, job.id, "decision_unconfirmed", name + ": outcome unknown; waiting for the engine readback", "system"); } catch (SQLException ignored) { /* the intent already blocks */ }
+            throw new IllegalStateException("Decision outcome is awaiting readback. Do not resubmit it.");
+        }
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE j.uuid=?")) {
+            p.setString(1, uuid);
+            try (ResultSet r = p.executeQuery()) { if (r.next()) { apply(new Route(r), view); } }
+        } catch (Exception e) { /* the poller reads the same journal back */ }
         return list(uuid, true).get(0);
+    }
+
+    private void release(MigrationOrchestrator.Job job, String why) {
+        try (Connection c = db()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET pending_record_op=NULL,updated=NOW() WHERE id=? AND pending_record_op='decide'")) {
+                u.setLong(1, job.id); u.executeUpdate(); event(c, job.id, "decision_not_applied", why, "system"); c.commit();
+            } catch (SQLException e) { c.rollback(); throw e; }
+        } catch (SQLException e) { org.apache.logging.log4j.LogManager.getLogger(JobCatalog.class).warn("Migration decision intent needs review"); }
     }
 
     public JobResponse recordChange(String uuid, String op, String answer, Long revision) {
@@ -233,9 +270,13 @@ public class JobCatalog implements PluggableService {
         return list(uuid, true).get(0);
     }
 
+    private static boolean staleIntent(Connection c, long id) throws SQLException {
+        try (PreparedStatement p = c.prepareStatement("SELECT 1 FROM hvmig_job WHERE id=? AND updated < NOW() - INTERVAL 2 MINUTE")) { p.setLong(1, id); try (ResultSet r = p.executeQuery()) { return r.next(); } }
+    }
+
     void poll() throws SQLException {
         Map<String, List<Route>> groups = new HashMap<>();
-        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE (j.archived=0 OR j.pending_record_op IS NOT NULL) AND (j.pending_record_op IS NULL OR j.pending_record_op<>'create')"); ResultSet r = p.executeQuery()) {
+        try (Connection c = db(); PreparedStatement p = c.prepareStatement(ROUTE + "WHERE (j.archived=0 OR j.pending_record_op IS NOT NULL OR (j.record_state IS NULL AND j.phase IN ('completed','rolled_back'))) AND (j.pending_record_op IS NULL OR j.pending_record_op<>'create')"); ResultSet r = p.executeQuery()) {
             while (r.next()) { Route route = new Route(r); groups.computeIfAbsent(route.node + ":" + route.host, k -> new ArrayList<>()).add(route); }
         }
         for (List<Route> group : groups.values()) {
@@ -244,7 +285,7 @@ public class JobCatalog implements PluggableService {
                 var env = new PinnedMigrationTransport().request(nodes.target(first.node, first.host), Map.of("version", 1, "op", "jobs", "args", Map.of("include_archived", true)), new MigrationCredentialVault(resolver));
                 Map<String, Route> known = new HashMap<>(); group.forEach(r -> known.put(r.engine, r));
                 for (Object item : (List<?>) ((Map<?, ?>) env.get("result")).get("jobs")) {
-                    if (item instanceof Map) { Map<?, ?> row = (Map<?, ?>) item; Route route = known.get(row.get("job")); if (route != null) { apply(route, row); } }
+                    if (item instanceof Map) { Map<?, ?> row = (Map<?, ?>) item; Route route = known.get(row.get("job")); if (route != null) { apply(route, row); orchestrator.reconcile(route.uuid); } }
                 }
             } catch (Exception e) { org.apache.logging.log4j.LogManager.getLogger(JobCatalog.class).warn("Migration node refresh unavailable"); }
         }
@@ -272,11 +313,13 @@ public class JobCatalog implements PluggableService {
                 try (ResultSet r = p.executeQuery()) {
                     if (!r.next() || revision < r.getLong(1)) { c.rollback(); return; }
                     String intent = r.getString(4);
-                    boolean resolved = intent != null && revision > r.getLong(1) && archived == "archive".equals(intent);
-                    if (revision == r.getLong(1) && phase.equals(r.getString(2)) && archived == r.getBoolean(5) && java.util.Objects.equals(decision, r.getString(3)) && java.util.Objects.equals(status, r.getString(6)) && requiresHold == r.getBoolean(7)) { c.rollback(); return; }
+                    boolean resolved = intent != null && revision > r.getLong(1) && ("decide".equals(intent) || archived == "archive".equals(intent));
+                    // A decision whose request never reached the engine leaves the revision and pending decision unchanged; free it after a grace period.
+                    boolean unapplied = "decide".equals(intent) && revision == r.getLong(1) && java.util.Objects.equals(decision, r.getString(3)) && staleIntent(c, route.id);
+                    if (revision == r.getLong(1) && phase.equals(r.getString(2)) && archived == r.getBoolean(5) && java.util.Objects.equals(decision, r.getString(3)) && java.util.Objects.equals(status, r.getString(6)) && requiresHold == r.getBoolean(7) && !unapplied) { c.rollback(); return; }
                     alert = (("lost".equals(status) || "launch_failed".equals(status)) && !status.equals(r.getString(6))) || (!phase.equals(r.getString(2)) && (phase.contains("fail") || "CORRUPT".equals(phase))) || (decision != null && !decision.equals(r.getString(3)));
                     try (PreparedStatement u = c.prepareStatement("UPDATE hvmig_job SET phase=?,pending_decision=?,revision=?,archived=?,pending_record_op=?,worker_status=?,requires_hold=?,updated=NOW() WHERE id=?")) {
-                        u.setString(1, phase); u.setString(2, decision); u.setLong(3, revision); u.setBoolean(4, archived); u.setString(5, resolved ? null : intent); u.setString(6, status); u.setBoolean(7, requiresHold); u.setLong(8, route.id); u.executeUpdate();
+                        u.setString(1, phase); u.setString(2, decision); u.setLong(3, revision); u.setBoolean(4, archived); u.setString(5, resolved || unapplied ? null : intent); u.setString(6, status); u.setBoolean(7, requiresHold); u.setLong(8, route.id); u.executeUpdate();
                     }
                     event(c, route.id, "engine_readback", "Phase: " + phase + (decision == null ? "" : "; decision: " + decision) + (status == null ? "" : "; worker: " + status) + (archived ? "; archived" : ""), "engine");
                 }

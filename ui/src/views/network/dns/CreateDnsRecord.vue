@@ -196,7 +196,8 @@ export default {
         const command = this.record ? 'updateDnsRecord' : 'createDnsRecord'
         if (this.record) params.externalid = this.record.externalid
         const response = await postAPI(command, params)
-        const jobId = response[`${command.toLowerCase()}response`]?.jobid
+        const commandResponse = response[`${command.toLowerCase()}response`]
+        const jobId = commandResponse ? commandResponse.jobid : undefined
         if (!jobId) {
           this.$notification.error({
             message: this.$t('message.request.failed'),
