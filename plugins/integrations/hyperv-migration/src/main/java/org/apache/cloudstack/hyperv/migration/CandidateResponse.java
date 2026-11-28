@@ -29,5 +29,9 @@ public class CandidateResponse extends BaseResponse {
     @SerializedName("blockers") @Param(description = "Eligibility blockers") java.util.List<String> blockers;
     @SerializedName("cpu") @Param(description = "Source vCPU") Integer cpu;
     @SerializedName("memoryBytes") @Param(description = "Source startup memory") Long memoryBytes;
+    @SerializedName("disks") @Param(description = "Source disks and verified volume matches") java.util.List<java.util.Map<String, Object>> disks = new java.util.ArrayList<>();
+    @SerializedName("nics") @Param(description = "Source adapters and verified network matches") java.util.List<java.util.Map<String, Object>> nics = new java.util.ArrayList<>();
+    @SerializedName("accountUuid") @Param(description = "Managed owner UUID") String accountUuid;
+    @SerializedName("serviceOfferingUuid") @Param(description = "Managed compute offering UUID") String serviceOfferingUuid;
     public CandidateResponse() { setObjectName("candidate"); }
 }
