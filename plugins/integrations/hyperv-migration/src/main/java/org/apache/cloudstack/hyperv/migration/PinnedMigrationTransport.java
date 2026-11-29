@@ -156,6 +156,9 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
         } catch (EngineRefusal e) {
             throw e;
         } catch (Exception e) {
+            // Operator diagnostics: exception types and throw site only; never the message (it may carry provider text).
+            StackTraceElement[] frames = e.getStackTrace(); Throwable root = e; while (root.getCause() != null && root.getCause() != root) { root = root.getCause(); }
+            org.apache.logging.log4j.LogManager.getLogger(PinnedMigrationTransport.class).warn("Hyper-V migration node request failed: op={} {} root={} at {}", request.get("op"), e.getClass().getSimpleName(), root.getClass().getSimpleName(), frames.length == 0 ? "" : frames[0].toString());
             // Never include JSON, parser diagnostics, SSH output, vault material, or provider messages.
             throw new IOException("Node request failed. Check the saved pin, credentials and engine status before retrying.");
         } finally {
