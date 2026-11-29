@@ -350,12 +350,26 @@ public class MigrationOrchestrator {
                 try (ResultSet r = p.executeQuery()) { r.next(); account = r.getString(1); }
             }
         }
-        holds.releaseSourceGuard(j.uuid, rehome.providerCluster(host), Integer.toString(j.vmid));
+        releaseGuardIfHeld(j, rehome.providerCluster(host), Integer.toString(j.vmid));
         String name = (String) a.get("name");
         rehome.adoptUnmanaged(host, j.vmid, offering, template, account, domain, name, true);
         String vmUuid = rehome.adoptUnmanaged(host, j.vmid, offering, template, account, domain, name, false);
-        holds.releaseSourceGuard(j.uuid, j.sourceCluster.toLowerCase(java.util.Locale.ROOT), j.sourceGuid);
+        releaseGuardIfHeld(j, j.sourceCluster.toLowerCase(java.util.Locale.ROOT), j.sourceGuid);
         mark(j, "adopted", "Adopted into CloudStack as " + vmUuid + " with the planned owner, offering and template.", vmUuid);
+    }
+
+    /**
+     * The handover is retried every tick, and the Proxmox-side guard is released before the adoption (which a held guard would
+     * refuse). A retry after a failed adoption must therefore find the guard already gone (found in the lab: a NIC mismatch on the
+     * first attempt made every later attempt fail on the release). Only this job's own guard is ever released.
+     */
+    private void releaseGuardIfHeld(Job j, String cluster, String vmid) throws SQLException {
+        boolean held;
+        try (Connection c = JobCatalog.db(); PreparedStatement p = c.prepareStatement("SELECT 1 FROM external_migration_source_guards WHERE provider_cluster=? AND provider_vmid=? AND BINARY job_uuid=BINARY ?")) {
+            p.setString(1, cluster); p.setString(2, vmid); p.setString(3, j.uuid);
+            try (ResultSet r = p.executeQuery()) { held = r.next(); }
+        }
+        if (held) { holds.releaseSourceGuard(j.uuid, cluster, vmid); }
     }
 
     /** Source disk id to Proxmox slot, from the engine's readback of the finished job. */
