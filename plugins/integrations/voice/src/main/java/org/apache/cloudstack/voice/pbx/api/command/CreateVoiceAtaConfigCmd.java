@@ -46,7 +46,7 @@ public class CreateVoiceAtaConfigCmd extends BaseAsyncCmd {
     @Parameter(name = "alias", type = CommandType.STRING, required = false, description = "Device name, used as the alias of a new trunk")
     private String alias;
 
-    @Parameter(name = "numbers", type = CommandType.STRING, required = false, description = "Numbers to route to the device, comma separated")
+    @Parameter(name = "numbers", type = CommandType.STRING, required = false, description = "Numbers to route to the device, comma separated", length = 4096)
     private String numbers;
 
     @Parameter(name = "ipauth", type = CommandType.STRING, required = false, description = "Static public IP of the device for IP authentication (optional)")

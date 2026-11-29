@@ -32,7 +32,7 @@ public class TestVoiceRatingCmd extends VoiceListCmd {
     @Inject
     private VoiceRatingManager service;
 
-    @Parameter(name = "cdrlines", type = CommandType.STRING, required = true, description = "CDR lines: Call ID,Date Time,Source,Destination,Duration,State,Direction,Rateplan,Price,...")
+    @Parameter(name = "cdrlines", type = CommandType.STRING, required = true, description = "CDR lines: Call ID,Date Time,Source,Destination,Duration,State,Direction,Rateplan,Price,...", length = 200000)
     private String cdrLines;
 
     @Parameter(name = "offeringid", type = CommandType.STRING, required = false, description = "Offering to rate with")

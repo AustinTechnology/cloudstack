@@ -56,10 +56,10 @@ public class CreateVoiceOfferingCmd extends BaseCmd {
     @Parameter(name = "domainids", type = CommandType.LIST, collectionType = CommandType.STRING, required = false, description = "Restrict to these domains and their children; none = public")
     private List<String> domainIds;
 
-    @Parameter(name = "rates", type = CommandType.STRING, required = false, description = "JSON array of {category, mode, flagfall, inbound, outbound, markup}, one per category")
+    @Parameter(name = "rates", type = CommandType.STRING, required = false, description = "JSON array of {category, mode, flagfall, inbound, outbound, markup}, one per category", length = 100000)
     private String rates;
 
-    @Parameter(name = "didprices", type = CommandType.STRING, required = false, description = "JSON object of DID type to monthly price ex GST")
+    @Parameter(name = "didprices", type = CommandType.STRING, required = false, description = "JSON object of DID type to monthly price ex GST", length = 10000)
     private String didPrices;
 
     @Parameter(name = "sourceofferingid", type = CommandType.STRING, required = false, description = "Copy this offering; any field given here overrides the copy")
