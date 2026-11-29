@@ -15,6 +15,13 @@
 -- specific language governing permissions and limitations
 -- under the License.
 
--- Voice pbx tables (DESIGN.md section 1.3). Placeholder owned by the pbx lane: core ships this file empty so that
--- SchemaInstaller.AREAS lists all seven areas. The lane fills it with plain CREATE TABLE IF NOT EXISTS statements
--- (see the rules at the top of voice-core.sql) and adds columns later through SchemaInstaller.addColumnIfMissing.
+-- Voice pbx tables (DESIGN.md section 1.3, 17). voice_pbx and voice_pbx_extension are core's; the PBX lane adds one table: the last
+-- wizard/configure request of a PBX (extensions, numbers, trunk choice; never a secret), so a failed setup resumes and configureVoicePbx
+-- can re-apply without the administrator typing it again. Plain CREATE TABLE IF NOT EXISTS, idempotent.
+
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_pbx_spec` (
+  `pbx_uuid` varchar(40) NOT NULL,
+  `spec_json` mediumtext NOT NULL,
+  `updated` datetime NOT NULL,
+  PRIMARY KEY (`pbx_uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

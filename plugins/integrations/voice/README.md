@@ -93,3 +93,19 @@ Mobile numbers are not offered: `quoteVoiceNumbers` refuses `kind=mobile` and `O
 | Admin API | `create/update/deleteVoiceOffering` (`sourceofferingid` = Copy), `listVoiceOfferings`, `changeVoiceTrunkOffering`, `listVoiceTrunkOfferings`, category rule CRUD, `testVoiceRating` |
 | Seed | `voice-rating.sql`: the PAYG and Unlimited offerings and 15 category rules, inserted only into empty tables |
 | Check | `tools/db_check_rating.sh` (disposable MariaDB 10.11): schema twice, smoke, seed dump diffed against `src/test/resources/rating/*.tsv`, `EXPLAIN` audit |
+## PBX section (card `t_283ddfd4`, DESIGN §17)
+
+Area `pbx/` plus `spring-voice-pbx-context.xml`, `voice-pbx.sql` (`voice_pbx_spec`), `Pbxs.vue` (with the Provision PBX wizard) and `label.voice.pbx.*`. Registering a PBX, updating its credentials and revealing the admin password stay in core.
+
+| Class | Job |
+|---|---|
+| `PbxSetupFlow` | the `setupVoicePbx` / `configureVoicePbx` steps: VM and port wait, `wizard/initial_setup`, API ready, trunk, extensions, routes, DIDs at OTW. Reads before it writes, resumable, gated by `WriteGuard` |
+| `SetupWatchdog` | stops a PSE VM still in setup one hour after it started running (CloudStack state signal, no call to the device) |
+| `PbxPoller` | the 5-minute read poll: extension cache, trunk and system reads, PBX health and its alert transitions |
+| `YeastarPseApi`, `YeastarPseGateway` | the request bodies of the Yeastar writes, the tokenless wizard call, the first-contact certificate pin |
+| `CloudStackVmGateway` | VM state, address and the watchdog's stop (system user, `UserVmService.stopVirtualMachine`) |
+| `AdminPassword` | the four-words password (EFF large word list, CC BY 3.0) and the unkept extension secrets |
+| `PbxManagerImpl` | the five APIs, the `pbx` and `pbx-watchdog` streams, `voice.pbx.watchdog.*` |
+
+`setupVoicePbx` is synchronous on purpose and starts a background job: CloudStack stores the parameters of async jobs (encrypted) and D18 says the activation code is not stored. Run the PBX tests with `mvn -pl plugins/integrations/voice test -Dtest='Pbx*Test,SetupWatchdogTest'`.
+
