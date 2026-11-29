@@ -38,6 +38,7 @@ import offering from '@/config/section/offering'
 import config from '@/config/section/config'
 import customaction from '@/config/section/extension/customaction'
 import tools from '@/config/section/tools'
+import halopsa from '@/config/section/halopsa'
 import quota from '@/config/section/plugin/quota'
 import cloudian from '@/config/section/plugin/cloudian'
 
@@ -225,6 +226,7 @@ export function asyncRouterMap () {
       generateRouterMap(config),
       generateRouterMap(customaction),
       generateRouterMap(tools),
+      generateRouterMap(halopsa),
       generateRouterMap(quota),
       generateRouterMap(cloudian),
       {

@@ -110,6 +110,9 @@
       <a-tab-pane :tab="$t('label.events')" key="events" v-if="'listEvents' in $store.getters.apis">
         <events-tab :resource="dataResource" resourceType="VirtualMachine" :loading="loading" />
       </a-tab-pane>
+      <a-tab-pane :tab="$t('label.halopsa')" key="halopsa" v-if="'listHaloHistory' in $store.getters.apis">
+        <HaloResourceTab :resource="dataResource" />
+      </a-tab-pane>
       <a-tab-pane :tab="$t('label.annotations')" key="comments" v-if="'listAnnotations' in $store.getters.apis">
         <AnnotationsTab
           :resource="vm"
@@ -158,6 +161,7 @@ import DetailSettings from '@/components/view/DetailSettings'
 import CreateVolume from '@/views/storage/CreateVolume'
 import NicsTab from '@/views/network/NicsTab'
 import ResourceSchedules from '@/views/compute/ResourceSchedules.vue'
+import HaloResourceTab from '@/views/halopsa/core/ResourceHaloTab.vue'
 import ListResourceTable from '@/components/view/ListResourceTable'
 import TooltipButton from '@/components/widgets/TooltipButton'
 import ResourceIcon from '@/components/view/ResourceIcon'
@@ -178,6 +182,7 @@ export default {
     NicsTab,
     GPUTab,
     ResourceSchedules,
+    HaloResourceTab,
     ListResourceTable,
     SecurityGroupSelection,
     TooltipButton,

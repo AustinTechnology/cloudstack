@@ -96,6 +96,7 @@
         <module>integrations/prometheus</module>
         <module>integrations/kubernetes-service</module>
         <module>integrations/site-connections</module>
+        <module>integrations/halopsa</module>
         <module>integrations/veeam-control-service</module>
 
         <module>kms</module>

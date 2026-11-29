@@ -1,0 +1,44 @@
+[
+ {
+  "name": "AustinCloud vCPU",
+  "haloItemId": 565,
+  "model": "subscription",
+  "source": "VCPU",
+  "rounding": "ceil"
+ },
+ {
+  "name": "AustinCloud Memory (RAM) GB",
+  "haloItemId": 566,
+  "model": "subscription",
+  "source": "RAM_GB",
+  "rounding": "round2"
+ },
+ {
+  "name": "AustinCloud SSD Storage GB",
+  "haloItemId": 567,
+  "model": "subscription",
+  "source": "VOLUME_GB",
+  "rounding": "round2"
+ },
+ {
+  "name": "Windows Server SPLA Licence vCPU",
+  "haloItemId": 568,
+  "model": "subscription",
+  "source": "SPLA_VCPU",
+  "rounding": "ceil"
+ },
+ {
+  "name": "Dedicated IPv4 Address",
+  "haloItemId": 569,
+  "model": "subscription",
+  "source": "PUBLIC_IP",
+  "rounding": "ceil"
+ },
+ {
+  "name": "AustinCloud Cold Storage for Backups GB",
+  "haloItemId": 572,
+  "model": "metered",
+  "source": "BACKUP_GB",
+  "rounding": "round2"
+ }
+]
