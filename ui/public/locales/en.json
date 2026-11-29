@@ -4873,5 +4873,13 @@
 "label.voice.core.last.run": "Last run",
 "label.voice.core.failures": "Failures in a row",
 "label.voice.core.run.now": "Run now",
-"label.voice.core.refresh": "Refresh"
+"label.voice.core.refresh": "Refresh",
+"label.voice.numbers.tab.routing": "Routing",
+"label.voice.numbers.tab.emergency": "Emergency address",
+"label.voice.numbers.tab.trunk.numbers": "Numbers on this trunk",
+"label.voice.numbers.tab.registration": "Registration",
+"label.voice.numbers.tab.teams": "Teams setup",
+"label.voice.numbers.tab.destinations": "Destinations",
+"label.voice.numbers.tab.assigned": "Assigned numbers",
+"label.voice.numbers.callflows": "Call Flows"
 }
