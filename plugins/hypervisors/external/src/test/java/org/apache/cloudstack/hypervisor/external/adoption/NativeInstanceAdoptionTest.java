@@ -44,11 +44,15 @@ import org.apache.cloudstack.hypervisor.external.refresh.ExternalVmRefreshManage
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 import com.cloud.agent.AgentManager;
 import com.cloud.agent.api.Answer;
 import com.cloud.dc.DataCenterVO;
 import com.cloud.dc.dao.DataCenterDao;
+import com.cloud.event.EventTypes;
+import com.cloud.event.UsageEventUtils;
 import com.cloud.domain.DomainVO;
 import com.cloud.domain.dao.DomainDao;
 import com.cloud.host.HostVO;
@@ -136,6 +140,32 @@ public class NativeInstanceAdoptionTest {
     private void rejected(Integer cpuSpeed, String expected) {
         try { a.adopt(request(cpuSpeed)); fail("expected rejection: " + expected); }
         catch (IllegalArgumentException e) { assertTrue(e.getMessage(), e.getMessage().contains(expected)); }
+    }
+
+    @Test public void dynamicOfferingUsageEventCarriesTheInstanceSizeAndTheRealInstanceId() {
+        VMInstanceVO vm = mock(VMInstanceVO.class);
+        when(vm.getId()).thenReturn(77L); when(vm.getAccountId()).thenReturn(5L); when(vm.getDataCenterId()).thenReturn(1L);
+        when(vm.getHostName()).thenReturn("guest"); when(vm.getUuid()).thenReturn("vm-uuid"); when(vm.getHypervisorType()).thenReturn(HypervisorType.External);
+        when(vm.isDisplay()).thenReturn(true); when(vm.getTemplateId()).thenReturn(202L);
+        when(offering.getId()).thenReturn(17L); when(offering.getCpu()).thenReturn(4); when(offering.getSpeed()).thenReturn(1800); when(offering.getRamSize()).thenReturn(8192);
+        try (MockedStatic<UsageEventUtils> usage = Mockito.mockStatic(UsageEventUtils.class)) {
+            a.publishVmEvent(EventTypes.EVENT_VM_START, vm, offering);
+            usage.verify(() -> UsageEventUtils.publishUsageEvent(eq(EventTypes.EVENT_VM_START), eq(5L), eq(1L), eq(77L), eq("guest"), eq(17L), eq(202L),
+                    eq("External"), any(), eq("vm-uuid"), eq(Map.of("cpuNumber", "4", "cpuSpeed", "1800", "memory", "8192")), eq(true)));
+        }
+    }
+
+    @Test public void fixedOfferingUsageEventHasNoSizeDetails() {
+        VMInstanceVO vm = mock(VMInstanceVO.class);
+        when(vm.getId()).thenReturn(78L); when(vm.getAccountId()).thenReturn(5L); when(vm.getDataCenterId()).thenReturn(1L);
+        when(vm.getHostName()).thenReturn("guest"); when(vm.getUuid()).thenReturn("vm-uuid"); when(vm.getHypervisorType()).thenReturn(HypervisorType.External);
+        when(vm.isDisplay()).thenReturn(true); when(vm.getTemplateId()).thenReturn(202L);
+        when(offering.getId()).thenReturn(18L); when(offering.isDynamic()).thenReturn(false);
+        try (MockedStatic<UsageEventUtils> usage = Mockito.mockStatic(UsageEventUtils.class)) {
+            a.publishVmEvent(EventTypes.EVENT_VM_CREATE, vm, offering);
+            usage.verify(() -> UsageEventUtils.publishUsageEvent(eq(EventTypes.EVENT_VM_CREATE), eq(5L), eq(1L), eq(78L), eq("guest"), eq(18L), eq(202L),
+                    eq("External"), any(), eq("vm-uuid"), eq(true)));
+        }
     }
 
     @Test public void dryRunReportsThePlanOnTheHostOfTheCurrentNodeAndWritesNothing() {

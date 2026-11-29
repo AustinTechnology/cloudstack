@@ -105,6 +105,7 @@ import com.cloud.dc.dao.VmwareDatacenterDao;
 import com.cloud.deploy.DeployDestination;
 import com.cloud.deploy.DeploymentPlanningManager;
 import com.cloud.event.ActionEventUtils;
+import com.cloud.event.EventTypes;
 import com.cloud.event.UsageEventUtils;
 import com.cloud.exception.AgentUnavailableException;
 import com.cloud.exception.InsufficientServerCapacityException;
@@ -1608,5 +1609,31 @@ public class UnmanagedVMsManagerImplTest {
         Map<String, String> details = new HashMap<>();
         details.put("key", "not-a-number");
         unmanagedVMsManager.getDetailAsInteger("key", details);
+    }
+
+    @Test
+    public void publishVMUsageUpdateResourceCountDynamicOfferingUsesTheVmIdAsResourceId() throws Exception {
+        UserVmVO userVm = Mockito.mock(UserVmVO.class);
+        Mockito.when(userVm.getId()).thenReturn(77L);
+        Mockito.when(userVm.getAccountId()).thenReturn(5L);
+        Mockito.when(userVm.getDataCenterId()).thenReturn(2L);
+        Mockito.when(userVm.getHostName()).thenReturn("guest");
+        Mockito.when(userVm.getTemplateId()).thenReturn(202L);
+        Mockito.when(userVm.getHypervisorType()).thenReturn(Hypervisor.HypervisorType.VMware);
+        Mockito.when(userVm.getUuid()).thenReturn("vm-uuid");
+        Mockito.when(userVm.getState()).thenReturn(VirtualMachine.State.Stopped);
+        Map<String, String> sizing = new HashMap<>();
+        sizing.put("cpuNumber", "4");
+        Mockito.when(userVm.getDetails()).thenReturn(sizing);
+        ServiceOfferingVO dynamic = Mockito.mock(ServiceOfferingVO.class);
+        Mockito.when(dynamic.isDynamic()).thenReturn(true);
+        Mockito.when(dynamic.getId()).thenReturn(16L);
+        java.lang.reflect.Method m = UnmanagedVMsManagerImpl.class.getDeclaredMethod("publishVMUsageUpdateResourceCount", UserVm.class, ServiceOfferingVO.class, VirtualMachineTemplate.class);
+        m.setAccessible(true);
+        try (MockedStatic<UsageEventUtils> usage = Mockito.mockStatic(UsageEventUtils.class)) {
+            m.invoke(unmanagedVMsManager, userVm, dynamic, null);
+            usage.verify(() -> UsageEventUtils.publishUsageEvent(Mockito.eq(EventTypes.EVENT_VM_CREATE), Mockito.eq(5L), Mockito.eq(2L), Mockito.eq(77L),
+                    Mockito.eq("guest"), Mockito.eq(16L), Mockito.eq(202L), Mockito.eq("VMware"), Mockito.any(), Mockito.eq("vm-uuid"), Mockito.eq(sizing), Mockito.anyBoolean()));
+        }
     }
 }
