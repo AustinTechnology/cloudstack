@@ -92,23 +92,34 @@ public class CandidateCatalog implements PluggableService {
         row.blockers = new ArrayList<>();
         if (partial) { row.blockers.add("Inventory is incomplete. Check all enrolled source hosts."); }
         if (!Boolean.TRUE.equals(vm.get("eligible"))) { row.blockers.add("The source engine did not confirm eligibility."); }
-        // Do not select mapping details: extension mappings may contain plaintext credentials.
-        String sql = "SELECT DISTINCT v.uuid,a.account_name,c.uuid,a.uuid,o.uuid FROM vm_instance v JOIN account a ON a.id=v.account_id "
-                + "LEFT JOIN service_offering o ON o.id=v.service_offering_id AND o.removed IS NULL JOIN vm_instance_details d ON d.vm_id=v.id LEFT JOIN host h ON h.id=COALESCE(v.host_id,v.last_host_id) LEFT JOIN cluster c ON c.id=h.cluster_id "
-                + "WHERE v.removed IS NULL AND d.name IN ('External:proxmox_vmid','proxmox_vmid','external.proxmox_vmid') AND d.value IN (?,?)";
-        try (PreparedStatement p = c.prepareStatement(sql)) {
-            p.setString(1, row.sourceGuid); p.setString(2, extensionVmid(row.sourceGuid));
-            try (ResultSet r = p.executeQuery()) { while (r.next()) {
-                if (saved.cluster == null || !saved.cluster.equals(r.getString(3))) { row.blockers.add("This GUID is registered outside the saved source cluster."); }
-                else if (row.inCloudStack) { row.blockers.add("More than one CloudStack VM matches this source GUID."); }
-                else { row.cloudStackVmId = r.getString(1); row.owner = r.getString(2); row.accountUuid = r.getString(4); row.serviceOfferingUuid = r.getString(5); row.inCloudStack = true; }
-            } }
-        }
+        matchCloudStack(c, saved.cluster, row, name);
         try { CandidateDetails.join(c, saved.record.uuid(), row, vm.get("detail")); }
         catch (CandidateDetails.NonL2NetworkException e) { row.blockers.add("A network of this VM in CloudStack is not an L2 network. Only guests on L2 networks can be migrated in this version."); }
         catch (IllegalArgumentException e) { row.blockers.add("The inventory or CloudStack record has a missing or conflicting identity."); }
         row.eligible = row.blockers.isEmpty();
         return row;
+    }
+
+    /**
+     * Finds the live CloudStack VM that already stands for this Hyper-V guest, by any identity the failover-cluster
+     * extension uses: the GUID or the GUID-derived VMID (adopted guests), a random VMID (guests it deployed; the
+     * inventory does not report the notes marker) or the CloudStack instance name, which is the Hyper-V VM name for a
+     * deployed guest. Any hit makes the guest Managed; a hit outside the saved source cluster, or a second hit, blocks planning,
+     * so a guest with a CloudStack record is never planned as unmanaged (no duplicate record).
+     */
+    static void matchCloudStack(Connection c, String savedCluster, CandidateResponse row, String rawName) throws SQLException {
+        // Do not select mapping details: extension mappings may contain plaintext credentials.
+        String sql = "SELECT DISTINCT v.uuid,a.account_name,c.uuid,a.uuid,o.uuid FROM vm_instance v JOIN account a ON a.id=v.account_id "
+                + "LEFT JOIN service_offering o ON o.id=v.service_offering_id AND o.removed IS NULL LEFT JOIN vm_instance_details d ON d.vm_id=v.id LEFT JOIN host h ON h.id=COALESCE(v.host_id,v.last_host_id) LEFT JOIN cluster c ON c.id=h.cluster_id "
+                + "WHERE v.removed IS NULL AND ((d.name IN ('External:proxmox_vmid','proxmox_vmid','external.proxmox_vmid') AND d.value IN (?,?)) OR v.instance_name=?)";
+        try (PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, row.sourceGuid); p.setString(2, extensionVmid(row.sourceGuid)); p.setString(3, rawName == null ? "" : rawName);
+            try (ResultSet r = p.executeQuery()) { while (r.next()) {
+                if (savedCluster == null || !savedCluster.equals(r.getString(3))) { row.blockers.add("This GUID is registered outside the saved source cluster."); }
+                else if (row.inCloudStack) { row.blockers.add("More than one CloudStack VM matches this source GUID."); }
+                else { row.cloudStackVmId = r.getString(1); row.owner = r.getString(2); row.accountUuid = r.getString(4); row.serviceOfferingUuid = r.getString(5); row.inCloudStack = true; }
+            } }
+        }
     }
 
     /**

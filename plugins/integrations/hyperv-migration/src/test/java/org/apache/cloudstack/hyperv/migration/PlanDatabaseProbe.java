@@ -46,6 +46,15 @@ public final class PlanDatabaseProbe {
             // v1 refuses a guest whose CloudStack network is not L2, with its own exception (the catalog turns it into a clear blocker).
             s.execute("UPDATE networks SET guest_type='Shared'"); CandidateResponse shared=new CandidateResponse(); shared.inCloudStack=true;shared.sourceGuid=vm.sourceGuid;shared.cloudStackVmId=vm.cloudStackVmId;shared.accountUuid=vm.accountUuid;shared.serviceOfferingUuid=vm.serviceOfferingUuid;
             assertThrows(CandidateDetails.NonL2NetworkException.class,()->CandidateDetails.join(c,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",shared,detail)); s.execute("UPDATE networks SET guest_type='L2'");
+            // Identity matching: a guest the extension deployed (random VMID, name = CloudStack instance name) is Managed, never unmanaged.
+            String clusterUuid="00000000-0000-0000-0000-0000000000c1"; String guid="5253df13-2333-46a8-9b86-9ae32758bfcb";
+            CandidateResponse none=new CandidateResponse(); none.sourceGuid=guid; none.blockers=new java.util.ArrayList<>(); CandidateCatalog.matchCloudStack(c,clusterUuid,none,"unrelated"); assertEquals(false,none.inCloudStack);
+            CandidateResponse byName=new CandidateResponse(); byName.sourceGuid=guid; byName.blockers=new java.util.ArrayList<>(); CandidateCatalog.matchCloudStack(c,clusterUuid,byName,"i-2-1-VM"); assertEquals(true,byName.inCloudStack); assertEquals("00000000-0000-0000-0000-000000000004",byName.cloudStackVmId); assertEquals(List.of(),byName.blockers);
+            s.execute("INSERT INTO vm_instance_details VALUES(1,'External:proxmox_vmid','"+CandidateCatalog.extensionVmid(guid)+"')");
+            CandidateResponse byDerived=new CandidateResponse(); byDerived.sourceGuid=guid; byDerived.blockers=new java.util.ArrayList<>(); CandidateCatalog.matchCloudStack(c,clusterUuid,byDerived,"other"); assertEquals(true,byDerived.inCloudStack);
+            CandidateResponse both=new CandidateResponse(); both.sourceGuid=guid; both.blockers=new java.util.ArrayList<>(); CandidateCatalog.matchCloudStack(c,clusterUuid,both,"i-2-1-VM"); assertEquals(true,both.inCloudStack); assertEquals(List.of(),both.blockers);
+            CandidateResponse elsewhere=new CandidateResponse(); elsewhere.sourceGuid=guid; elsewhere.blockers=new java.util.ArrayList<>(); CandidateCatalog.matchCloudStack(c,"00000000-0000-0000-0000-0000000000c2",elsewhere,"i-2-1-VM"); assertEquals(1,elsewhere.blockers.size()); assertEquals(false,elsewhere.inCloudStack);
+            s.execute("DELETE FROM vm_instance_details");
             assertThrows(IllegalArgumentException.class,()->TargetCatalog.sourceTier(c,1,"other-raw-tag"));
             var offerings=TargetCatalog.offerings(c,1,TargetCatalog.poolTier(c,1)); assertEquals(1,offerings.size());
             TargetResponse target=new TargetResponse(); target.bridges=List.of("vmbr2");target.temporaryStorage=List.of("temp");target.storages=List.of(Map.of("uuid","00000000-0000-0000-0000-000000000005","storageId","rbd","tier","STANDARD_SSD","freeBytes",4294967296L,"offerings",offerings));

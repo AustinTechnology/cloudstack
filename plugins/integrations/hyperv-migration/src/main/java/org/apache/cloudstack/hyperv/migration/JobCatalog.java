@@ -44,7 +44,7 @@ public class JobCatalog implements PluggableService {
     @Inject private MigrationOrchestrator orchestrator;
     @Inject private AlertManager alerts;
     private ScheduledExecutorService timer;
-    private static final AlertService.AlertType ALERT = AlertService.AlertType.generateAlert((short) 121, "ALERT.HYPERV.MIGRATION");
+    private static final AlertService.AlertType ALERT = AlertService.AlertType.generateAlert((short) 123, "ALERT.HYPERV.MIGRATION");
     @Override
     public List<Class<?>> getCommands() {
         return List.of(GetHyperVMigrationDecisionCmd.class, DecideHyperVMigrationJobCmd.class, ListHyperVMigrationJobsCmd.class, ListHyperVMigrationJobEventsCmd.class,
