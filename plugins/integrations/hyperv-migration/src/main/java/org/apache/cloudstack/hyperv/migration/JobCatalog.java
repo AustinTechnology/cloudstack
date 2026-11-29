@@ -169,7 +169,11 @@ public class JobCatalog implements PluggableService {
                 response.guardReady = orchestrator.ready();
                 return response;
             }
-        } catch (Exception e) { throw unavailable(); }
+        } catch (Exception e) {
+            // Operator diagnostics only: exception type and throw site, never the message.
+            StackTraceElement[] frames = e.getStackTrace(); String at = frames.length == 0 ? "" : frames[0] + (frames.length > 1 ? " <- " + frames[1] : "");
+            org.apache.logging.log4j.LogManager.getLogger(JobCatalog.class).warn("Hyper-V migration decision unavailable: {} at {}", e.getClass().getSimpleName(), at);
+            throw unavailable(); }
     }
 
     static List<Map<String, String>> review(Object raw) {
