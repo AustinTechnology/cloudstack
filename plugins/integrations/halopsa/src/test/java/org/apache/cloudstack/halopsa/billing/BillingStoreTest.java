@@ -82,4 +82,25 @@ public class BillingStoreTest {
         assertTrue(PlannedLine.State.PLANNED.isOpen() && PlannedLine.State.DRY_RUN.isOpen() && PlannedLine.State.UNKNOWN.isOpen());
         assertTrue(!PlannedLine.State.APPLIED.isOpen() && !PlannedLine.State.CONFLICT.isOpen() && !PlannedLine.State.REJECTED.isOpen());
     }
+
+    @Test
+    public void anExternalSkuNamesItsMeterAndAPricedLineWritesTheUnitPrice() throws Exception {
+        String f = BillingStore.normaliseFilter("{\"meter\":\" voice.calls \"}");
+        Sku s = new Sku();
+        BillingStore.applyFilter(s, f);
+        assertEquals("voice.calls", s.getMeterKey());
+        try {
+            BillingStore.normaliseFilter("{\"meter\":5}");
+            fail("the meter is a string");
+        } catch (IllegalArgumentException e) {
+            assertTrue(e.getMessage().contains("meter"));
+        }
+        JsonNode n = new ObjectMapper().readTree(BillingStore.linePayload(-28, 26639, new BigDecimal("1"), new BigDecimal("123.45"), "item_shortdescription", "412 calls, 31:07:45"));
+        JsonNode line = n.get(0).get("lines").get(0);
+        assertEquals(1, line.get("qty_order").asInt());
+        assertEquals(123.45, line.get("unit_price").asDouble(), 0.0001);
+        assertEquals("412 calls, 31:07:45", line.get("item_shortdescription").asText());
+        // CloudStack lines never carry a price
+        assertTrue(!new ObjectMapper().readTree(BillingStore.linePayload(-28, 26639, new BigDecimal("12"), null, null)).get(0).get("lines").get(0).has("unit_price"));
+    }
 }

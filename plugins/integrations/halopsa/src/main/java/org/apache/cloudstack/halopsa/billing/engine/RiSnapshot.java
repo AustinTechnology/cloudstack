@@ -37,6 +37,7 @@ public class RiSnapshot {
         private final BigDecimal unitPrice;
         private final int decimals;
         private final boolean inactive;
+        private JsonNode raw;
 
         public Line(long id, long itemId, String itemName, BigDecimal qty, BigDecimal unitPrice, int decimals, boolean inactive) {
             this.id = id;
@@ -76,6 +77,16 @@ public class RiSnapshot {
         public boolean isInactive() {
             return inactive;
         }
+
+        /** The line as Halo returned it, for fields that are only configured by name (the description field). May be {@code null}. */
+        public JsonNode getRaw() {
+            return raw;
+        }
+
+        /** Text of a named field on the line, or {@code null} when the line was not read from JSON or has no such field. */
+        public String text(String field) {
+            return raw == null || field == null || !raw.has(field) ? null : raw.path(field).asText();
+        }
     }
 
     private long id;
@@ -104,6 +115,12 @@ public class RiSnapshot {
     }
 
     public static Line parseLine(JsonNode l) {
+        Line line = parseLineFields(l);
+        line.raw = l;
+        return line;
+    }
+
+    private static Line parseLineFields(JsonNode l) {
         return new Line(l.path("id").asLong(), l.path("_itemid").asLong(), l.path("item_name").asText(""), l.path("qty_order").decimalValue(),
                 l.path("unit_price").decimalValue(), l.path("item_quantity_decimal_places").asInt(0), l.path("isinactive").asBoolean(false));
     }

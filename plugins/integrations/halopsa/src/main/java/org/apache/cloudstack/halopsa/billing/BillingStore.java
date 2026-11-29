@@ -33,6 +33,7 @@ import org.apache.cloudstack.halopsa.billing.engine.PlannedLine;
 import org.apache.cloudstack.halopsa.billing.engine.Sku;
 import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
+import org.apache.cloudstack.halopsa.core.schema.SchemaInstaller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -74,6 +75,9 @@ public final class BillingStore {
                 s.getHypervisors().add(h.asText());
             }
             s.setExcludeSourceNat(n.path("excludeSourceNat").asBoolean(false));
+            if (n.hasNonNull("meter")) {
+                s.setMeterKey(n.path("meter").asText());
+            }
         } catch (java.io.IOException e) {
             throw new IllegalArgumentException("filter is not valid JSON: " + e.getMessage());
         }
@@ -101,8 +105,14 @@ public final class BillingStore {
                     case "excludeSourceNat":
                         out.put(k, n.get(k).asBoolean());
                         break;
+                    case "meter":
+                        if (!n.get(k).isTextual() || n.get(k).asText().trim().isEmpty()) {
+                            throw new IllegalArgumentException("meter must be a non-empty string such as voice.calls");
+                        }
+                        out.put(k, n.get(k).asText().trim());
+                        break;
                     default:
-                        throw new IllegalArgumentException("unknown filter key '" + k + "': use offeringUuids, hypervisors or excludeSourceNat");
+                        throw new IllegalArgumentException("unknown filter key '" + k + "': use offeringUuids, hypervisors, excludeSourceNat or meter");
                 }
             }
             return out.size() == 0 ? null : out.toString();
@@ -133,10 +143,30 @@ public final class BillingStore {
     public static Map<Long, BigDecimal> lastWrittenByClaim() {
         Map<Long, BigDecimal> out = new HashMap<>();
         for (Row r : HaloDb.query("SELECT l.claim_id, l.proposed_qty FROM cloud.halo_billing_line l JOIN (SELECT claim_id, MAX(id) AS mid FROM cloud.halo_billing_line "
-                + "WHERE state = 'applied' AND claim_id IS NOT NULL AND line_kind IN ('quantity','metered') GROUP BY claim_id) m ON l.id = m.mid")) {
+                + "WHERE state = 'applied' AND claim_id IS NOT NULL AND line_kind IN ('quantity','metered','priced') GROUP BY claim_id) m ON l.id = m.mid")) {
             out.put(r.lng("claim_id"), (BigDecimal) r.get("proposed_qty"));
         }
         return out;
+    }
+
+    /** Unit price of the latest applied PRICED line of each claim. */
+    public static Map<Long, BigDecimal> lastWrittenPriceByClaim() {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        for (Row r : HaloDb.query("SELECT l.claim_id, l.proposed_price FROM cloud.halo_billing_line l JOIN (SELECT claim_id, MAX(id) AS mid FROM cloud.halo_billing_line "
+                + "WHERE state = 'applied' AND claim_id IS NOT NULL AND line_kind = 'priced' GROUP BY claim_id) m ON l.id = m.mid")) {
+            out.put(r.lng("claim_id"), (BigDecimal) r.get("proposed_price"));
+        }
+        return out;
+    }
+
+    /** Columns added after the first release; the CREATE TABLE has them too, so a fresh install finds them present. */
+    public static void ensureColumns() {
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "proposed_price", "decimal(18,4) DEFAULT NULL");
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "last_written_price", "decimal(18,4) DEFAULT NULL");
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "proposed_description", "varchar(1000) DEFAULT NULL");
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "source_key", "varchar(40) DEFAULT NULL");
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "snapshot_key", "varchar(100) DEFAULT NULL");
+        SchemaInstaller.addColumnIfMissing("halo_billing_line", "domain_ids", "varchar(1000) DEFAULT NULL");
     }
 
     // ------------------------------------------------------------------ runs
@@ -196,11 +226,14 @@ public final class BillingStore {
     public static void insertLines(long runId, List<PlannedLine> lines) {
         for (PlannedLine l : lines) {
             HaloDb.insert("INSERT INTO cloud.halo_billing_line (uuid, run_id, halo_client_id, halo_client_name, claim_id, halo_recurring_invoice_id, halo_line_id, halo_item_id, sku_map_id, "
-                    + "line_kind, raw_qty, halo_qty_at_preview, last_written_qty, proposed_qty, unit_price_seen, item_decimals, ri_next_creation, state, correction_of_line_id, note) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", UUID.randomUUID().toString(), runId, l.getHaloClientId(), l.getHaloClientName(), l.getClaimId(),
+                    + "line_kind, raw_qty, halo_qty_at_preview, last_written_qty, proposed_qty, unit_price_seen, item_decimals, ri_next_creation, state, correction_of_line_id, note, "
+                    + "proposed_price, last_written_price, proposed_description, source_key, snapshot_key, domain_ids) "
+                    + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", UUID.randomUUID().toString(), runId, l.getHaloClientId(), l.getHaloClientName(), l.getClaimId(),
                     l.getRecurringInvoiceId(), l.getLineId(), l.getItemId(), l.getSkuMapId(), l.getKind().name().toLowerCase(), l.getRawQty(), l.getHaloQty(), l.getLastWrittenQty(),
                     l.getProposedQty(), l.getUnitPrice(), l.getItemDecimals(), l.getRiNextCreation(), l.getState().db(), l.getCorrectionOfLineId(),
-                    l.getNote() == null || l.getNote().isEmpty() ? null : abbreviate(l.getNote(), 1000));
+                    l.getNote() == null || l.getNote().isEmpty() ? null : abbreviate(l.getNote(), 1000), l.getProposedPrice(), l.getLastWrittenPrice(),
+                    l.getDescription() == null ? null : abbreviate(l.getDescription(), 1000), l.getSourceKey(), l.getSnapshotKey(),
+                    l.getDomainIds().isEmpty() ? null : l.getDomainIds().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
         }
     }
 
@@ -215,12 +248,20 @@ public final class BillingStore {
     // ------------------------------------------------------------------ halo objects used in payloads
 
     public static String linePayload(long invoiceId, long lineId, BigDecimal qty, String descriptionField, String description) {
+        return linePayload(invoiceId, lineId, qty, null, descriptionField, description);
+    }
+
+    /** The set-by-id write of one line; {@code unitPrice} is sent only for PRICED lines ({@code null} = leave Halo's price alone). */
+    public static String linePayload(long invoiceId, long lineId, BigDecimal qty, BigDecimal unitPrice, String descriptionField, String description) {
         ArrayNode arr = MAPPER.createArrayNode();
         ObjectNode ri = arr.addObject();
         ri.put("id", invoiceId);
         ObjectNode line = ri.putArray("lines").addObject();
         line.put("id", lineId);
         line.put("qty_order", qty);
+        if (unitPrice != null) {
+            line.put("unit_price", unitPrice);
+        }
         if (descriptionField != null && !descriptionField.isEmpty() && description != null) {
             line.put(descriptionField, description);
         }

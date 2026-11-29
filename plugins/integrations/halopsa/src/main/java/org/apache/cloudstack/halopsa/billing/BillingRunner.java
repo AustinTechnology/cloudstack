@@ -19,12 +19,14 @@ package org.apache.cloudstack.halopsa.billing;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.apache.cloudstack.halopsa.billing.engine.Attribution;
 import org.apache.cloudstack.halopsa.billing.engine.Correction;
+import org.apache.cloudstack.halopsa.billing.engine.DomainAttribution;
 import org.apache.cloudstack.halopsa.billing.engine.LinePlanner;
 import org.apache.cloudstack.halopsa.billing.engine.Period;
 import org.apache.cloudstack.halopsa.billing.engine.PlannedLine;
@@ -33,6 +35,8 @@ import org.apache.cloudstack.halopsa.billing.engine.RiSnapshot;
 import org.apache.cloudstack.halopsa.billing.engine.Sku;
 import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
+import org.apache.cloudstack.halopsa.spi.BillingMeterRegistry;
+import org.apache.cloudstack.halopsa.spi.BillingMeterSource;
 import org.apache.cloudstack.halopsa.spi.CallClass;
 import org.apache.cloudstack.halopsa.spi.Feature;
 import org.apache.cloudstack.halopsa.spi.HaloAlerts;
@@ -57,8 +61,12 @@ public class BillingRunner {
     private final HistoryService history;
     private final HaloAlerts alerts;
     private final HaloMetrics metrics;
+    private final BillingMeterRegistry registry;
+    private final DomainAttribution domains;
 
-    public BillingRunner(HaloClient halo, Attribution attribution, HistoryService history, HaloAlerts alerts, HaloMetrics metrics) {
+    public BillingRunner(HaloClient halo, Attribution attribution, HistoryService history, HaloAlerts alerts, HaloMetrics metrics, BillingMeterRegistry registry, DomainAttribution domains) {
+        this.registry = registry;
+        this.domains = domains;
         this.halo = halo;
         this.attribution = attribution;
         this.history = history;
@@ -112,12 +120,25 @@ public class BillingRunner {
             for (Row r : HaloDb.query("SELECT halo_client_id, name FROM cloud.halo_client_cache")) {
                 names.put(r.lng("halo_client_id"), r.str("name"));
             }
-            LinePlanner.Input in = new LinePlanner.Input().now(now).claims(BillingStore.openClaims()).invoicesByClient(byClient).lastWrittenByClaim(BillingStore.lastWrittenByClaim()).clientNames(names);
-            UsageReader reader = new UsageReader(skus);
-            PreviewBuilder.Result res = PreviewBuilder.build(period, skus, reader::readDay, attribution, rows -> BillingStore.insertDetails(runId, rows), in);
+            LinePlanner.Input in = new LinePlanner.Input().now(now).claims(BillingStore.openClaims()).invoicesByClient(byClient).lastWrittenByClaim(BillingStore.lastWrittenByClaim())
+                    .lastWrittenPriceByClaim(BillingStore.lastWrittenPriceByClaim()).clientNames(names);
+            List<Sku> usageSkus = new ArrayList<>();
+            for (Sku s : skus) {
+                if (!s.isExternal()) {
+                    usageSkus.add(s);
+                }
+            }
+            UsageReader reader = new UsageReader(usageSkus);
+            // a correction run never reads the sources (reading stores a snapshot) and never produces EXTERNAL lines: the source corrects by true-up (DESIGN 6.8)
+            PreviewBuilder.Result res = PreviewBuilder.build(period, skus, reader::readDay, attribution, rows -> BillingStore.insertDetails(runId, rows), in,
+                    correction ? Collections.<BillingMeterSource>emptyList() : registry.sources(), correction ? null : domains);
             List<PlannedLine> lines = res.getLines();
             if (correction) {
                 lines = Correction.diff(appliedOf(baseRunId), res.getQuantities(), names);
+                long refused = skus.stream().filter(Sku::isExternal).count();
+                if (refused > 0) {
+                    res.getTotals().put("externalRefused", refused + " EXTERNAL SKU(s) are not corrected: the source corrects by true-up in the next open period");
+                }
             }
             BillingStore.insertLines(runId, lines);
             BillingStore.setTotals(runId, MAPPER.writeValueAsString(res.getTotals()));

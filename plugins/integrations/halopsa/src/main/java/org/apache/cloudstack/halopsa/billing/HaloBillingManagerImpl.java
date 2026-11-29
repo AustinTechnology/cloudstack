@@ -64,6 +64,7 @@ import org.apache.cloudstack.halopsa.billing.engine.Sku;
 import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
 import org.apache.cloudstack.halopsa.core.schema.SchemaInstaller;
+import org.apache.cloudstack.halopsa.spi.BillingMeterRegistry;
 import org.apache.cloudstack.halopsa.spi.CallClass;
 import org.apache.cloudstack.halopsa.spi.CustomerMappingService;
 import org.apache.cloudstack.halopsa.spi.Feature;
@@ -109,7 +110,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
     public static final ConfigKey<Boolean> LegacyRetired = new ConfigKey<>(CATEGORY, Boolean.class, "halopsa.billing.legacy.retired", "false",
             "Set to true only after billing-recon's CloudStack provider is retired and verified off (DESIGN 12.3 step 2). A live apply is refused while false", true);
     public static final ConfigKey<String> MeteredDescriptionField = new ConfigKey<>(CATEGORY, String.class, "halopsa.billing.metered.description.field", "",
-            "Halo recurring-invoice line field that receives \"<item> <Mon YYYY> (avg GB)\" on metered lines (for example item_shortdescription). Empty = quantity only. The field is not yet proven on production Halo", true);
+            "Halo recurring-invoice line field that receives \"<item> <Mon YYYY> (avg GB)\" on metered lines (for example item_shortdescription). It also receives the description of PRICED (external meter) lines. Empty = quantity only. The field is not yet proven on production Halo", true);
 
     @Inject
     private HaloClient halo;
@@ -127,6 +128,8 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
     private HaloMetrics metrics;
     @Inject
     private SyncScheduler scheduler;
+    @Inject
+    private BillingMeterRegistry meterRegistry;
 
     private ExecutorService executor;
     private BillingRunner runner;
@@ -136,14 +139,15 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
     public boolean configure(String name, Map<String, Object> params) throws ConfigurationException {
         super.configure(name, params);
         SchemaInstaller.installAll();
+        BillingStore.ensureColumns();
         return true;
     }
 
     @Override
     public boolean start() {
         executor = Executors.newSingleThreadExecutor(new NamedThreadFactory("HaloBilling"));
-        runner = new BillingRunner(halo, new MappingAttribution(mappings), history, alerts, metrics);
-        applier = new ApplyRunner(halo, writer, history, metrics);
+        runner = new BillingRunner(halo, new MappingAttribution(mappings), history, alerts, metrics, meterRegistry, new MappingDomainAttribution(mappings));
+        applier = new ApplyRunner(halo, writer, history, metrics, meterRegistry);
         scheduler.register(STREAM, () -> Duration.ofHours(1), ctx -> monthlyTick(ctx));
         return true;
     }
@@ -257,6 +261,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         Sku.Basis b = basis == null ? Sku.Basis.ALLOCATED : parseEnum(Sku.Basis.class, basis, "basis");
         Sku.Rounding rd = rounding == null ? (m == Sku.Model.METERED ? Sku.Rounding.ROUND2 : Sku.Rounding.CEIL) : parseEnum(Sku.Rounding.class, rounding, "rounding");
         String f = normalise(filter);
+        checkExternalPairing(m, src, f);
         Instant from = validFrom == null ? Instant.now() : parseInstant(validFrom, "validfrom");
         Instant to = parseInstant(validTo, "validto");
         if (to != null && !to.isAfter(from)) {
@@ -271,6 +276,20 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         event(EVENT_SKU_CREATE, "Mapped " + src + " to Halo item " + haloItemId + " (" + name + ")");
         history.record("SkuMap", uuid, Feature.BILLING, "Billing", "SKU map created: " + name + " -> item " + haloItemId, callerUserId(), null);
         return toResponse(skuRow(uuid));
+    }
+
+    /** EXTERNAL and PRICED go together, and the SKU must name its meter: a typo would otherwise bill nothing and show nothing. */
+    private static void checkExternalPairing(Sku.Model m, Sku.Source src, String normalisedFilter) {
+        if ((m == Sku.Model.PRICED) != (src == Sku.Source.EXTERNAL)) {
+            throw new InvalidParameterValueException("model priced and source EXTERNAL go together: an external meter supplies quantity and unit price, usage-based sources do not");
+        }
+        if (src == Sku.Source.EXTERNAL) {
+            Sku probe = new Sku();
+            BillingStore.applyFilter(probe, normalisedFilter);
+            if (probe.getMeterKey() == null) {
+                throw new InvalidParameterValueException("an EXTERNAL SKU names its meter in the filter, for example {\"meter\":\"voice.calls\"}");
+            }
+        }
     }
 
     private static String normalise(String filter) {
@@ -291,6 +310,9 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         long skuId = cur.lng("id", 0);
         if (haloItemId != null && haloItemId != cur.lng("halo_item_id", 0) && openClaimCount(skuId) > 0) {
             throw new InvalidParameterValueException("The Halo item cannot change while the SKU has open line claims: release them first");
+        }
+        if (filter != null && "EXTERNAL".equals(cur.str("source"))) {
+            checkExternalPairing(Sku.Model.PRICED, Sku.Source.EXTERNAL, normalise(filter));
         }
         Instant to = validTo == null ? cur.instant("valid_to") : parseInstant(validTo, "validto");
         if (to != null && !to.isAfter(cur.instant("valid_from"))) {
@@ -531,11 +553,19 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
             l.setHaloQty(plain(halo));
             l.setLastWrittenQty(plain(r.get("last_written_qty")));
             l.setProposedQty(plain(proposed));
-            if (proposed != null && halo != null && ("quantity".equals(r.str("line_kind")) || "metered".equals(r.str("line_kind")))) {
+            if (proposed != null && halo != null && ("quantity".equals(r.str("line_kind")) || "metered".equals(r.str("line_kind")) || "priced".equals(r.str("line_kind")))) {
                 l.setDifference(plain(proposed.subtract(halo)));
             }
             l.setUnitPrice(plain(price));
-            if (proposed != null && price != null && !"adjustment".equals(r.str("line_kind")) && !"correction".equals(r.str("line_kind"))) {
+            if ("priced".equals(r.str("line_kind"))) {
+                BigDecimal proposedPrice = (BigDecimal) r.get("proposed_price");
+                l.setProposedUnitPrice(plain(proposedPrice));
+                l.setDescription(r.str("proposed_description"));
+                l.setSource(r.str("source_key"));
+                if (proposed != null && proposedPrice != null) {
+                    l.setEstimatedValue(proposed.multiply(proposedPrice).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+                }
+            } else if (proposed != null && price != null && !"adjustment".equals(r.str("line_kind")) && !"correction".equals(r.str("line_kind"))) {
                 l.setEstimatedValue(proposed.multiply(price).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
             }
             l.setNextCreation(date(r.instant("ri_next_creation")));
@@ -599,7 +629,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         }
         Map<Long, String> skus = skuNames();
         StringBuilder sql = new StringBuilder("SELECT l.halo_client_id, MAX(l.halo_client_name) AS cn, l.sku_map_id, l.halo_item_id, l.line_kind, MAX(l.proposed_qty) AS q FROM cloud.halo_billing_line l "
-                + "WHERE l.run_id = ? AND l.line_kind IN ('quantity','metered')");
+                + "WHERE l.run_id = ? AND l.line_kind IN ('quantity','metered','priced')");
         List<Object> a = new ArrayList<>();
         a.add(run.lng("id"));
         if (haloClientId != null) {
@@ -613,7 +643,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
             q.setHaloClientName(r.str("cn"));
             q.setSkuName(skus.get(r.lng("sku_map_id")));
             q.setHaloItemId(r.lng("halo_item_id"));
-            q.setModel("metered".equals(r.str("line_kind")) ? "metered" : "subscription");
+            q.setModel("metered".equals(r.str("line_kind")) ? "metered" : "priced".equals(r.str("line_kind")) ? "priced" : "subscription");
             q.setQuantity(plain(r.get("q")));
             q.setRunId(run.str("uuid"));
             q.setPeriod(run.str("period"));
@@ -667,7 +697,11 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         if (busy != null) {
             throw new InvalidParameterValueException("Run " + busy.str("uuid") + " for " + period.id() + " is still " + "being built or applied");
         }
-        Row applied = HaloDb.queryOne("SELECT id, uuid FROM cloud.halo_billing_run WHERE `period` = ? AND kind = 'monthly' AND state IN ('applied','partially_applied') ORDER BY id DESC LIMIT 1", period.id());
+        // a partly applied run whose only open lines are blocked external lines may be run again: the source was not ready, and a later run picks it up (DESIGN 6.7)
+        Row applied = HaloDb.queryOne("SELECT r.id, r.uuid FROM cloud.halo_billing_run r WHERE r.`period` = ? AND r.kind = 'monthly' AND (r.state = 'applied' OR (r.state = 'partially_applied' "
+                + "AND (NOT EXISTS (SELECT 1 FROM cloud.halo_billing_line x WHERE x.run_id = r.id AND x.state = 'blocked') "
+                + "OR EXISTS (SELECT 1 FROM cloud.halo_billing_line b WHERE b.run_id = r.id AND b.line_kind IN ('quantity','metered','priced') "
+                + "AND b.state IN ('planned','conflict','late','rejected','unknown','dry_run'))))) ORDER BY r.id DESC LIMIT 1", period.id());
         Long base = null;
         if (correction) {
             if (applied == null) {
