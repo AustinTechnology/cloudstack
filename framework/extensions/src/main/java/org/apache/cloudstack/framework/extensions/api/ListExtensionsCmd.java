@@ -42,7 +42,7 @@ import com.cloud.exception.InvalidParameterValueException;
 @APICommand(name = "listExtensions",
         description = "Lists extensions",
         responseObject = ExtensionResponse.class,
-        responseHasSensitiveInfo = false,
+        responseHasSensitiveInfo = true,
         entityType = {Extension.class},
         authorized = {RoleType.Admin},
         since = "4.21.0")

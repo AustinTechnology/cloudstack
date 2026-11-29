@@ -555,6 +555,12 @@ public class ExternalVolumeSync {
         }
     }
 
+    /** For a migration rehome: the disk is now this provider volume on this storage, in this slot. */
+    public void repoint(VolumeVO volume, StoragePoolVO pool, DiskOfferingVO offering, String path, String device) {
+        moved(volume, pool, offering, path);
+        saveSlot(volume.getId(), device);
+    }
+
     void detached(VolumeVO volume) {
         volumeDao.detachVolume(volume.getId());
         volumeDetailsDao.removeDetail(volume.getId(), SLOT_DETAIL);

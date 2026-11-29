@@ -48,6 +48,7 @@ dirname_to_dirname = {
 known_categories = {
     'Cisco' : 'External Device',
     'SystemVm': 'System VM',
+    'HyperVMigration': 'Hyper-V Migration',
     'VirtualMachine': 'Virtual Machine',
     'VM': 'Virtual Machine',
     'Vnf': 'Virtual Network Functions',
