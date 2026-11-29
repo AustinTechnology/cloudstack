@@ -105,6 +105,7 @@ public class CandidateCatalog implements PluggableService {
             } }
         }
         try { CandidateDetails.join(c, saved.record.uuid(), row, vm.get("detail")); }
+        catch (CandidateDetails.NonL2NetworkException e) { row.blockers.add("A network of this VM in CloudStack is not an L2 network. Only guests on L2 networks can be migrated in this version."); }
         catch (IllegalArgumentException e) { row.blockers.add("The inventory or CloudStack record has a missing or conflicting identity."); }
         row.eligible = row.blockers.isEmpty();
         return row;

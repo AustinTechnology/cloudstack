@@ -27,6 +27,11 @@ import java.util.Set;
 /** Compare complete sets: neither ordinal positions nor VM, disk or network labels are identities. */
 final class CandidateDetails {
     private CandidateDetails() { }
+    /** v1 adopts and rehomes only guests on L2 networks (the adoption path matches L2 networks by VLAN). Refuse up front. */
+    static final class NonL2NetworkException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        NonL2NetworkException() { super("Network is not L2"); }
+    }
     static void require(boolean ok) { if (!ok) { throw new IllegalArgumentException("Incomplete inventory"); } }
     static String mac(Object value) {
         require(value instanceof String && ((String) value).matches("(?i)([0-9a-f]{12}|([0-9a-f]{2}:){5}[0-9a-f]{2})"));
@@ -90,9 +95,10 @@ final class CandidateDetails {
             } }
         }
         require(disks.isEmpty());
-        try (var q=db.prepareStatement("SELECT n.uuid,n.mac_address,n.ip4_address,n.broadcast_uri,g.uuid,g.broadcast_uri FROM nics n JOIN vm_instance v ON v.id=n.instance_id LEFT JOIN networks g ON g.id=n.network_id AND g.removed IS NULL WHERE v.uuid=? AND n.removed IS NULL")) {
+        try (var q=db.prepareStatement("SELECT n.uuid,n.mac_address,n.ip4_address,n.broadcast_uri,g.uuid,g.broadcast_uri,g.guest_type FROM nics n JOIN vm_instance v ON v.id=n.instance_id LEFT JOIN networks g ON g.id=n.network_id AND g.removed IS NULL WHERE v.uuid=? AND n.removed IS NULL")) {
             q.setString(1,row.cloudStackVmId); try(var r=q.executeQuery()) { while(r.next()) {
                 var n=nics.remove(mac(r.getString(2))); require(n!=null && r.getString(5)!=null);
+                if (!"L2".equalsIgnoreCase(r.getString(7))) { throw new NonL2NetworkException(); }
                 String vlan="vlan://" + n.get("vlan"); require(vlan.equals(r.getString(6)) && (r.getString(4)==null || vlan.equals(r.getString(4))));
                 n.put("nicUuid",r.getString(1)); n.put("networkUuid",r.getString(5)); n.put("ip",r.getString(3));
             } }

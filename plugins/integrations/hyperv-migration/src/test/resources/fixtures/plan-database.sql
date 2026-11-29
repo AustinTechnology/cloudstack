@@ -12,7 +12,7 @@ CREATE TABLE storage_pool(id int,uuid char(36),removed datetime);
 CREATE TABLE disk_offering(id int,uuid char(36),removed datetime,state varchar(20),display_offering bool,encrypt bool,compute_only bool,use_local_storage bool,tags varchar(255),disk_size bigint,customized bool);
 CREATE TABLE disk_offering_details(offering_id int);
 CREATE TABLE storage_pool_tags(id int,tag varchar(128),pool_id int,is_tag_a_rule bool);
-CREATE TABLE networks(id int,uuid char(36),removed datetime,data_center_id int,traffic_type varchar(20),broadcast_uri varchar(128),account_id int);
+CREATE TABLE networks(id int,uuid char(36),removed datetime,data_center_id int,traffic_type varchar(20),broadcast_uri varchar(128),account_id int,guest_type varchar(32));
 CREATE TABLE nics(uuid char(36),instance_id int,network_id int,mac_address varchar(32),ip4_address varchar(32),broadcast_uri varchar(128),removed datetime);
 INSERT INTO account VALUES (1,'00000000-0000-0000-0000-000000000001',NULL,'enabled');
 INSERT INTO service_offering VALUES(1,'00000000-0000-0000-0000-000000000002',NULL,'Active',0,0,NULL,NULL,2,1024);
@@ -23,7 +23,7 @@ INSERT INTO disk_offering VALUES(1,'00000000-0000-0000-0000-000000000006',NULL,'
 INSERT INTO storage_pool_tags VALUES(1,'ssd-lab',1,0);
 INSERT INTO hvmig_tier_catalog VALUES(1,'STANDARD_SSD');
 INSERT INTO volumes VALUES('00000000-0000-0000-0000-000000000007',1,'vDisk1:Test/root.vhdx',1073741824,1,'Ready',1,1,NULL);
-INSERT INTO networks VALUES(1,'00000000-0000-0000-0000-000000000008',NULL,1,'Guest','vlan://123',1);
+INSERT INTO networks VALUES(1,'00000000-0000-0000-0000-000000000008',NULL,1,'Guest','vlan://123',1,'L2');
 INSERT INTO nics VALUES('00000000-0000-0000-0000-000000000009',1,1,'00:15:5d:01:02:03','192.0.2.1','vlan://123',NULL);
 INSERT INTO hvmig_source(uuid,name,cluster_name,seed_hosts,trust_profile,credential_ref,created) VALUES('7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a','lab','lab','hv.example.test','lab','fixture-ref',NOW());
 INSERT INTO hvmig_node_access(uuid,cluster_uuid,name,ssh_user,credential_ref,engine_sha256,pinned_host_keys,public_key,management_ips,created) VALUES('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000b','lab','root','fixture-ref',REPEAT('0',64),'synthetic','synthetic','192.0.2.1',NOW());

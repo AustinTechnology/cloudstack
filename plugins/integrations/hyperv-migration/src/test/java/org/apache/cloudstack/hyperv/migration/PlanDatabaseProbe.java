@@ -43,6 +43,9 @@ public final class PlanDatabaseProbe {
             Map disk=(Map)((List<?>)detail.get("disks")).get(0); disk.put("path","C:\\ClusterStorage\\vDisk1\\Test\\root.vhdx");
             CandidateResponse vm=new CandidateResponse(); vm.inCloudStack=true;vm.sourceGuid=(String)detail.get("vm_id");vm.cloudStackVmId="00000000-0000-0000-0000-000000000004";vm.accountUuid="00000000-0000-0000-0000-000000000001";vm.serviceOfferingUuid="00000000-0000-0000-0000-000000000002";
             CandidateDetails.join(c,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",vm,detail); assertEquals("00000000-0000-0000-0000-000000000007",vm.disks.get(0).get("volumeUuid"));assertEquals("00000000-0000-0000-0000-000000000008",vm.nics.get(0).get("networkUuid"));
+            // v1 refuses a guest whose CloudStack network is not L2, with its own exception (the catalog turns it into a clear blocker).
+            s.execute("UPDATE networks SET guest_type='Shared'"); CandidateResponse shared=new CandidateResponse(); shared.inCloudStack=true;shared.sourceGuid=vm.sourceGuid;shared.cloudStackVmId=vm.cloudStackVmId;shared.accountUuid=vm.accountUuid;shared.serviceOfferingUuid=vm.serviceOfferingUuid;
+            assertThrows(CandidateDetails.NonL2NetworkException.class,()->CandidateDetails.join(c,"7d2a3e50-16a2-4b28-9af1-3d7f3f57a11a",shared,detail)); s.execute("UPDATE networks SET guest_type='L2'");
             assertThrows(IllegalArgumentException.class,()->TargetCatalog.sourceTier(c,1,"other-raw-tag"));
             var offerings=TargetCatalog.offerings(c,1,TargetCatalog.poolTier(c,1)); assertEquals(1,offerings.size());
             TargetResponse target=new TargetResponse(); target.bridges=List.of("vmbr2");target.temporaryStorage=List.of("temp");target.storages=List.of(Map.of("uuid","00000000-0000-0000-0000-000000000005","storageId","rbd","tier","STANDARD_SSD","freeBytes",4294967296L,"offerings",offerings));
