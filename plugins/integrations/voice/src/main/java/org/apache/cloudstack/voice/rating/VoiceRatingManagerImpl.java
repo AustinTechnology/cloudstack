@@ -650,7 +650,13 @@ public class VoiceRatingManagerImpl extends ManagerBase implements VoiceRatingMa
             r.offering = o.str("name");
             r.validFrom = date(from);
             r.reason = reason;
-            r.rerateCalls = tableExists("voice_cdr") ? VoiceDb.queryOne(UNBILLED_CALLS, tr.lng("id", 0), from).lng("n", 0) : 0L;
+            long reset = 0L;
+            if (tableExists("voice_cdr")) {
+                // the CDR pass rates what has rated = NULL: unbilled calls of the trunk (and of numbers routed to it) from the effective time are rated again on the offering in force then
+                reset = VoiceDb.update("UPDATE cloud.voice_cdr SET rated = NULL, charge_ex = NULL, plan_seconds = 0, rate_error = NULL WHERE bill_snapshot_id IS NULL AND rated IS NOT NULL AND start_utc >= ? "
+                        + "AND (trunk_id = ? OR did_id IN (SELECT did_id FROM cloud.voice_did_trunk WHERE trunk_id = ?))", from, tr.lng("id", 0), tr.lng("id", 0));
+            }
+            r.rerateCalls = reset;
             out.add(r);
         }
         return out;
