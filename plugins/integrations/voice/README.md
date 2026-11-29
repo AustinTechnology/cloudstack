@@ -39,3 +39,19 @@ voice/
 Run `tools/db_check.sh` (needs a disposable MariaDB 10.11 container, see the script header) after changing any SQL; it applies the schema twice, smokes the core statements and `EXPLAIN`s every statement sent through `VoiceDb`.
 
 Lanes append their own section below.
+
+## Numbers section (`numbers/`, lane card `t_3748ec59`)
+
+SIP and Teams trunks, DIDs and their destinations, dialplans, emergency (IPND) locations and call flows. Design: `Docs/Voice/DESIGN.md` section 13.
+
+| Piece | Where |
+|---|---|
+| OTW facets | `carrier/otw/OtwNumbers` (trunks, registrations, DIDs, dialplans, IPND, call flows) and `OtwTeams`; the shared write rules stay in `OtwDriver` |
+| Cross-lane interfaces | `VoiceTrunkServiceImpl` (create, find, fetchPassword) and `VoiceNumberServiceImpl` (route, assignDialplan, findOwner, ratingTrunk) |
+| Logic | `NumbersOps` (trunks, Teams, the write template), `NumbersRouting` (DIDs, destinations, dialplans), `DestinationRules` (rule E and the PSTN whitelist), `NumbersSync` (eight streams), `NumbersStore` (JDBC) |
+| API | `VoiceNumbersManagerImpl` plus 22 commands under `numbers/api/command`; synchronous, because a secret must not reach an async job result |
+| Schema | `voice-numbers.sql`: `voice_trunk`, `voice_did`, `voice_did_trunk`, `voice_dialplan`, `voice_ipnd_location`, `voice_callflow`; no password column anywhere |
+| UI | `views/voice/Trunks.vue`, `Numbers.vue`, `DestinationEditor.vue`, `Dialplans.vue` |
+| SQL checks | `tools/db_check_numbers.sh` (schema twice, smoke, load, `EXPLAIN` of every numbers statement) with `sql_smoke_numbers.sql` and `sql_load_numbers.sql` |
+
+Writes obey `voice.numbers.mode` (`off` refuses, `dryrun` records a `voice_job` and sends nothing, `live` sends) and the lab allowlist keys `trunk:<sipUser>`, `did:<number>`, `dialplan:<id>`, `teams:<id>`, plus `trunk:new`, `dialplan:new` and `teams:new` for creates.

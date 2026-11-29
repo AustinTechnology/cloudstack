@@ -301,7 +301,7 @@ public class NumbersStore {
         if (exact != null) {
             return exact;
         }
-        Row r = VoiceDb.queryOne("SELECT * FROM cloud.voice_did WHERE number LIKE '%#' AND removed IS NULL AND ? LIKE CONCAT(TRIM(TRAILING '#' FROM number), '%') "
+        Row r = VoiceDb.queryOne("SELECT * FROM cloud.voice_did WHERE is_range = 1 AND removed IS NULL AND ? LIKE CONCAT(TRIM(TRAILING '#' FROM number), '%') "
                 + "ORDER BY LENGTH(number) DESC LIMIT 1", number);
         return r == null ? null : did(r);
     }
@@ -317,10 +317,11 @@ public class NumbersStore {
     public DidRow upsertDid(long providerId, String number, int rangeSize, String kind, String alias, String ipndLocationId, String status, String firstDestination) {
         String uuid = UUID.randomUUID().toString();
         Instant now = Instant.now();
-        VoiceDb.update("INSERT INTO cloud.voice_did (uuid, provider_id, number, range_size, kind, alias, ipnd_location_id, status, first_destination, last_seen, created) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
-                + "ON DUPLICATE KEY UPDATE range_size = VALUES(range_size), kind = VALUES(kind), alias = VALUES(alias), ipnd_location_id = COALESCE(VALUES(ipnd_location_id), ipnd_location_id), "
-                + "status = VALUES(status), first_destination = VALUES(first_destination), miss_count = 0, last_seen = VALUES(last_seen), removed = NULL",
-                uuid, providerId, number, rangeSize, kind, trim(alias, 128), ipndLocationId, trim(status, 32), trim(firstDestination, 255), now, now);
+        VoiceDb.update("INSERT INTO cloud.voice_did (uuid, provider_id, number, range_size, is_range, kind, alias, ipnd_location_id, status, first_destination, last_seen, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                + "ON DUPLICATE KEY UPDATE range_size = VALUES(range_size), is_range = VALUES(is_range), kind = VALUES(kind), alias = VALUES(alias), "
+                + "ipnd_location_id = COALESCE(VALUES(ipnd_location_id), ipnd_location_id), status = VALUES(status), first_destination = VALUES(first_destination), miss_count = 0, "
+                + "last_seen = VALUES(last_seen), removed = NULL",
+                uuid, providerId, number, rangeSize, number.endsWith("#"), kind, trim(alias, 128), ipndLocationId, trim(status, 32), trim(firstDestination, 255), now, now);
         Row r = VoiceDb.queryOne("SELECT * FROM cloud.voice_did WHERE provider_id = ? AND number = ?", providerId, number);
         return r == null ? null : did(r);
     }

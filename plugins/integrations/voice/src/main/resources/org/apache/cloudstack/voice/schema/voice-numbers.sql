@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS `cloud`.`voice_did` (
   `provider_id` bigint unsigned NOT NULL,
   `number` varchar(20) NOT NULL,
   `range_size` int NOT NULL DEFAULT 1,
+  `is_range` tinyint NOT NULL DEFAULT 0,
   `kind` enum('geographic','13','1300','1800','mobile','other') NOT NULL DEFAULT 'geographic',
   `alias` varchar(128) DEFAULT NULL,
   `ipnd_location_id` varchar(32) DEFAULT NULL,
@@ -75,6 +76,7 @@ CREATE TABLE IF NOT EXISTS `cloud`.`voice_did` (
   UNIQUE KEY `uk_voice_did_uuid` (`uuid`),
   UNIQUE KEY `uk_voice_did_number` (`provider_id`, `number`),
   KEY `idx_voice_did_number` (`number`),
+  KEY `idx_voice_did_range` (`is_range`),
   KEY `idx_voice_did_first_dest` (`first_destination`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

@@ -37,6 +37,7 @@ import org.apache.cloudstack.voice.carrier.TrunkChange;
 import org.apache.cloudstack.voice.carrier.VoiceCarrierDriver;
 import org.apache.cloudstack.voice.carrier.VoiceProvider;
 import org.apache.cloudstack.voice.carrier.otw.OtwDriver;
+import org.apache.cloudstack.voice.carrier.otw.OtwNumbers;
 import org.apache.cloudstack.voice.core.ProviderStore;
 import org.apache.cloudstack.voice.core.VoiceDb;
 import org.apache.cloudstack.voice.core.VoiceServices;
@@ -46,6 +47,7 @@ import org.apache.cloudstack.voice.numbers.NumbersStore.IpndRow;
 import org.apache.cloudstack.voice.numbers.NumbersStore.TrunkRow;
 import org.apache.cloudstack.voice.spi.Area;
 import org.apache.cloudstack.voice.spi.AssignmentService;
+import org.apache.cloudstack.voice.spi.CallPriority;
 import org.apache.cloudstack.voice.spi.HistoryService;
 import org.apache.cloudstack.voice.spi.JobService;
 import org.apache.cloudstack.voice.spi.JobState;
@@ -163,6 +165,11 @@ public class NumbersOps {
     public CarrierNumbers numbers(long providerId) {
         VoiceProvider p = provider(providerId);
         return driver(p).numbers(p);
+    }
+
+    /** The same facet with its reads at user priority: a read made on behalf of a user action must not wait behind the pollers. */
+    static CarrierNumbers asUser(CarrierNumbers c) {
+        return c instanceof OtwNumbers ? ((OtwNumbers) c).at(CallPriority.USER_READ) : c;
     }
 
     public CarrierTeams teams(long providerId) {
@@ -418,7 +425,7 @@ public class NumbersOps {
             c.editTrunk(t.sipUser, change);
             jobs.step(job, "trunk edited", "ok");
             CarrierTrunk after = null;
-            for (CarrierTrunk x : c.listTrunks()) {
+            for (CarrierTrunk x : asUser(c).listTrunks()) {
                 if (t.sipUser.equals(x.sipUser)) {
                     after = x;
                 }

@@ -57,8 +57,8 @@ under the License.
         <p class="sub">Destinations are tried in order. Changes apply to every number whose first destination is this dialplan.</p>
         <destination-editor
           :destinations="destinationsOf(record)"
-          :read-only="!canEdit(record)"
-          :read-only-reason="canEdit(record) ? '' : 'Editing this dialplan is not available to your account.'"
+          :read-only="!canEditDestinations(record)"
+          :read-only-reason="destinationsReason(record)"
           :own-trunks="trunks"
           :dialplans="dialplans.filter(d => d.id !== record.id)"
           :call-flows="callFlows"
@@ -299,6 +299,12 @@ export default {
     callFlowColumns,
     open (r) { this.$router.push({ path: '/' + this.$route.meta.name + '/' + encodeURIComponent(r.id) }) },
     canEdit (r) { return !!r.canedit && hasApi('updateVoiceDialplan') },
+    // a dialplan that uses destination types only the portal can write (RINGALL, ANSWER, PLAYBACK) is shown read-only so a save cannot drop them
+    canEditDestinations (r) { return this.canEdit(r) && r.destinationseditable !== false },
+    destinationsReason (r) {
+      if (!this.canEdit(r)) return 'Editing this dialplan is not available to your account.'
+      return r.destinationseditable === false ? 'This dialplan uses destination types that can only be edited in the OTW portal. Its name, active state and numbers can still be changed here.' : ''
+    },
     canAssign (r) { return !!r.canedit && hasApi('assignVoiceDialplanNumbers') },
     destinationsOf (r) {
       if (Array.isArray(r.destinations)) return r.destinations

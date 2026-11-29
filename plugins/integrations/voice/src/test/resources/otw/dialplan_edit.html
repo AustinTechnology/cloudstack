@@ -1,0 +1,19 @@
+<html><body>
+<form action="/voice/dialplan/6002/edit" method="post">
+<input type="hidden" name="csrf_token" value="d2b2">
+<input type="text" name="name" value="TEST">
+<select name="status"><option value="active" selected>Active</option><option value="inactive">Inactive</option></select>
+<input type="hidden" name="dest[]" value="501">
+<input type="hidden" name="dest_target[]" value="SIP/76778@sip.netsip.net.au">
+<input type="hidden" name="dest_failover[]" value="-1">
+<input type="hidden" name="dest_num_format[]" value="E164">
+<input type="hidden" name="dest_sip_cid_type[]" value="pid">
+<input type="hidden" name="dest_progress_timeout[]" value="3">
+<input type="hidden" name="dest[]" value="502">
+<input type="hidden" name="dest_target[]" value="VOICEMAIL/boss@example.com">
+<input type="hidden" name="dest_failover[]" value="-1">
+<input type="hidden" name="dest_num_format[]" value="E164">
+<input type="hidden" name="dest_sip_cid_type[]" value="pid">
+<input type="hidden" name="dest_progress_timeout[]" value="3">
+</form>
+</body></html>

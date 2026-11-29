@@ -26,7 +26,7 @@ import org.apache.cloudstack.voice.numbers.VoiceNumbersService;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceTrunkSecretResponse;
 
 @APICommand(name = "addVoiceTrunk", description = "Creates a SIP trunk from an offering and returns its generated password (it can be revealed again later)", responseObject = VoiceTrunkSecretResponse.class,
-        requestHasSensitiveInfo = true, responseHasSensitiveInfo = true, since = "4.23.0",
+        requestHasSensitiveInfo = false, responseHasSensitiveInfo = true, since = "4.23.0",
         authorized = {RoleType.Admin})
 public class AddVoiceTrunkCmd extends BaseCmd {
 
