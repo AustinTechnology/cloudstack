@@ -39,3 +39,13 @@ voice/
 Run `tools/db_check.sh` (needs a disposable MariaDB 10.11 container, see the script header) after changing any SQL; it applies the schema twice, smokes the core statements and `EXPLAIN`s every statement sent through `VoiceDb`.
 
 Lanes append their own section below.
+
+## Rating lane (`rating/`, `voice-rating.sql`, `Offerings.vue`)
+
+| Piece | Where |
+|---|---|
+| Pure engine (categorise, per-second charge, flagfall, rate/markup, plans, allowance split) | `rating/engine/RatingEngine` (no database, no clock); `RateCard`, `RateRow`, `CategoryRule`, `OfferingRules` |
+| SPI beans | `VoiceRatingManagerImpl` implements `VoiceOfferingService`, `VoiceRatingService` and `ResourceOwnerResolver` (`offering`) |
+| Admin API | `create/update/deleteVoiceOffering` (`sourceofferingid` = Copy), `listVoiceOfferings`, `changeVoiceTrunkOffering`, `listVoiceTrunkOfferings`, category rule CRUD, `testVoiceRating` |
+| Seed | `voice-rating.sql`: the PAYG and Unlimited offerings and 15 category rules, inserted only into empty tables |
+| Check | `tools/db_check_rating.sh` (disposable MariaDB 10.11): schema twice, smoke, seed dump diffed against `src/test/resources/rating/*.tsv`, `EXPLAIN` audit |
