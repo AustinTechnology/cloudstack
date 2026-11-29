@@ -1,0 +1,16 @@
+<html><body>
+<form action="/voice/indial/61862884915/edit" method="post">
+<input type="hidden" name="csrf_token" value="cafe0002">
+<input type="text" name="alias" value="After hours">
+<select name="ipnd_location"></select>
+<input type="hidden" name="destination[1][id]" value="9101">
+<input type="hidden" name="destination[1][target]" value="VOICEMAIL/boss@example.com">
+<input type="hidden" name="destination[1][failover]" value="-1">
+<input type="hidden" name="destination[2][id]" value="9102">
+<input type="hidden" name="destination[2][target]" value="FAX2EMAIL/fax@example.com">
+<input type="hidden" name="destination[2][failover]" value="-1">
+<input type="hidden" name="destination[3][id]" value="9103">
+<input type="hidden" name="destination[3][target]" value="DIALPLAN/6002">
+</form>
+<script>$.getJSON('/voice/ipnd/location/1234/json', function (d) { $('select[name=ipnd_location]').select2(d); });</script>
+</body></html>

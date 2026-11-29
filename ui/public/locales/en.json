@@ -4938,5 +4938,13 @@
 "label.voice.cdr.unattributed": "Unattributed calls",
 "label.voice.cdr.unattributed.text": "These calls matched no trunk or number. Assign the trunk or number to a customer and they are rated and billed in the next open period.",
 "label.voice.cdr.unit.price": "Unit price (ex GST)",
-"label.voice.cdr.usage": "Usage"
+"label.voice.cdr.usage": "Usage",
+"label.voice.numbers.tab.routing": "Routing",
+"label.voice.numbers.tab.emergency": "Emergency address",
+"label.voice.numbers.tab.trunk.numbers": "Numbers on this trunk",
+"label.voice.numbers.tab.registration": "Registration",
+"label.voice.numbers.tab.teams": "Teams setup",
+"label.voice.numbers.tab.destinations": "Destinations",
+"label.voice.numbers.tab.assigned": "Assigned numbers",
+"label.voice.numbers.callflows": "Call Flows"
 }

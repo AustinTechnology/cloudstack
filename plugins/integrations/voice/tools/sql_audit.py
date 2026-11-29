@@ -94,7 +94,7 @@ def statements(root):
     return out
 
 
-STRING_COLS = re.compile(r"(uuid|name|key|stream|type|kind|state|resource|subject|_enc|description|number|path|url|username|account_ref|reason|event|mode|steps|request|result|error|version|health|vendor_ref|cursor|tls|activation)", re.I)
+STRING_COLS = re.compile(r"(carrier_id|destination|alias|sip_user|uuid|name|key|stream|type|kind|state|resource|subject|_enc|description|number|path|url|username|account_ref|reason|event|mode|steps|request|result|error|version|health|vendor_ref|cursor|tls|activation)", re.I)
 DATE_COLS = re.compile(r"(valid_|created|started|ended|period_|voided$|removed|last_|_at$|running_since|watchdog|setup_started)", re.I)
 
 

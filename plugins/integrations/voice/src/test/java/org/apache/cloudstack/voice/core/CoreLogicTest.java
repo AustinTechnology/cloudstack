@@ -22,7 +22,6 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,8 +174,13 @@ public class CoreLogicTest {
         for (String area : SchemaInstaller.AREAS) {
             assertTrue(area + " schema file is on the classpath", SchemaInstaller.readResource(SchemaInstaller.resourceOf(area)) != null);
         }
-        for (String area : Arrays.asList("numbers", "ordering", "rating", "pbx", "phones")) { // cdr: filled by its lane, see CdrWiringTest
-            assertEquals(area + " is an empty placeholder", Collections.emptyList(), SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf(area))));
+        // a lane's file is either still an empty placeholder or filled with plain idempotent CREATE TABLEs (no drop, no alter)
+        for (String area : Arrays.asList("numbers", "ordering", "rating", "cdr", "pbx", "phones")) {
+            for (String s : SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf(area)))) {
+                String t = s.trim();
+                assertTrue(area + ": " + t, t.startsWith("CREATE TABLE IF NOT EXISTS `cloud`.`voice_"));
+                assertFalse(area + ": " + t, t.toLowerCase().contains("drop ") || t.toLowerCase().contains("alter "));
+            }
         }
         List<String> stmts = SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf("core")));
         assertEquals(7, stmts.size());
