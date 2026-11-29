@@ -21,10 +21,10 @@ import java.time.Instant;
 
 /** A row of {@code halo_billing_line} before it is stored. */
 public class PlannedLine {
-    public enum Kind { QUANTITY, METERED, ADJUSTMENT, CORRECTION }
+    public enum Kind { QUANTITY, METERED, PRICED, ADJUSTMENT, CORRECTION }
 
     public enum State {
-        PLANNED, NO_CHANGE, CONFLICT, UNCLAIMED, MISSING_LINE, EXCLUDED, LATE, DRY_RUN, APPLIED, REJECTED, UNKNOWN, MANUAL;
+        PLANNED, NO_CHANGE, CONFLICT, UNCLAIMED, MISSING_LINE, EXCLUDED, LATE, DRY_RUN, APPLIED, REJECTED, UNKNOWN, MANUAL, BLOCKED;
 
         public String db() {
             return name().toLowerCase();
@@ -54,6 +54,13 @@ public class PlannedLine {
     private State state;
     private Long correctionOfLineId;
     private String note;
+    // PRICED lines only: what the source proposed, what the plugin last wrote, and the snapshot to freeze after a live apply
+    private BigDecimal proposedPrice;
+    private BigDecimal lastWrittenPrice;
+    private String description;
+    private String sourceKey;
+    private String snapshotKey;
+    private java.util.Set<Long> domainIds = new java.util.TreeSet<>();
 
     public long getHaloClientId() {
         return haloClientId;
@@ -217,8 +224,65 @@ public class PlannedLine {
         return this;
     }
 
+    public BigDecimal getProposedPrice() {
+        return proposedPrice;
+    }
+
+    public PlannedLine setProposedPrice(BigDecimal v) {
+        this.proposedPrice = v;
+        return this;
+    }
+
+    public BigDecimal getLastWrittenPrice() {
+        return lastWrittenPrice;
+    }
+
+    public PlannedLine setLastWrittenPrice(BigDecimal v) {
+        this.lastWrittenPrice = v;
+        return this;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public PlannedLine setDescription(String v) {
+        this.description = v;
+        return this;
+    }
+
+    public String getSourceKey() {
+        return sourceKey;
+    }
+
+    public PlannedLine setSourceKey(String v) {
+        this.sourceKey = v;
+        return this;
+    }
+
+    public String getSnapshotKey() {
+        return snapshotKey;
+    }
+
+    public PlannedLine setSnapshotKey(String v) {
+        this.snapshotKey = v;
+        return this;
+    }
+
+    public java.util.Set<Long> getDomainIds() {
+        return domainIds;
+    }
+
+    public PlannedLine setDomainIds(java.util.Set<Long> v) {
+        this.domainIds = v;
+        return this;
+    }
+
     /** Estimated value of the proposed quantity at the price seen on the line (display only: Halo owns prices, P2). */
     public BigDecimal estimatedValue() {
+        if (kind == Kind.PRICED) {
+            return proposedQty == null || proposedPrice == null ? null : proposedQty.multiply(proposedPrice).setScale(2, java.math.RoundingMode.HALF_UP);
+        }
         return proposedQty == null || unitPrice == null ? null : proposedQty.multiply(unitPrice).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }
