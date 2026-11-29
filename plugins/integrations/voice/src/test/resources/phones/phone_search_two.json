@@ -1,0 +1,38 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "total_number": 2,
+ "data": [
+  {
+   "id": 7,
+   "mac": "80:5E:C0:11:22:33",
+   "vendor": "Yealink",
+   "model": "SIP-T46U",
+   "template_name": "YSDP_YealinkT4",
+   "firmware": "108.86.0.20",
+   "assigned_ext_status": "Registered",
+   "assigned_ext_num": "201",
+   "assigned_ext_name": "Reception",
+   "rps_pin": "",
+   "assigned_list": [
+    {
+     "status": "Registered",
+     "ext_num": "201",
+     "ext_name": "Reception",
+     "sip_line": 1
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "mac": "805EC0AABBCC",
+   "vendor": "Yealink",
+   "model": "SIP-T46U",
+   "template_name": "YSDP_YealinkT4",
+   "firmware": "108.85.0.5",
+   "assigned_ext_status": "Unregistered",
+   "assigned_ext_num": "Unassigned",
+   "assigned_ext_name": ""
+  }
+ ]
+}
