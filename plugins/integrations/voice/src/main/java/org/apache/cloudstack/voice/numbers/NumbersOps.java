@@ -225,6 +225,10 @@ public class NumbersOps {
             LOG.warn("Voice numbers write {} failed: {}", w.kind, e.getMessage());
             jobs.finish(job, JobState.FAILED, null, e.getMessage());
             throw refuse(e.getMessage());
+        } catch (RuntimeException e) {
+            LOG.error("Voice numbers write {} failed unexpectedly", w.kind, e);
+            jobs.finish(job, JobState.FAILED, null, "unexpected error: " + e.getClass().getSimpleName());
+            throw e;
         }
     }
 
