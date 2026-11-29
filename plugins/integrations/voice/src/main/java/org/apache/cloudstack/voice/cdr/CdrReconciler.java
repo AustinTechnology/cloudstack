@@ -142,7 +142,7 @@ public class CdrReconciler {
             BigDecimal recurring = recurringTotal(cdr);
             for (String[] t : todo.subList(0, Math.min(MAX_PER_RUN, todo.size()))) {
                 BigDecimal debit = money(t[2]);
-                done.add(reconcileInvoice(providerId, cdr, t[0], t[1] == null ? null : LocalDate.parse(t[1]), debit == null ? null : debit.subtract(recurring), z, lookups, now));
+                done.add(reconcileInvoice(providerId, cdr, t[0], t[1] == null ? null : LocalDate.parse(t[1]), debit == null ? null : debit.abs().subtract(recurring), z, lookups, now));
             }
         }
         return done;

@@ -169,6 +169,19 @@ public class OtwNumbersTest {
     // ---------------------------------------------------------------- registrations
 
     @Test
+    public void theLiveRegistrationAnswerIsAUserToContactListMap() throws Exception {
+        // shape seen on the portal 30 Nov 2026 (values invented): sip user -> list of contacts
+        java.time.Instant now = java.time.Instant.parse("2026-11-30T00:00:00Z");
+        Map<String, TrunkRegistration> r = OtwNumbers.parseRegistrations(MAPPER.readTree(
+                "{\"56291\":[{\"registration_active\":true,\"digestuser\":\"56291\",\"expires\":1795985818,\"lastreg\":1795985518,\"useragent\":\"3CXPhoneSystem 20\",\"ip_client\":\"192.0.2.1\"}],"
+                        + "\"58344\":[{\"registration_active\":false,\"useragent\":\"x\"},{\"registration_active\":true,\"useragent\":\"Yeastar\"}],\"60000\":[]}"), now);
+        assertTrue(r.get("56291").registered);
+        assertEquals("3CXPhoneSystem 20", r.get("56291").userAgent);
+        assertTrue(r.get("58344").registered);
+        assertFalse(r.get("60000").registered);
+    }
+
+    @Test
     public void registrationAnswersInTheLikelyShapesParseAndAnUnknownShapeNamesKeysOnly() throws Exception {
         java.time.Instant now = java.time.Instant.parse("2026-11-30T00:00:00Z");
         Map<String, TrunkRegistration> byUser = OtwNumbers.parseRegistrations(MAPPER.readTree(

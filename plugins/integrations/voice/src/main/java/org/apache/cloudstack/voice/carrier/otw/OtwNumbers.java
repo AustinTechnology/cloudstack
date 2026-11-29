@@ -151,8 +151,21 @@ public class OtwNumbers implements CarrierNumbers {
             Iterator<Map.Entry<String, JsonNode>> it = rows.fields();
             while (it.hasNext()) {
                 Map.Entry<String, JsonNode> e = it.next();
-                if (e.getValue().isObject() || e.getValue().isBoolean() || e.getValue().isTextual()) {
-                    out.put(e.getKey(), registration(e.getKey(), e.getValue(), now));
+                JsonNode v = e.getValue();
+                if (v.isArray() && v.size() > 0 && !v.get(0).isObject()) {
+                    continue;   // not a registration list
+                }
+                if (v.isArray()) {
+                    // live answer: sip user -> list of contacts, each {registration_active, useragent, lastreg, ...}; none = not registered
+                    JsonNode pick = null;
+                    for (JsonNode c : v) {
+                        if (pick == null || c.path("registration_active").asBoolean(false)) {
+                            pick = c;
+                        }
+                    }
+                    out.put(e.getKey(), pick == null ? registration(e.getKey(), com.fasterxml.jackson.databind.node.BooleanNode.FALSE, now) : registration(e.getKey(), pick, now));
+                } else if (v.isObject() || v.isBoolean() || v.isTextual()) {
+                    out.put(e.getKey(), registration(e.getKey(), v, now));
                 }
             }
         }
@@ -174,7 +187,7 @@ public class OtwNumbers implements CarrierNumbers {
             t.registered = isRegisteredText(r.asText());
         } else {
             JsonNode flag = null;
-            for (String k : new String[] {"registered", "is_registered", "online", "status", "state", "registration_status"}) {
+            for (String k : new String[] {"registered", "is_registered", "online", "status", "state", "registration_status", "registration_active"}) {
                 if (r.has(k) && !r.get(k).isNull()) {
                     flag = r.get(k);
                     break;

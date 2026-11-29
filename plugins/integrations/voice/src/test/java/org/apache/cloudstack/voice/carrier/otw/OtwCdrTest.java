@@ -149,7 +149,7 @@ public class OtwCdrTest {
 
     @Test
     public void statementAndRecurringChargesAreRead() {
-        String st = "date,type,detail,reference,debit,credit,total\r\n2026-11-28,invoice,,860064,908.31,,908.31\r\n2026-11-20,payment,,P1,,500.00,0\r\n";
+        String st = "date,type,detail,reference,debit,credit,total\r\n2026-11-28,invoice,,860064,-908.31,,-908.31\r\n2026-11-20,payment,,P1,,500.00,0\r\n";
         String rec = "{\"results\":[{\"description\":\"1 DID\",\"qty\":73,\"item_price_inc\":0.22,\"value\":16.06},{\"description\":\"1300 Number\",\"qty\":3,\"item_price_inc\":10,\"value\":\"30.00\"}]}";
         FakeOtwTransport t = new FakeOtwTransport().loginOk().on("GET", "/voice/billing/csv_statement", csv(st)).on("GET", "/voice/billing/json_recurring", FakeOtwTransport.json(rec));
         OtwCdr c = cdr(t);
@@ -157,7 +157,7 @@ public class OtwCdrTest {
         assertEquals(2, s.size());
         assertEquals("invoice", s.get(0).get("type"));
         assertEquals("860064", s.get(0).get("reference"));
-        assertEquals("908.31", s.get(0).get("debit"));
+        assertEquals("-908.31", s.get(0).get("debit")); // the live statement shows what is owed as a negative debit
         List<Map<String, Object>> r = c.recurring();
         assertEquals(2, r.size());
         assertEquals("1 DID", r.get(0).get("description"));

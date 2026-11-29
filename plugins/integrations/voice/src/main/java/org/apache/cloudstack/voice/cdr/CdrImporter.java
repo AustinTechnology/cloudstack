@@ -299,20 +299,29 @@ public class CdrImporter {
      */
     public int reattribute(long providerId, CdrAttributor.Lookups lookups) {
         int n = 0;
-        List<VoiceDb.Row> rows = VoiceDb.query("SELECT id, direction, source, destination, sip_auth_user, divert_did, start_utc FROM cloud.voice_cdr "
-                + "WHERE provider_id = ? AND attribution = 'none' AND bill_snapshot_id IS NULL AND start_utc >= ? ORDER BY start_utc LIMIT 5000",
-                providerId, Instant.now().minusSeconds(60L * 86400));
-        List<Object[]> updates = new ArrayList<>();
-        for (VoiceDb.Row r : rows) {
-            CdrAttributor.Result a = CdrAttributor.attribute(lookups, outbound(r.str("direction")), digitsOrNull(r.str("source")), digitsOrNull(r.str("destination")),
-                    r.str("sip_auth_user"), r.str("divert_did"), r.instant("start_utc"));
-            if (a.attributed()) {
-                updates.add(new Object[] {a.trunkId, a.didId, a.domainId, a.how, r.lng("id", 0)});
-                n++;
+        long afterId = 0;
+        Instant floor = Instant.now().minusSeconds(60L * 86400);
+        // walks every unattributed row in id order, 5000 at a time, so calls that can never be attributed do not starve the ones that can
+        while (true) {
+            List<VoiceDb.Row> rows = VoiceDb.query("SELECT id, direction, source, destination, sip_auth_user, divert_did, start_utc FROM cloud.voice_cdr "
+                    + "WHERE provider_id = ? AND attribution = 'none' AND bill_snapshot_id IS NULL AND start_utc >= ? AND id > ? ORDER BY id LIMIT 5000",
+                    providerId, floor, afterId);
+            List<Object[]> updates = new ArrayList<>();
+            for (VoiceDb.Row r : rows) {
+                afterId = r.lng("id", 0);
+                CdrAttributor.Result a = CdrAttributor.attribute(lookups, outbound(r.str("direction")), digitsOrNull(r.str("source")), digitsOrNull(r.str("destination")),
+                        r.str("sip_auth_user"), r.str("divert_did"), r.instant("start_utc"));
+                if (a.attributed()) {
+                    updates.add(new Object[] {a.trunkId, a.didId, a.domainId, a.how, r.lng("id", 0)});
+                    n++;
+                }
+            }
+            batchUpdate("UPDATE cloud.voice_cdr SET trunk_id = ?, did_id = ?, domain_id = ?, attribution = ?, rated = NULL, charge_ex = NULL, rate_error = NULL "
+                    + "WHERE id = ? AND bill_snapshot_id IS NULL AND attribution = 'none'", updates);
+            if (rows.size() < 5000) {
+                break;
             }
         }
-        batchUpdate("UPDATE cloud.voice_cdr SET trunk_id = ?, did_id = ?, domain_id = ?, attribution = ?, rated = NULL, charge_ex = NULL, rate_error = NULL "
-                + "WHERE id = ? AND bill_snapshot_id IS NULL AND attribution = 'none'", updates);
         if (n > 0) {
             LOG.info("Voice CDR: {} previously unattributed calls now have a domain", n);
         }

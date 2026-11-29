@@ -109,14 +109,29 @@ public class OtwCdr implements CarrierCdr {
 
     @Override
     public List<Map<String, Object>> recurring() {
-        JsonNode n = session.getJson("/voice/billing/json_recurring", null, CallPriority.LIST);
-        JsonNode results = n.isArray() ? n : n.get("results");
+        // a DataTables endpoint: without draw/start/length it answers the count and an empty results array (seen live 30 Nov 2026)
         List<Map<String, Object>> out = new ArrayList<>();
-        if (results != null) {
-            for (JsonNode r : results) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                r.fields().forEachRemaining(e -> m.put(e.getKey(), e.getValue().isNumber() ? e.getValue().decimalValue() : e.getValue().asText(null)));
-                out.add(m);
+        int start = 0;
+        while (true) {
+            List<String[]> q = new ArrayList<>();
+            q.add(new String[] {"draw", "1"});
+            q.add(new String[] {"start", String.valueOf(start)});
+            q.add(new String[] {"length", "500"});
+            JsonNode n = session.getJson("/voice/billing/json_recurring", q, CallPriority.LIST);
+            JsonNode results = n.isArray() ? n : n.get("results");
+            int got = 0;
+            if (results != null) {
+                for (JsonNode r : results) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    r.fields().forEachRemaining(e -> m.put(e.getKey(), e.getValue().isNumber() ? e.getValue().decimalValue() : e.getValue().asText(null)));
+                    out.add(m);
+                    got++;
+                }
+            }
+            int total = n.isArray() ? got : n.path("recordsTotal").asInt(got);
+            start += got;
+            if (got == 0 || start >= total || n.isArray()) {
+                break;
             }
         }
         return out;
