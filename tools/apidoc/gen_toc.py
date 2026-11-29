@@ -295,6 +295,9 @@ categories = {}
 
 
 def choose_category(fn):
+    # HaloPSA commands also contain generic resource names (e.g. Provider).
+    if 'Halo' in fn:
+        return 'HaloPSA'
     possible_known_categories = []
     for k, v in known_categories.items():
         if k in fn:
