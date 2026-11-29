@@ -423,6 +423,9 @@ public class PbxSetupFlow {
 
     private void configure(Run run, PbxSpec spec) {
         PbxRow pbx = run.pbx;
+        if (pbx.baseUrl == null) {
+            throw new Stop("This PBX has no API address; set it with updateVoicePbx");
+        }
         PseApi api = pse.api(pbx.id);
         List<YeastarReads.Trunk> pbxTrunks = api.trunks();
         List<YeastarReads.Extension> pbxExts = api.extensions();
@@ -514,7 +517,7 @@ public class PbxSetupFlow {
         }
 
         // carrier side: send the numbers to the trunk
-        if (!spec.dids.isEmpty() && ref != null) {
+        if (!spec.dids.isEmpty() && (ref != null || run.dry && spec.offeringId != null)) {
             routeNumbers(run, spec, ref);
         }
         if (pbx.trunkId == null && ref != null && !run.dry) {
@@ -622,7 +625,7 @@ public class PbxSetupFlow {
 
     private void routeNumbers(Run run, PbxSpec spec, TrunkRef ref) {
         if (run.dry) {
-            run.step("route-numbers", "dryrun: would route " + spec.dids.size() + " number(s) at OTW to trunk " + ref.sipUser);
+            run.step("route-numbers", "dryrun: would route " + spec.dids.size() + " number(s) at OTW to " + (ref == null ? "the new trunk" : "trunk " + ref.sipUser));
             run.created += spec.dids.size();
             return;
         }

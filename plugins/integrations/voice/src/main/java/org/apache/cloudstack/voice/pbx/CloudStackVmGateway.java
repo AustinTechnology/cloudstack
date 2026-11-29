@@ -29,7 +29,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.cloud.storage.VMTemplateDetailVO;
 import com.cloud.storage.dao.VMTemplateDetailsDao;
-import com.cloud.user.AccountService;
+import com.cloud.user.AccountManager;
 import com.cloud.utils.exception.CloudRuntimeException;
 import com.cloud.vm.NicVO;
 import com.cloud.vm.UserVmService;
@@ -54,7 +54,7 @@ public class CloudStackVmGateway implements VmGateway {
     @Inject
     private UserVmService userVmService;
     @Inject
-    private AccountService accountService;
+    private AccountManager accountManager;
 
     private Vm map(VMInstanceVO v) {
         Vm out = new Vm();
@@ -97,7 +97,7 @@ public class CloudStackVmGateway implements VmGateway {
         if (v == null) {
             throw new CloudRuntimeException("VM " + vmUuid + " no longer exists");
         }
-        CallContext.register(accountService.getSystemUser(), accountService.getSystemAccount());
+        CallContext.register(accountManager.getSystemUser(), accountManager.getSystemAccount());
         try {
             userVmService.stopVirtualMachine(v.getId(), false);
         } catch (com.cloud.exception.ConcurrentOperationException e) {

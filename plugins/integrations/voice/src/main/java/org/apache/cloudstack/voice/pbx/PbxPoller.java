@@ -117,13 +117,14 @@ public class PbxPoller {
         cursor.put("fail", failures);
         cursor.put("trunkBad", trunkBad);
         int[] phones = repo.phoneCounts(pbxId);
-        String health = health(pbx.health, failures, trunkBad, phones[0], phones[1]);
+        final String before = StringUtils.defaultIfBlank(pbx.health, "unknown");
+        String health = health(before, failures, trunkBad, phones[0], phones[1]);
         if (failures == 0) {
             repo.setHealth(pbx.uuid, health, now);
-        } else if (!health.equals(pbx.health)) {
+        } else if (!health.equals(before)) {
             repo.setHealth(pbx.uuid, health, null);
         }
-        transition(pbx, health, failures, trunkBad, phones);
+        transition(pbx, before, health, failures, trunkBad, phones);
         if (ctx != null) {
             ctx.setCursor(cursor.toString());
         }
@@ -143,8 +144,7 @@ public class PbxPoller {
         return "ok";
     }
 
-    private void transition(PbxRow pbx, String health, int failures, boolean trunkBad, int[] phones) {
-        String before = StringUtils.defaultIfBlank(pbx.health, "unknown");
+    private void transition(PbxRow pbx, String before, String health, int failures, boolean trunkBad, int[] phones) {
         if (before.equals(health)) {
             return;
         }
