@@ -79,7 +79,7 @@ public class VoiceOrderResponse extends BaseResponse {
     @Param(description = "Destinations to apply, JSON")
     private String routing;
 
-    @SerializedName("jobid")
+    @SerializedName("voicejobid")
     @Param(description = "ID of the order job")
     private String jobId;
 

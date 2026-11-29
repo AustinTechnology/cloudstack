@@ -63,7 +63,7 @@ public class VoiceAtaConfigResponse extends BaseResponse {
     @Param(description = "What to enter on the device")
     private String instructions;
 
-    @SerializedName("jobid")
+    @SerializedName("voicejobid")
     @Param(description = "ID of the job")
     private String jobId;
 

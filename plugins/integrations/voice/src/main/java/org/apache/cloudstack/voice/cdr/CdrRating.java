@@ -80,6 +80,8 @@ public class CdrRating {
     /** Rates what is waiting for the provider. Returns the number of calls rated; the usage days touched go into {@code days}. */
     public int ratePending(long providerId, Set<LocalDate> days, Instant now) {
         int total = 0;
+        // a missing offering is fixed by the admin (a default offering, a trunk offering), not by the call: unbilled no_offering rows are rated again each pass
+        VoiceDb.update("UPDATE cloud.voice_cdr SET rated = NULL, charge_ex = NULL, plan_seconds = 0, rate_error = NULL WHERE provider_id = ? AND rate_error = 'no_offering' AND bill_snapshot_id IS NULL", providerId);
         Set<Long> domains = new HashSet<>();
         for (int page = 0; page < MAX_PAGES; page++) {
             List<Pending> rows = select(providerId);

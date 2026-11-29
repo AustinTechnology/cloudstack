@@ -709,7 +709,7 @@ export default {
         w.activationcode = ''
         const p = rootOf(json, 'setupVoicePbx')
         w.pbxid = p.id
-        await this.followJob(p.id, p.jobid, tl)
+        await this.followJob(p.id, p.voicejobid, tl)
         w.done = true
         tl.forEach(t => { t[1] = 'green' })
         this.setTimeline(tl)

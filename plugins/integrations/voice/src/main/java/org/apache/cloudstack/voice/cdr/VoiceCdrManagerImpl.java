@@ -254,7 +254,7 @@ public class VoiceCdrManagerImpl extends ManagerBase implements VoiceCdrService,
     @Override
     public ListResponse<VoiceCdrResponse> listUnattributed(String startDate, String endDate, Long startIndex, Long pageSize) {
         requireRoot();
-        return page(" AND c.attribution = 'none'", new ArrayList<>(), startDate, endDate, LocalDate.now(CdrTime.PERTH).minusDays(31), startIndex, pageSize);
+        return page(" AND c.attribution = 'none'", new ArrayList<>(), startDate, endDate, LocalDate.now(CdrTime.PERTH).minusDays(30), startIndex, pageSize);
     }
 
     private ListResponse<VoiceCdrResponse> page(String where, List<Object> args, String startDate, String endDate, LocalDate defaultStart, Long startIndex, Long pageSize) {

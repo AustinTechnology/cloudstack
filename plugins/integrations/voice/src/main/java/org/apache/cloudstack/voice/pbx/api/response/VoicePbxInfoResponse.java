@@ -113,7 +113,7 @@ public class VoicePbxInfoResponse extends BaseResponse {
     @Param(description = "Last successful poll")
     private Date lastSync;
 
-    @SerializedName("jobid")
+    @SerializedName("voicejobid")
     @Param(description = "ID of the setup job (listVoiceJobs, resource type pbx)")
     private String jobId;
 

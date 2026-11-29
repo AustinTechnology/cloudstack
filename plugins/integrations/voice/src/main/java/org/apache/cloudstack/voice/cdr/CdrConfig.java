@@ -35,7 +35,7 @@ public final class CdrConfig {
             "How long after a carrier date's or period's end a CDR fetch must have started to count as covering it (period readiness).", true);
     public static final ConfigKey<Integer> InvoiceAlertHours = new ConfigKey<>(CATEGORY, Integer.class, "voice.cdr.invoice.alert.hours", "48",
             "Raise an alert when no new OTW invoice has been seen this many hours after 00:00 AEST on the 28th (reconciliation only, billing does not wait).", true);
-    public static final ConfigKey<String> BillingStart = new ConfigKey<>(CATEGORY, String.class, "voice.billing.start", "2026-12-01T00:00Z",
+    public static final ConfigKey<String> BillingStart = new ConfigKey<>(CATEGORY, String.class, "voice.billing.start", "2026-12-01T00:00:00Z",
             "First instant billed (ISO instant). Calls before it are never billed: they were billed by hand.", true);
     public static final ConfigKey<Boolean> NetsipRetired = new ConfigKey<>(CATEGORY, Boolean.class, "voice.billing.netsip.retired", "false",
             "Go-live guard. While false, Voice lines can only be dry-run in HaloPSA.", true);
