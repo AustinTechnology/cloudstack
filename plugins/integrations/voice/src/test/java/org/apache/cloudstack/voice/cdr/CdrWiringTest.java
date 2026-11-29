@@ -133,7 +133,7 @@ public class CdrWiringTest {
         assertEquals("Australia/Brisbane", CdrConfig.Timezone.defaultValue());
         assertEquals("60", CdrConfig.SettleMinutes.defaultValue());
         assertEquals("48", CdrConfig.InvoiceAlertHours.defaultValue());
-        assertEquals("2026-12-01T00:00Z", CdrConfig.BillingStart.defaultValue());
+        assertEquals("2026-12-01T00:00:00Z", CdrConfig.BillingStart.defaultValue());
         assertEquals("false", CdrConfig.NetsipRetired.defaultValue());
         assertTrue(core.contains("voice.international.alert.amount"));
         assertEquals("100", VoiceConfig.InternationalAlertAmount.defaultValue());
