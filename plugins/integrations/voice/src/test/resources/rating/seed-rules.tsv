@@ -1,0 +1,15 @@
+20	out	-	^61(000|112|106)	-	emergency
+30	out	-	^(?!61)[0-9]+$	-	international
+40	out	^13/1300 Number$	^611300	-	1300
+50	out	^13/1300 Number$	^6113[0-9]{4}$	-	13
+60	out	^1800 Number$	-	-	1800
+70	out	^Mobile$	-	-	mobile
+80	out	^National$	-	-	national
+90	out	-	^6112[0-9]{1,4}$	-	operator
+100	in	^1300 Inbound$	^611300	-	1300
+110	in	^1300 Inbound$	^6113[0-9]{4}$	-	13
+120	in	^1800 Inbound [(](mob|nat)[)]$	-	-	1800
+130	in	^$	-	^61[45]	mobile
+140	in	^$	-	^61[2378]	national
+150	in	^$	-	^(?!61)[0-9]{6,}$	international
+160	in	^$	-	-	national

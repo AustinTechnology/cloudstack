@@ -84,3 +84,12 @@ Area `ordering/` plus the OTW facets `carrier/otw/OtwOrdering` and `OtwPorting`,
 | `NumberKeys` | the portal's number and range strings to assignment keys (`6186170507#`) |
 
 Mobile numbers are not offered: `quoteVoiceNumbers` refuses `kind=mobile` and `Order.vue` has no such option. Run the ordering tests with `mvn -pl plugins/integrations/voice test -Dtest='Order*Test,Otw*Test,PortFlowTest,NumberKeysTest'`.
+## Rating lane (`rating/`, `voice-rating.sql`, `Offerings.vue`)
+
+| Piece | Where |
+|---|---|
+| Pure engine (categorise, per-second charge, flagfall, rate/markup, plans, allowance split) | `rating/engine/RatingEngine` (no database, no clock); `RateCard`, `RateRow`, `CategoryRule`, `OfferingRules` |
+| SPI beans | `VoiceRatingManagerImpl` implements `VoiceOfferingService`, `VoiceRatingService` and `ResourceOwnerResolver` (`offering`) |
+| Admin API | `create/update/deleteVoiceOffering` (`sourceofferingid` = Copy), `listVoiceOfferings`, `changeVoiceTrunkOffering`, `listVoiceTrunkOfferings`, category rule CRUD, `testVoiceRating` |
+| Seed | `voice-rating.sql`: the PAYG and Unlimited offerings and 15 category rules, inserted only into empty tables |
+| Check | `tools/db_check_rating.sh` (disposable MariaDB 10.11): schema twice, smoke, seed dump diffed against `src/test/resources/rating/*.tsv`, `EXPLAIN` audit |
