@@ -39,3 +39,18 @@ voice/
 Run `tools/db_check.sh` (needs a disposable MariaDB 10.11 container, see the script header) after changing any SQL; it applies the schema twice, smokes the core statements and `EXPLAIN`s every statement sent through `VoiceDb`.
 
 Lanes append their own section below.
+
+## Ordering section (card `t_bffca4f9`, DESIGN §14)
+
+Area `ordering/` plus the OTW facets `carrier/otw/OtwOrdering` and `OtwPorting`, `spring-voice-ordering-context.xml`, `voice-ordering.sql` (`voice_order`, `voice_port`), `Order.vue`, `Porting.vue` and `label.voice.ordering.*`.
+
+| Class | Job |
+|---|---|
+| `OtwOrdering` | suburb and location search, free quotes (geographic, 1300, 1800, mobile at the carrier only), the one billable `confirm` POST (never retried; only the three known confirm addresses are ever posted) |
+| `OtwPorting` | read-only port lists and the details page; copies the portal's labels only, never the PAF's personal fields |
+| `OrderFlow` | quote, order (claim once, reprice, guard, confirm, find numbers, assign, route, check IPND), finish-order, cancel number |
+| `PortFlow` | the 15-minute mirror, status events, completion for a linked port |
+| `OrderingManagerImpl` | the nine APIs, the `ports` stream, History/Jobs hooks |
+| `NumberKeys` | the portal's number and range strings to assignment keys (`6186170507#`) |
+
+Mobile numbers are not offered: `quoteVoiceNumbers` refuses `kind=mobile` and `Order.vue` has no such option. Run the ordering tests with `mvn -pl plugins/integrations/voice test -Dtest='Order*Test,Otw*Test,PortFlowTest,NumberKeysTest'`.
