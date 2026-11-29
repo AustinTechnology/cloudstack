@@ -78,7 +78,7 @@ public class OrderingWiringTest {
 
             OrderingManagerImpl mgr = ctx.getBean(OrderingManagerImpl.class);
             List<Class<?>> cmds = mgr.getCommands();
-            assertEquals(9, cmds.size());
+            assertEquals(8, cmds.size()); // cancelVoiceNumber lives in the numbers lane
             Set<String> core = new HashSet<>();
             for (Class<?> c : ctx.getBean(VoiceCoreManagerImpl.class).getCommands()) {
                 core.add(c.getAnnotation(APICommand.class).name());
@@ -95,7 +95,7 @@ public class OrderingWiringTest {
                 }
             }
             assertEquals(new HashSet<>(Arrays.asList("listVoiceSuburbs", "listVoiceOrderLocations", "quoteVoiceNumbers", "orderVoiceNumbers", "finishVoiceOrder", "listVoiceOrders",
-                    "listVoicePorts", "linkVoicePort", "cancelVoiceNumber")), names);
+                    "listVoicePorts", "linkVoicePort")), names);
             // the billable and irreversible ones are async jobs; the quote is not
             for (Class<?> c : cmds) {
                 String n = c.getAnnotation(APICommand.class).name();

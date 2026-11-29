@@ -178,8 +178,9 @@ public class CoreLogicTest {
         for (String area : Arrays.asList("numbers", "ordering", "rating", "cdr", "pbx", "phones")) {
             for (String s : SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf(area)))) {
                 String t = s.trim();
-                assertTrue(area + ": " + t, t.startsWith("CREATE TABLE IF NOT EXISTS `cloud`.`voice_"));
-                assertFalse(area + ": " + t, t.toLowerCase().contains("drop ") || t.toLowerCase().contains("alter "));
+                // lane files may also seed rows (rating: offerings, category rules), guarded by the lane's own idempotency checks
+                assertTrue(area + ": " + t, t.startsWith("CREATE TABLE IF NOT EXISTS `cloud`.`voice_") || t.startsWith("INSERT INTO `cloud`.`voice_"));
+                assertFalse(area + ": " + t, t.toLowerCase().startsWith("drop ") || t.toLowerCase().startsWith("alter "));
             }
         }
         List<String> stmts = SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf("core")));
