@@ -486,7 +486,7 @@ public class PortalService {
         String email = HaloUserLinks.emailOf(s.userId);
         StringBuilder body = new StringBuilder();
         if (halo == null) {
-            body.append("<p>Raised from CloudStack by ").append(StringEscapeUtils.escapeHtml4(s.username)).append(email == null ? "" : " (" + StringEscapeUtils.escapeHtml4(email) + ")").append("</p>");
+            body.append("<p>Raised from Austin Cloud by ").append(StringEscapeUtils.escapeHtml4(s.username)).append(email == null ? "" : " (" + StringEscapeUtils.escapeHtml4(email) + ")").append("</p>");
         }
         body.append("<p>").append(StringEscapeUtils.escapeHtml4(StringUtils.defaultString(details)).replace("\n", "<br>")).append("</p>");
         String key = "cs:portal:" + UUID.randomUUID().toString().substring(0, 12);
@@ -544,7 +544,7 @@ public class PortalService {
         }
         cache.remove(ticketId);
         boolean hidden = s.root && internal;
-        HaloWriteResult r = wiring.ops().addAction(ticketId, StringEscapeUtils.escapeHtml4(note).replace("\n", "<br>"), hidden, s.username + " (CloudStack portal)", null,
+        HaloWriteResult r = wiring.ops().addAction(ticketId, StringEscapeUtils.escapeHtml4(note).replace("\n", "<br>"), hidden, s.username + " (Austin Cloud portal)", null,
                 StringUtils.trimToNull(TicketConfig.ReplyOutcome.value()), s.userId);
         if (!r.isSuccess()) {
             throw new CloudRuntimeException("HaloPSA did not confirm the reply (" + r.getState() + ")");

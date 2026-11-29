@@ -379,7 +379,7 @@ public class OrderEngine {
         if (!needs.isEmpty()) {
             if (changed || moved) {
                 ensureTicket(o, so, res.plan);
-                StringBuilder sb = new StringBuilder("The order needs input before CloudStack can plan it:\n");
+                StringBuilder sb = new StringBuilder("The order needs input before Austin Cloud can plan it:\n");
                 for (NeedsInput n : needs) {
                     sb.append("- ").append(n.field).append(": ").append(n.reason).append('\n');
                 }
@@ -390,7 +390,7 @@ public class OrderEngine {
         if (target == OrderState.AWAITING_APPROVAL) {
             if (changed || moved) {
                 ensureTicket(o, so, res.plan);
-                d.note(o, "Plan revision " + o.planRevision + " is ready for approval in CloudStack:\n" + summary(res.plan));
+                d.note(o, "Plan revision " + o.planRevision + " is ready for approval in Austin Cloud:\n" + summary(res.plan));
             }
         } else if (d.settings.executionMode() == Mode.LIVE) {
             startExecution(o, null, "automatic (halopsa.provisioning.require.approval is false)");
@@ -425,9 +425,9 @@ public class OrderEngine {
             return;
         }
         try {
-            String details = "CloudStack order for Halo sales order " + so.id + (so.title == null ? "" : " (" + so.title + ")") + (so.ticketId > 0 ? ". Sales order ticket: " + so.ticketId : "")
+            String details = "Austin Cloud order for Halo sales order " + so.id + (so.title == null ? "" : " (" + so.title + ")") + (so.ticketId > 0 ? ". Sales order ticket: " + so.ticketId : "")
                     + ". Order " + o.uuid + ".";
-            TicketRef ref = d.tickets.get().openOrCorrelate(new TicketIntent("cs:order:" + so.id, so.clientId, "CloudStack order: sales order " + so.id, details, false, "order"));
+            TicketRef ref = d.tickets.get().openOrCorrelate(new TicketIntent("cs:order:" + so.id, so.clientId, "Austin Cloud order: sales order " + so.id, details, false, "order"));
             if (ref != null && ref.getLinkId() > 0) {
                 o.ticketLinkId = ref.getLinkId();
                 o.haloTicketId = ref.getHaloTicketId();
@@ -550,7 +550,7 @@ public class OrderEngine {
         if (d.store.transition(o.id, o.state, OrderState.CANCELLED, why, null)) {
             o.state = OrderState.CANCELLED;
             d.hist(o, "Order", "Cancelled: " + why, userId);
-            d.note(o, "The CloudStack order was cancelled: " + why);
+            d.note(o, "The Austin Cloud order was cancelled: " + why);
             d.event(EventSink.CANCEL, "Cancelled order " + o.uuid + " (sales order " + o.soId + "): " + why, userId);
         }
     }
@@ -598,7 +598,7 @@ public class OrderEngine {
         if (d.store.transition(o.id, OrderState.FAILED, OrderState.ROLLING_BACK, "Rolling back", null)) {
             d.hist(o, "Rollback", "Rollback started: the order's VMs are destroyed (not expunged) and its empty networks removed; domains and accounts stay", userId);
             d.event(EventSink.ROLLBACK, "Started the rollback of order " + o.uuid + " (sales order " + o.soId + ")", userId);
-            d.note(o, "Rollback of the CloudStack order started by an administrator");
+            d.note(o, "Rollback of the Austin Cloud order started by an administrator");
         }
     }
 
@@ -699,7 +699,7 @@ public class OrderEngine {
             o.state = OrderState.FAILED;
             o.failureReason = reason;
             d.hist(o, "Failure", reason, null);
-            d.note(o, "The CloudStack deployment failed and is waiting for an administrator: " + reason);
+            d.note(o, "The Austin Cloud deployment failed and is waiting for an administrator: " + reason);
         }
     }
 
@@ -739,7 +739,7 @@ public class OrderEngine {
         }
         if (d.store.transition(o.id, OrderState.ROLLING_BACK, OrderState.ROLLED_BACK, "Rolled back", null)) {
             d.hist(o, "Rollback", "Rolled back: the order's VMs are destroyed, domain and account were left", null);
-            d.note(o, "The CloudStack order was rolled back");
+            d.note(o, "The Austin Cloud order was rolled back");
         }
     }
 

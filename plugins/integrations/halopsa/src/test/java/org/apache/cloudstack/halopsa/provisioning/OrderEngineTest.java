@@ -38,6 +38,24 @@ import org.junit.Test;
 
 public class OrderEngineTest {
 
+    @org.junit.Before
+    public void clearRigs() {
+        Rig.ALL.clear();
+    }
+
+    /** Damian's naming rule: every ticket text and note an order writes into Halo says "Austin Cloud", never "CloudStack". */
+    @org.junit.After
+    public void nothingSaysCloudStackInHalo() {
+        for (Rig r : Rig.ALL) {
+            for (String n : r.rec.notes) {
+                assertFalse(n, n.toLowerCase().contains("cloudstack"));
+            }
+            for (org.apache.cloudstack.halopsa.spi.HaloWriteIntent w : r.rec.writes) {
+                assertFalse(w.getPayloadJson(), w.getPayloadJson().toLowerCase().contains("cloudstack"));
+            }
+        }
+    }
+
     private static boolean has(List<String> l, String part) {
         for (String s : l) {
             if (s.contains(part)) {

@@ -813,6 +813,7 @@ final class ProvTestSupport {
         final TicketLinks ticketSvc = new TicketLinks() {
             @Override
             public TicketRef openOrCorrelate(TicketIntent intent) {
+                notes.add(intent.getSummary() + " | " + intent.getDetails());
                 return ticketsAvailable ? new TicketRef(7, 700L) : new TicketRef(0, null);
             }
 
@@ -1000,8 +1001,11 @@ final class ProvTestSupport {
         final Settings settings = new Settings();
         final MutableClock clock = new MutableClock();
         OrderEngine engine;
+        /** Every rig of the running test, so the naming rule can be checked after it (OrderEngineTest). */
+        static final List<Rig> ALL = new ArrayList<>();
 
         Rig() {
+            ALL.add(this);
             cloud.templates.put("Ubuntu", "T1");
             OrderEngineOffering.fixed(cloud, "OFF1", "Small", 2, 4096);
             cloud.addDomain(10, "Acme");

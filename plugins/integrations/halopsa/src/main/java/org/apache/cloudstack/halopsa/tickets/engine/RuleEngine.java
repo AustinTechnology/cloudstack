@@ -250,7 +250,7 @@ public class RuleEngine {
         Instant now = clock.get();
         String key = Keys.floodKey(now);
         Link l = links.findOpen(key);
-        String text = "CloudStack alert flood: " + floodSuppressed + " signals suppressed in the latest evaluation";
+        String text = "Austin Cloud alert flood: " + floodSuppressed + " signals suppressed in the latest evaluation";
         if (l == null) {
             Signal s = new Signal("plugin", null, "FLOOD", text, "Flood control held back signals; see the HaloPSA signal list.", now);
             CreateResult r = ops.create(floodRule, internal, s, key, text, TicketText.details(floodRule, s, now), false);

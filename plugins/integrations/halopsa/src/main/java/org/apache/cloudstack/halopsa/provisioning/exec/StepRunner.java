@@ -417,7 +417,7 @@ public class StepRunner {
                 if ("vm".equals(type)) {
                     Optional<VmInfo> vm = uuid == null ? d.gw.findVmByOrderKey(j.naturalKey) : d.gw.vmByUuid(uuid);
                     if (!vm.isPresent() || vm.get().isGone()) {
-                        return fail(j, "the CloudStack job " + j.asyncJobId + " succeeded but the VM is not there");
+                        return fail(j, "the Austin Cloud job " + j.asyncJobId + " succeeded but the VM is not there");
                     }
                     uuid = vm.get().uuid;
                     d.hist(o, "Step", "VM " + vm.get().name + " deployed (" + vm.get().state + ", " + uuid + ")", userId);
@@ -440,10 +440,10 @@ public class StepRunner {
                     d.store.saveJob(j);
                     return Outcome.WAIT;
                 }
-                return fail(j, "CloudStack job " + j.asyncJobId + " failed: " + st.error);
+                return fail(j, "Austin Cloud job " + j.asyncJobId + " failed: " + st.error);
             }
             default:
-                return waitOrTimeout(j, "CloudStack job " + j.asyncJobId + " is still pending");
+                return waitOrTimeout(j, "Austin Cloud job " + j.asyncJobId + " is still pending");
         }
     }
 
@@ -478,7 +478,7 @@ public class StepRunner {
                 vms.add(str(p, "name") + " (" + x.resultUuid + ")");
             }
         }
-        d.note(o, "The order is complete in CloudStack. Deployed: " + (vms.isEmpty() ? "nothing" : String.join(", ", vms)));
+        d.note(o, "The order is complete in Austin Cloud. Deployed: " + (vms.isEmpty() ? "nothing" : String.join(", ", vms)));
         if (o.ticketLinkId != null && o.ticketLinkId > 0) {
             TicketLinks t = d.tickets.get();
             t.resolve(new TicketRef(o.ticketLinkId, o.haloTicketId), "Order complete");

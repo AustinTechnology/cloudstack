@@ -393,7 +393,7 @@ public class CloudStackDeployGateway implements DeployGateway {
     public DomainInfo createDomain(String name, Long parentDomainId) {
         Domain d = domainService.createDomain(name, parentDomainId == null ? Domain.ROOT_DOMAIN : parentDomainId, null, null);
         if (d == null) {
-            throw new CloudRuntimeException("CloudStack did not create domain " + name);
+            throw new CloudRuntimeException("Austin Cloud did not create domain " + name);
         }
         DomainVO vo = domainDao.findById(d.getId());
         return info(vo);
@@ -412,7 +412,7 @@ public class CloudStackDeployGateway implements DeployGateway {
         UserAccount ua = accountService.createUserAccount("halo-" + StringUtils.left(name, 40), password, "Halo", "Order", "noreply+" + name.toLowerCase() + "@halopsa.invalid", null, name, type, role.getId(), domainId, null, null,
                 null, null, User.Source.UNKNOWN);
         if (ua == null) {
-            throw new CloudRuntimeException("CloudStack did not create account " + name);
+            throw new CloudRuntimeException("Austin Cloud did not create account " + name);
         }
         Account a = accountService.getActiveAccountByName(name, domainId);
         if (a == null) {

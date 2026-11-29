@@ -35,7 +35,7 @@ public final class TicketText {
     public static String summary(Rule rule, Signal s) {
         String subject = StringUtils.defaultString(rule.subjectForKey(s.getSubject())).replaceAll("\\s+", " ").trim();
         String label = s.getEntityName() != null && !subject.contains(s.getEntityName()) ? s.getEntityName() + ": " : "";
-        return StringUtils.abbreviate("[CloudStack] " + label + subject, 100);
+        return StringUtils.abbreviate("[Austin Cloud] " + label + subject, 100);
     }
 
     public static String details(Rule rule, Signal s, Instant firstSeen) {
@@ -51,7 +51,7 @@ public final class TicketText {
         if (StringUtils.isNotBlank(s.getContent()) && !s.getContent().equals(s.getSubject())) {
             b.append("<p>").append(esc(StringUtils.abbreviate(s.getContent(), 2000))).append("</p>");
         }
-        return b.append("<p>Raised automatically by the CloudStack HaloPSA integration.</p>").toString();
+        return b.append("<p>Raised automatically by the Austin Cloud HaloPSA integration.</p>").toString();
     }
 
     private static void row(StringBuilder b, String k, String v) {

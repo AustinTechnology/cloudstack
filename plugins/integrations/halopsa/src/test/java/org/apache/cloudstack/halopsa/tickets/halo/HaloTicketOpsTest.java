@@ -85,7 +85,7 @@ public class HaloTicketOpsTest {
     private HaloWriteIntent submitted(OutboxState state, Long id) {
         ArgumentCaptor<HaloWriteIntent> c = ArgumentCaptor.forClass(HaloWriteIntent.class);
         when(writer.submit(c.capture())).thenReturn(new HaloWriteResult(1, "u", state, id, "m"));
-        ops.create(rule, new Target(12L, 55L, false, null), new Signal("alert", "1", "ALERT.COMPUTE.HOST", "s", "c", Instant.now()), "cs:aaaaaaaa:p1-hv01", "[CloudStack] Host down", "<p>d</p>", false);
+        ops.create(rule, new Target(12L, 55L, false, null), new Signal("alert", "1", "ALERT.COMPUTE.HOST", "s", "c", Instant.now()), "cs:aaaaaaaa:p1-hv01", "[Austin Cloud] Host down", "<p>d</p>", false);
         return c.getValue();
     }
 

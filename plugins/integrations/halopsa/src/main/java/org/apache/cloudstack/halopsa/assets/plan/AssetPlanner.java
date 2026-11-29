@@ -144,7 +144,7 @@ public final class AssetPlanner {
                 }
                 PlanItem p = item(Action.ORPHANED, vm);
                 fill(p, r, site, current);
-                p.reason = "Halo asset " + knownId + " no longer exists or is not of the CloudStack type (not re-created automatically)";
+                p.reason = "Halo asset " + knownId + " no longer exists or is not of the Austin Cloud VM type (not re-created automatically)";
                 out.add(p);
                 return;
             }

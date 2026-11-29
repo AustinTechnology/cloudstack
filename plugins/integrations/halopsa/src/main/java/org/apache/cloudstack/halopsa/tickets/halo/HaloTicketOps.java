@@ -56,7 +56,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 public class HaloTicketOps implements TicketOps {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    static final String WHO = "CloudStack";
+    static final String WHO = "Austin Cloud";
 
     private final HaloWriter writer;
     private final HaloClient client;

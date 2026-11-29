@@ -97,7 +97,7 @@ public final class SeedRules {
         return l;
     }
 
-    public static final String FLOOD_RULE = "CloudStack alert flood";
+    public static final String FLOOD_RULE = "Austin Cloud alert flood";
     public static final String PLUGIN_RULE = "Plugin-raised tickets";
 
     private static Rule rule(String name, int order, String source, String match, Resolution res, int priority, String recovery, boolean autoResolve, String note) {
