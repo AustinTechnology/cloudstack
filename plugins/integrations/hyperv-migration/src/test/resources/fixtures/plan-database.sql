@@ -1,10 +1,11 @@
 -- Isolated test only: reduced CloudStack relations, never a migration or a production schema.
-CREATE TABLE account(id int primary key,uuid char(36),removed datetime,state varchar(20));
+CREATE TABLE account(id int primary key,uuid char(36),removed datetime,state varchar(20),account_name varchar(64));
 CREATE TABLE service_offering(id int primary key,uuid char(36),removed datetime,state varchar(20),system_use bool,disk_offering_strictness bool,host_tag varchar(32),gpu_count int,cpu int,ram_size int);
 CREATE TABLE service_offering_details(service_offering_id int);
 CREATE TABLE host(id int primary key,uuid char(36),data_center_id int,pod_id int,cluster_id int,removed datetime,status varchar(20),resource_state varchar(20));
 CREATE TABLE dedicated_resources(account_id int,data_center_id int,pod_id int,cluster_id int,host_id int);
-CREATE TABLE vm_instance(id int primary key,uuid char(36),data_center_id int,removed datetime,hypervisor_type varchar(20),type varchar(20),service_offering_id int,account_id int,backup_offering_id int);
+CREATE TABLE vm_instance(id int primary key,uuid char(36),data_center_id int,removed datetime,hypervisor_type varchar(20),type varchar(20),service_offering_id int,account_id int,backup_offering_id int,instance_name varchar(255),host_id int,last_host_id int);
+CREATE TABLE cluster(id int primary key,uuid char(36));
 CREATE TABLE vm_instance_details(vm_id int,name varchar(128),value varchar(128));
 CREATE TABLE affinity_group_vm_map(instance_id int);
 CREATE TABLE volumes(uuid char(36),instance_id int,path varchar(255),size bigint,pool_id int,state varchar(16),account_id int,disk_offering_id int,removed datetime);
@@ -14,10 +15,11 @@ CREATE TABLE disk_offering_details(offering_id int);
 CREATE TABLE storage_pool_tags(id int,tag varchar(128),pool_id int,is_tag_a_rule bool);
 CREATE TABLE networks(id int,uuid char(36),removed datetime,data_center_id int,traffic_type varchar(20),broadcast_uri varchar(128),account_id int,guest_type varchar(32));
 CREATE TABLE nics(uuid char(36),instance_id int,network_id int,mac_address varchar(32),ip4_address varchar(32),broadcast_uri varchar(128),removed datetime);
-INSERT INTO account VALUES (1,'00000000-0000-0000-0000-000000000001',NULL,'enabled');
+INSERT INTO account VALUES (1,'00000000-0000-0000-0000-000000000001',NULL,'enabled','lab');
 INSERT INTO service_offering VALUES(1,'00000000-0000-0000-0000-000000000002',NULL,'Active',0,0,NULL,NULL,2,1024);
 INSERT INTO host VALUES(1,'00000000-0000-0000-0000-000000000003',1,1,1,NULL,'Up','Enabled');
-INSERT INTO vm_instance VALUES(1,'00000000-0000-0000-0000-000000000004',1,NULL,'External','User',1,1,NULL);
+INSERT INTO vm_instance VALUES(1,'00000000-0000-0000-0000-000000000004',1,NULL,'External','User',1,1,NULL,'i-2-1-VM',1,NULL);
+INSERT INTO cluster VALUES(1,'00000000-0000-0000-0000-0000000000c1');
 INSERT INTO storage_pool VALUES(1,'00000000-0000-0000-0000-000000000005',NULL);
 INSERT INTO disk_offering VALUES(1,'00000000-0000-0000-0000-000000000006',NULL,'Active',1,0,0,0,'ssd-lab',1073741824,0);
 INSERT INTO storage_pool_tags VALUES(1,'ssd-lab',1,0);
