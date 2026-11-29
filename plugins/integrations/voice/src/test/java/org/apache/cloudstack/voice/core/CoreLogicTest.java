@@ -175,7 +175,7 @@ public class CoreLogicTest {
         for (String area : SchemaInstaller.AREAS) {
             assertTrue(area + " schema file is on the classpath", SchemaInstaller.readResource(SchemaInstaller.resourceOf(area)) != null);
         }
-        for (String area : Arrays.asList("numbers", "ordering", "rating", "cdr", "pbx", "phones")) {
+        for (String area : Arrays.asList("numbers", "ordering", "rating", "pbx", "phones")) { // cdr: filled by its lane, see CdrWiringTest
             assertEquals(area + " is an empty placeholder", Collections.emptyList(), SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf(area))));
         }
         List<String> stmts = SchemaInstaller.statements(SchemaInstaller.readResource(SchemaInstaller.resourceOf("core")));

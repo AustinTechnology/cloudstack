@@ -39,3 +39,19 @@ voice/
 Run `tools/db_check.sh` (needs a disposable MariaDB 10.11 container, see the script header) after changing any SQL; it applies the schema twice, smokes the core statements and `EXPLAIN`s every statement sent through `VoiceDb`.
 
 Lanes append their own section below.
+
+## CDR section
+
+Package `cdr/` (+ `carrier/otw/OtwCdr`, `spring-voice-cdr-context.xml`, `voice-cdr.sql`, `ui/src/views/voice/Usage.vue`). Design: DESIGN §6.1–6.2, §6.6–6.12; as built: §16.
+
+| Piece | Class |
+|---|---|
+| OTW CSV paths (date export, uninvoiced, invoice, statement, recurring) | `OtwCdr` |
+| Hourly import, coverage per carrier date, catch-up | `CdrIngest`, `CdrImporter` |
+| Attribution (sipauth, divert DID, caller ID, source or dialled DID) | `CdrAttributor`, `DbCdrLookups` |
+| Rating pass, allowance pools, usage totals, international alert | `CdrRating` |
+| Invoice reconciliation and true-ups | `CdrReconciler` |
+| Readiness, snapshots, apply/freeze, Halo rows | `CdrBilling`, `BillingMath`, `VoiceMeterSource` |
+| API for the Usage page | `VoiceCdrManagerImpl` and `cdr/api/**` |
+
+Pure logic is tested in `CdrLogicTest` and `CdrReconcileFixtureTest` (real 4 November rows, masked); the SQL has no DB-backed Java test, so after changing a statement re-run the lane's smoke and `EXPLAIN` over a disposable MariaDB (see DESIGN §16.4).

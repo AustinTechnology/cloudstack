@@ -33,5 +33,12 @@
             <artifactId>cloud-engine-schema</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- CDR lane: the billing-meter SPI (BillingMeterSource, BillingMeterRegistry) lives in the HaloPSA module. The registry bean itself is declared in
+             HaloPSA's core context, so Voice still loads and works when HaloPSA is not configured. -->
+        <dependency>
+            <groupId>org.apache.cloudstack</groupId>
+            <artifactId>cloud-plugin-integrations-halopsa</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>
