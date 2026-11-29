@@ -1,0 +1,16 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "data": {
+  "device_name": "<str>",
+  "model_name": "P-Series Software Edition",
+  "sn": "<str>",
+  "hardware_version": "<str>",
+  "firmware_version": "83.25.0.27",
+  "system_time": "<str>",
+  "up_time": 0,
+  "system_date_format": "<str>",
+  "system_time_format": "<str>",
+  "timestamp": 0
+ }
+}

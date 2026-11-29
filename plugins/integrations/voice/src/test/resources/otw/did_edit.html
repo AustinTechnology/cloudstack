@@ -1,0 +1,21 @@
+<html><body>
+<form action="/voice/indial/61862884915/edit" method="post">
+<input type="hidden" name="csrf_token" value="cafe0001">
+<input type="text" name="alias" value="OTW API test">
+<select name="ipnd_location"></select>
+<input type="hidden" name="destination[1][id]" value="9001">
+<input type="hidden" name="destination[1][target]" value="SIP/76778@sip.netsip.net.au">
+<input type="hidden" name="destination[1][inbound_cid_override]" value="E164">
+<input type="hidden" name="destination[1][destination_format]" value="E164">
+<input type="hidden" name="destination[1][failover]" value="-1">
+<input type="hidden" name="destination[1][progress_timeout]" value="3">
+<input type="hidden" name="destination[1][ruri]" value="">
+<input type="hidden" name="destination[1][sip_cid_type]" value="pid">
+<input type="hidden" name="destination[2][id]" value="9002">
+<input type="hidden" name="destination[2][target]" value="PSTN/61400000000">
+<input type="hidden" name="destination[2][failover]" value="120">
+<input type="hidden" name="destination[2][continue_on_fail][]" value="17">
+<input type="hidden" name="destination[2][continue_on_fail][]" value="21">
+</form>
+<script>$.getJSON('/voice/ipnd/location/1234/json', function (d) { $('select[name=ipnd_location]').select2(d); });</script>
+</body></html>

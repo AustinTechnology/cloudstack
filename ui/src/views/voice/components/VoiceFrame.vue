@@ -1,0 +1,353 @@
+<!-- Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+<template>
+  <div class="voice-frame">
+    <a-card :bordered="false" class="vf-head">
+      <a-breadcrumb>
+        <a-breadcrumb-item><phone-outlined /> {{ $t('label.voice') }}</a-breadcrumb-item>
+        <a-breadcrumb-item>
+          <a v-if="record" @click="back">{{ title }}</a>
+          <span v-else>{{ title }}</span>
+        </a-breadcrumb-item>
+        <a-breadcrumb-item v-if="record">{{ recordTitle }}</a-breadcrumb-item>
+      </a-breadcrumb>
+    </a-card>
+
+    <!-- LIST -->
+    <a-card v-if="!record && !missing" :bordered="false" style="margin-top: 12px">
+      <slot name="list-top" />
+      <div class="vf-toolbar">
+        <a-input-search v-model:value="search" :placeholder="$t('label.voice.core.search')" allow-clear style="width: 260px" />
+        <a-select
+          v-for="f in filters"
+          :key="f.key"
+          v-model:value="filterValues[f.key]"
+          :options="[{ value: '', label: f.label + ': all' }, ...f.options.map(o => typeof o === 'string' ? { value: o, label: o } : o)]"
+          style="min-width: 170px" />
+        <span class="spacer" />
+        <a-button v-for="a in listActions" :key="a.key" :type="a.primary ? 'primary' : 'default'" :disabled="!!(a.disabled && a.disabled())" @click="runAction(a, null)">
+          <template #icon><component :is="a.icon || 'plus-outlined'" /></template>
+          {{ a.label }}
+        </a-button>
+      </div>
+      <a-table
+        size="middle"
+        :loading="loading"
+        :columns="columns"
+        :data-source="filteredRows"
+        :row-key="rowKey"
+        :pagination="{ pageSize: 20, showSizeChanger: false, showTotal: t => t + (t === 1 ? ' item' : ' items') }"
+        :custom-row="r => ({ onClick: () => open(r), style: 'cursor: pointer' })"
+        :scroll="{ x: 'max-content' }">
+        <template #bodyCell="{ column, record: r, text }">
+          <slot name="cell" :column="column" :record="r" :text="text">
+            <a v-if="column.link" @click.stop="open(r)">{{ text }}</a>
+            <template v-else>{{ text }}</template>
+          </slot>
+        </template>
+        <template #emptyText>No items match.</template>
+      </a-table>
+    </a-card>
+
+    <!-- DETAIL -->
+    <template v-else-if="record">
+      <a-card :bordered="false" style="margin-top: 12px">
+        <div class="vf-detail-head">
+          <div>
+            <h2 style="margin: 0">
+              <slot name="detail-title" :record="record">{{ recordTitle }}</slot>
+            </h2>
+            <slot name="detail-sub" :record="record" />
+          </div>
+          <div class="vf-actions">
+            <a-button v-for="a in detailActions" :key="a.key" :danger="!!a.danger" @click="runAction(a, record)">
+              <template #icon><component :is="a.icon || 'edit-outlined'" /></template>
+              {{ a.label }}
+            </a-button>
+            <a-tooltip v-if="hiddenActions.length" title="Hidden: not allowed for your role, or not switched on for this domain">
+              <a-tag><lock-outlined /> {{ $t('label.voice.core.not.available') }}: {{ hiddenActions.map(a => a.label).join(', ') }}</a-tag>
+            </a-tooltip>
+          </div>
+        </div>
+        <a-tabs v-model:activeKey="tab" style="margin-top: 8px">
+          <a-tab-pane key="details" :tab="$t('label.voice.core.details')">
+            <slot name="tab-details" :record="record">
+              <a-descriptions bordered size="small" :column="1" :label-style="{ width: '240px' }">
+                <a-descriptions-item v-for="([k, v]) in detailRows(record)" :key="k" :label="k">
+                  <slot name="detail-value" :label="k" :value="v" :record="record">{{ v }}</slot>
+                </a-descriptions-item>
+              </a-descriptions>
+            </slot>
+          </a-tab-pane>
+          <a-tab-pane v-for="t in tabs" :key="t.key" :tab="t.label">
+            <slot :name="'tab-' + t.key" :record="record" :go-tab="k => tab = k" />
+          </a-tab-pane>
+          <a-tab-pane v-if="historyType" key="history" :tab="$t('label.voice.core.history')">
+            <a-table
+size="small"
+:pagination="false"
+row-key="id"
+:columns="historyColumns"
+:data-source="history"
+:loading="historyLoading">
+              <template #bodyCell="{ column, text }">
+                <template v-if="column.dataIndex === 'created'">{{ fmtTime(text) }}</template>
+              </template>
+              <template #emptyText>{{ $t('label.voice.core.no.history') }}</template>
+            </a-table>
+          </a-tab-pane>
+          <a-tab-pane v-if="jobsType" key="jobs" :tab="$t('label.voice.core.jobs')">
+            <a-table
+size="small"
+:pagination="false"
+row-key="id"
+:columns="jobColumns"
+:data-source="jobs"
+:loading="jobsLoading">
+              <template #bodyCell="{ column, text }">
+                <template v-if="column.dataIndex === 'started'">{{ fmtTime(text) }}</template>
+                <a-tag v-else-if="column.dataIndex === 'state'" :color="jobColor(text)">{{ text }}</a-tag>
+              </template>
+              <template #emptyText>{{ $t('label.voice.core.no.jobs') }}</template>
+            </a-table>
+          </a-tab-pane>
+        </a-tabs>
+      </a-card>
+    </template>
+
+    <a-card v-else :bordered="false" style="margin-top: 12px">
+      <a-result status="404" :title="$t('label.voice.core.not.found')" :sub-title="$t('label.voice.core.not.found.text')">
+        <template #extra><a-button @click="back">{{ $t('label.voice.core.back.to.list') }}</a-button></template>
+      </a-result>
+    </a-card>
+
+    <action-modal
+:visible="!!modalSpec"
+:spec="modalSpec || {}"
+:record="modalRecord"
+:busy="busy"
+@ok="onModalOk"
+@cancel="modalSpec = null" />
+
+    <a-modal :visible="!!secret" :title="secretTitle" :footer="null" :mask-closable="false" @cancel="closeSecret">
+      <a-alert type="info" show-icon :message="secretNote" style="margin-bottom: 12px" />
+      <a-input-group compact>
+        <a-input :value="secret" readonly style="width: calc(100% - 90px); font-family: monospace" />
+        <a-button type="primary" @click="copySecret"><copy-outlined /> {{ $t('label.voice.core.copy') }}</a-button>
+      </a-input-group>
+      <div style="text-align: right; margin-top: 16px"><a-button @click="closeSecret">{{ $t('label.voice.core.secret.done') }}</a-button></div>
+    </a-modal>
+  </div>
+</template>
+
+<script>
+import { callAPI } from '@/api'
+import ActionModal from './ActionModal.vue'
+import { canUse } from '../access'
+import { listOf, dateTime } from '../util'
+
+// The shared list/detail frame of every Voice page. It is presentational: the page passes `rows` (from its own list API) and a `handler`
+// that runs the action's API call and returns a Promise of { message, secret, navigate, back } (or throws). Actions are offered by API
+// (`api`) and, for the per-domain switches, by `perm(record)`; the server enforces both again. Revealed secrets live only in this component and
+// are cleared when the dialog closes: they never reach the Vuex store.
+export default {
+  name: 'VoiceFrame',
+  components: { ActionModal },
+  props: {
+    title: { type: String, required: true },
+    rows: { type: Array, default: () => [] },
+    loading: { type: Boolean, default: false },
+    columns: { type: Array, default: () => [] },
+    rowKey: { type: String, default: 'id' },
+    searchFields: { type: Array, default: () => [] },
+    filters: { type: Array, default: () => [] },
+    actions: { type: Array, default: () => [] },
+    handler: { type: Function, default: () => ({}) },
+    titleOf: { type: Function, default: r => r.id },
+    detailRows: { type: Function, default: () => [] },
+    tabs: { type: Array, default: () => [] },
+    // resource type + id function for the History tab (listVoiceEvents) and the Jobs tab (listVoiceJobs)
+    historyType: { type: String, default: null },
+    historyKey: { type: Function, default: r => r.id },
+    jobsType: { type: String, default: null }
+  },
+  emits: ['refresh'],
+  data () {
+    return {
+      search: '',
+      filterValues: Object.fromEntries(this.filters.map(f => [f.key, ''])),
+      tab: 'details',
+      modalSpec: null,
+      modalRecord: null,
+      modalAction: null,
+      busy: false,
+      secret: null,
+      secretTitle: 'SIP password',
+      secretNote: '',
+      history: [],
+      historyLoading: false,
+      jobs: [],
+      jobsLoading: false,
+      timer: null,
+      historyColumns: [
+        { title: this.$t('label.voice.core.when.awst'), dataIndex: 'created', width: 200 },
+        { title: this.$t('label.voice.core.user'), dataIndex: 'username', width: 200 },
+        { title: this.$t('label.voice.core.action'), dataIndex: 'eventtype', width: 240 },
+        { title: this.$t('label.voice.core.detail'), dataIndex: 'description' }
+      ],
+      jobColumns: [
+        { title: this.$t('label.voice.core.job.started'), dataIndex: 'started', width: 200 },
+        { title: this.$t('label.voice.core.job.kind'), dataIndex: 'kind', width: 200 },
+        { title: this.$t('label.voice.core.job.state'), dataIndex: 'state', width: 120 },
+        { title: this.$t('label.voice.core.detail'), dataIndex: 'result' },
+        { title: this.$t('label.voice.core.job.error'), dataIndex: 'error' }
+      ]
+    }
+  },
+  computed: {
+    routeId () {
+      const id = this.$route.params.id
+      return id ? decodeURIComponent(id) : ''
+    },
+    record () {
+      if (!this.routeId) return null
+      return this.rows.find(r => String(r[this.rowKey]) === this.routeId) || null
+    },
+    missing () { return !!this.routeId && !this.record && !this.loading },
+    recordTitle () { return this.record ? this.titleOf(this.record) : '' },
+    visibleActions () { return this.actions.filter(a => canUse(a, this.record) && (!a.show || !this.record || a.show(this.record))) },
+    listActions () { return this.visibleActions.filter(a => (a.scope || 'detail') !== 'detail') },
+    detailActions () { return this.visibleActions.filter(a => ['detail', 'both'].includes(a.scope || 'detail')) },
+    hiddenActions () {
+      return this.actions.filter(a => (a.api || a.perm) && !canUse(a, this.record) && ['detail', 'both'].includes(a.scope || 'detail') && (!a.show || !this.record || a.show(this.record)))
+    },
+    filteredRows () {
+      const q = this.search.trim().toLowerCase()
+      return this.rows.filter(r => {
+        if (q && !this.searchFields.some(f => String(typeof f === 'function' ? f(r) : r[f] || '').toLowerCase().includes(q))) return false
+        return this.filters.every(f => {
+          const v = this.filterValues[f.key]
+          return !v || f.test(r, v)
+        })
+      })
+    }
+  },
+  watch: {
+    routeId () { this.tab = 'details' },
+    record (r, old) {
+      if (r && (!old || r[this.rowKey] !== old[this.rowKey])) {
+        this.loadHistory()
+        this.loadJobs()
+      }
+    },
+    tab (t) {
+      if (t === 'history') this.loadHistory()
+      if (t === 'jobs') this.loadJobs()
+    }
+  },
+  mounted () {
+    // re-list jobs every 15 seconds while one is Running or TimedOut (DESIGN 8.1)
+    this.timer = setInterval(() => {
+      if (this.record && this.jobsType && this.jobs.some(j => ['Running', 'TimedOut'].includes(j.state))) this.loadJobs()
+    }, 15000)
+  },
+  beforeUnmount () {
+    clearInterval(this.timer)
+    this.secret = null
+  },
+  methods: {
+    jobColor (s) { return { Running: 'blue', Completed: 'green', Failed: 'red', TimedOut: 'orange' }[s] },
+    fmtTime: dateTime,
+    loadHistory () {
+      if (!this.record || !this.historyType) return
+      this.historyLoading = true
+      callAPI('listVoiceEvents', { resourcetype: this.historyType, resourceid: this.historyKey(this.record) })
+        .then(json => { this.history = listOf(json, 'listVoiceEvents', 'voiceevent') })
+        .catch(() => { this.history = [] })
+        .finally(() => { this.historyLoading = false })
+    },
+    loadJobs () {
+      if (!this.record || !this.jobsType) return
+      this.jobsLoading = true
+      callAPI('listVoiceJobs', { resourcetype: this.jobsType, resourceid: this.historyKey(this.record) })
+        .then(json => { this.jobs = listOf(json, 'listVoiceJobs', 'voicejob') })
+        .catch(() => { this.jobs = [] })
+        .finally(() => { this.jobsLoading = false })
+    },
+    open (r) {
+      this.$router.push({ path: '/' + this.$route.meta.name + '/' + encodeURIComponent(r[this.rowKey]) })
+    },
+    back () {
+      this.$router.push({ path: '/' + this.$route.meta.name })
+    },
+    runAction (a, record) {
+      if (a.goto) { this.tab = a.goto; return }
+      const spec = typeof a.modal === 'function' ? a.modal(record) : a.modal
+      this.modalAction = a
+      this.modalRecord = record
+      if (spec) {
+        this.modalSpec = spec
+      } else {
+        this.finish(a, record, {})
+      }
+    },
+    onModalOk (values) {
+      this.finish(this.modalAction, this.modalRecord, values, true)
+    },
+    async finish (a, record, values, fromModal) {
+      this.busy = true
+      try {
+        const res = (await this.handler(a.key, record, values)) || {}
+        if (fromModal) this.modalSpec = null
+        if (res.secret) {
+          this.secretTitle = res.secretTitle || 'SIP password'
+          this.secretNote = res.secretNote || ''
+          this.secret = res.secret
+        }
+        this.$message.success(res.message || a.label)
+        this.$emit('refresh')
+        this.loadHistory()
+        this.loadJobs()
+        if (res.navigate) this.$router.push({ path: res.navigate })
+        if (res.back) this.back()
+      } catch (e) {
+        // the dialog stays open so the input is not lost; the server's refusal text is shown as is
+        this.$message.error((e && (e.response && e.response.headers && e.response.headers['x-description'])) || (e && e.message) || String(e))
+      } finally {
+        this.busy = false
+      }
+    },
+    closeSecret () {
+      this.secret = null
+    },
+    copySecret () {
+      if (navigator.clipboard) navigator.clipboard.writeText(this.secret)
+      this.$message.success(this.$t('label.voice.core.copied'))
+    }
+  }
+}
+</script>
+
+<style scoped>
+.voice-frame { padding: 0; }
+.vf-head :deep(.ant-card-body) { padding: 12px 24px; }
+.vf-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.vf-toolbar .spacer { flex: 1; }
+.vf-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.vf-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+</style>

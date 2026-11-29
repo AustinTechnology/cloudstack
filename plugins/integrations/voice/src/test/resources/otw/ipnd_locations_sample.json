@@ -1,0 +1,23 @@
+[
+ {
+  "ipnd_location_id": 101897,
+  "ipnd_location_name": "Austin Technology SUBIACO, WA",
+  "missing_fields": [],
+  "formatted_address": "<street> HAY ST SUBIACO WA 6008",
+  "indial_count": "Fetching"
+ },
+ {
+  "ipnd_location_id": 70744,
+  "ipnd_location_name": "Birch Advisory Nedlands",
+  "missing_fields": [],
+  "formatted_address": "<street> STANLEY ST NEDLANDS WA 6009",
+  "indial_count": "Fetching"
+ },
+ {
+  "ipnd_location_id": 68502,
+  "ipnd_location_name": "BMB SA",
+  "missing_fields": [],
+  "formatted_address": "<street> HAKKINEN RD WINGFIELD SA 5013",
+  "indial_count": "Fetching"
+ }
+]

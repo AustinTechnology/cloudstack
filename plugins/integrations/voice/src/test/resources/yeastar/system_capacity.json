@@ -1,0 +1,17 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "data": {
+  "extension_capacity": 0,
+  "extension_used": 0,
+  "cc_capacity": 0,
+  "cc_used": 0,
+  "ai_transcription_onetime_capacity": 0,
+  "ai_transcription_onetime_used": 0,
+  "ai_transcription_pack_used": 0,
+  "ai_receptionist_onetime_capacity": 0,
+  "ai_receptionist_onetime_used": 0,
+  "ai_receptionist_pack_capacity": 0,
+  "ai_receptionist_pack_used": 0
+ }
+}
