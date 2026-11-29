@@ -303,7 +303,7 @@ export default {
         return { message: done(json, 'setVoiceNumberEmergencyLocation', 'voicenumber', 'Emergency address changed').message }
       }
       if (key === 'cancel') {
-        const json = await postAPI('cancelVoiceNumber', { id: r.id })
+        const json = await postAPI('cancelVoiceNumber', { id: r.id, confirmation: r.number })
         return { message: done(json, 'cancelVoiceNumber', null, 'Number ' + r.number + ' cancelled').message, back: true }
       }
       throw new Error('Unknown action ' + key)

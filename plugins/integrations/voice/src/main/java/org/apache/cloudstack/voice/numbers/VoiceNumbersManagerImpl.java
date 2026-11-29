@@ -583,9 +583,13 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
     }
 
     @Override
-    public String cancelNumber(String id) {
+    public String cancelNumber(String id, String confirmation) {
         requireRoot();
         DidRow d = did(id);
+        String typed = confirmation == null ? "" : confirmation.replaceAll("[^0-9]", "");
+        if (!typed.equals(d.number == null ? "" : d.number.replaceAll("[^0-9]", ""))) {
+            throw refuse("Type the number " + d.number + " to confirm. Cancelling a number cannot be undone.");
+        }
         Result<Boolean> res = routing.cancel(d, uid());
         if (!res.dryRun) {
             event(EVENT_NUMBER_CANCEL, "Cancelled number " + d.number);

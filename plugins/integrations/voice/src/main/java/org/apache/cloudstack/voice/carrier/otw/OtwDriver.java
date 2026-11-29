@@ -94,7 +94,7 @@ public class OtwDriver extends AdapterBase implements VoiceCarrierDriver {
             c.addAll(EnumSet.of(Capability.TRUNKS, Capability.DIDS, Capability.DIALPLANS, Capability.IPND, Capability.CALLFLOWS_READ));
         }
         if (has(ordering)) {
-            c.addAll(EnumSet.of(Capability.ORDER_GEO, Capability.ORDER_SPECIAL, Capability.ORDER_MOBILE));
+            c.addAll(EnumSet.of(Capability.ORDER_GEO, Capability.ORDER_SPECIAL));
         }
         if (has(porting)) {
             c.add(Capability.PORTS_READ);

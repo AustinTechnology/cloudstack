@@ -40,7 +40,6 @@ import org.apache.cloudstack.voice.carrier.VoiceCarrierDriver;
 import org.apache.cloudstack.voice.carrier.VoiceProvider;
 import org.apache.cloudstack.voice.core.ProviderStore;
 import org.apache.cloudstack.voice.core.VoiceConfig;
-import org.apache.cloudstack.voice.ordering.api.command.CancelVoiceNumberCmd;
 import org.apache.cloudstack.voice.ordering.api.command.FinishVoiceOrderCmd;
 import org.apache.cloudstack.voice.ordering.api.command.LinkVoicePortCmd;
 import org.apache.cloudstack.voice.ordering.api.command.ListVoiceOrderLocationsCmd;
@@ -507,7 +506,6 @@ public class OrderingManagerImpl extends ManagerBase implements OrderingService,
         cmds.add(ListVoiceOrdersCmd.class);
         cmds.add(ListVoicePortsCmd.class);
         cmds.add(LinkVoicePortCmd.class);
-        cmds.add(CancelVoiceNumberCmd.class);
         return cmds;
     }
 

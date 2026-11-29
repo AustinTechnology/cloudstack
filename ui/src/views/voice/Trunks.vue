@@ -338,6 +338,24 @@ export default {
           })
         },
         {
+          key: 'offering',
+          label: 'Change offering',
+          icon: 'swap-outlined',
+          scope: 'detail',
+          api: 'changeVoiceTrunkOffering',
+          show: r => r.type === 'sip' || r.type === 'teams_dr' || r.type === 'teams_oc',
+          modal: r => ({
+            title: 'Change offering of ' + this.titleOf(r),
+            okText: 'Change offering',
+            warning: 'Unbilled calls from the effective time are re-rated on the new offering. Calls already billed are not changed.',
+            text: 'Current offering: ' + (r.offering || 'none') + '.',
+            fields: [
+              { name: 'offeringid', label: 'New offering', type: 'select', required: true, options: this.offerings.filter(o => o.trunktype === r.type && String(o.state || '').toLowerCase() === 'active').map(o => ({ value: o.id, label: o.name })) },
+              { name: 'reason', label: 'Reason', type: 'text' }
+            ]
+          })
+        },
+        {
           key: 'rotate',
           label: 'Rotate password',
           icon: 'key-outlined',
@@ -477,6 +495,7 @@ export default {
   },
   created () {
     this.load()
+    this.loadOfferings()
   },
   beforeUnmount () {
     this.wizard = emptyWizard()
@@ -624,6 +643,10 @@ export default {
       if (key === 'channels') {
         const json = await postAPI('updateVoiceTeamsChannels', { id: r.id, channels: v.channels })
         return { message: done(json, 'updateVoiceTeamsChannels', 'voicetrunk', 'Channels changed').message }
+      }
+      if (key === 'offering') {
+        const json = await postAPI('changeVoiceTrunkOffering', { trunkids: r.id, offeringid: v.offeringid, reason: v.reason || '' })
+        return { message: done(json, 'changeVoiceTrunkOffering', null, 'Offering changed').message }
       }
       if (key === 'rotate') {
         const json = await postAPI('rotateVoiceTrunkPassword', { id: r.id })

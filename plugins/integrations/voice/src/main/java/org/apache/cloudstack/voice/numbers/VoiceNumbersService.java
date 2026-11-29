@@ -78,7 +78,7 @@ public interface VoiceNumbersService extends PluggableService {
 
     VoiceNumberResponse setEmergencyLocation(String id, String locationId);
 
-    String cancelNumber(String id);
+    String cancelNumber(String id, String confirmation);
 
     List<VoiceDialplanResponse> listDialplans(String id, String domainId);
 

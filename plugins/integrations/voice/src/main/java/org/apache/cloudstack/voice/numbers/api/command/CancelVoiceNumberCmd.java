@@ -36,9 +36,12 @@ public class CancelVoiceNumberCmd extends BaseCmd {
     @Parameter(name = "id", type = CommandType.STRING, required = true, description = "ID of the number")
     private String id;
 
+    @Parameter(name = "confirmation", type = CommandType.STRING, required = true, description = "The number again, typed by the administrator")
+    private String confirmation;
+
     @Override
     public void execute() {
-        String message = service.cancelNumber(id);
+        String message = service.cancelNumber(id, confirmation);
         SuccessResponse r = new SuccessResponse(getCommandName());
         r.setSuccess(true);
         r.setDisplayText(message);
