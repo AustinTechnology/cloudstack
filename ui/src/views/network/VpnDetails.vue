@@ -20,7 +20,11 @@
     <div v-if="remoteAccessVpn">
       <div>
         <p>{{ $t('message.enabled.vpn') }} <strong>{{ remoteAccessVpn.publicip }}</strong></p>
-        <p>{{ $t('message.enabled.vpn.ip.sec') }} <strong>{{ remoteAccessVpn.presharedkey }}</strong></p>
+        <template v-if="remoteAccessVpn.type === 'wireguard'">
+          <p>{{ $t('message.enabled.vpn.wireguard') }} <strong>{{ remoteAccessVpn.port }}</strong></p>
+          <p>{{ $t('message.enabled.vpn.wireguard.key') }} <strong>{{ remoteAccessVpn.publickey }}</strong></p>
+        </template>
+        <p v-else>{{ $t('message.enabled.vpn.ip.sec') }} <strong>{{ remoteAccessVpn.presharedkey }}</strong></p>
         <p>{{ $t('message.enabled.vpn.ip.range') }} <strong>{{ remoteAccessVpn.iprange }}</strong></p>
         <a-divider/>
         <a-button><router-link :to="{ path: '/vpnuser'}">{{ $t('label.manage.vpn.user') }}</router-link></a-button>
@@ -253,8 +257,9 @@ export default {
             const res = result.jobresult.remoteaccessvpn
             this.$notification.success({
               message: this.$t('label.status'),
-              description:
-                `${this.$t('message.enabled.vpn')} ${res.publicip}. ${this.$t('message.enabled.vpn.ip.sec')} ${res.presharedkey}`,
+              description: res.type === 'wireguard'
+                ? `${this.$t('message.enabled.vpn')} ${res.publicip}. ${this.$t('message.enabled.vpn.wireguard')} ${res.port}`
+                : `${this.$t('message.enabled.vpn')} ${res.publicip}. ${this.$t('message.enabled.vpn.ip.sec')} ${res.presharedkey}`,
               duration: 0
             })
             this.fetchData()

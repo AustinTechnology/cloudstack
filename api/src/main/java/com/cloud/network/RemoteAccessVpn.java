@@ -26,6 +26,11 @@ public interface RemoteAccessVpn extends ControlledEntity, InternalIdentity, Ide
         Added, Running, Removed
     }
 
+    /** Remote access over L2TP/IPsec (the virtual router's VPN). */
+    String TYPE_L2TP_IPSEC = "l2tpipsec";
+    /** Remote access over WireGuard (network extensions whose Vpn capability lists it in VpnTypes). */
+    String TYPE_WIREGUARD = "wireguard";
+
     long getServerAddressId();
 
     String getIpRange();
@@ -39,6 +44,12 @@ public interface RemoteAccessVpn extends ControlledEntity, InternalIdentity, Ide
     Long getVpcId();
 
     State getState();
+
+    /** {@link #TYPE_L2TP_IPSEC} or {@link #TYPE_WIREGUARD}. */
+    String getVpnType();
+
+    /** WireGuard: the server's public key, reported by the provider when the VPN starts. Null for L2TP/IPsec. */
+    String getPublicKey();
 
     @Override
     boolean isDisplay();

@@ -45,6 +45,18 @@ public class RemoteAccessVpnResponse extends BaseResponse implements ControlledE
     @Param(description = "The IPSec preshared key", isSensitive = true)
     private String presharedKey;
 
+    @SerializedName(ApiConstants.TYPE)
+    @Param(description = "The VPN type: l2tpipsec or wireguard", since = "4.23.0")
+    private String type;
+
+    @SerializedName(ApiConstants.PUBLIC_KEY)
+    @Param(description = "WireGuard: the server's public key", since = "4.23.0")
+    private String publicKey;
+
+    @SerializedName(ApiConstants.PORT)
+    @Param(description = "WireGuard: the UDP port the server listens on", since = "4.23.0")
+    private Integer port;
+
     @SerializedName(ApiConstants.ACCOUNT)
     @Param(description = "The Account of the remote access VPN")
     private String accountName;
@@ -91,6 +103,18 @@ public class RemoteAccessVpnResponse extends BaseResponse implements ControlledE
 
     public void setPresharedKey(String presharedKey) {
         this.presharedKey = presharedKey;
+    }
+
+    public void setType(String type) {
+        this.type = type;
+    }
+
+    public void setPublicKey(String publicKey) {
+        this.publicKey = publicKey;
+    }
+
+    public void setPort(Integer port) {
+        this.port = port;
     }
 
     @Override

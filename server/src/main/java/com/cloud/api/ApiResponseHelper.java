@@ -379,6 +379,7 @@ import com.cloud.network.vpc.VpcGateway;
 import com.cloud.network.vpc.VpcOffering;
 import com.cloud.network.vpc.VpcVO;
 import com.cloud.network.vpc.dao.VpcOfferingDao;
+import com.cloud.network.vpn.RemoteAccessVpnService;
 import com.cloud.network.vpn.Site2SiteVpnManager;
 import com.cloud.offering.DiskOffering;
 import com.cloud.offering.NetworkOffering;
@@ -1971,6 +1972,8 @@ public class ApiResponseHelper implements ResponseGenerator, ResourceIdSupport {
         vpnResponse.setId(vpnUser.getUuid());
         vpnResponse.setUserName(vpnUser.getUsername());
         vpnResponse.setState(vpnUser.getState().toString());
+        vpnResponse.setPublicKey(vpnUser.getPublicKey());
+        vpnResponse.setTunnelIndex(vpnUser.getTunnelIndex());
 
         populateOwner(vpnResponse, vpnUser);
 
@@ -1987,7 +1990,14 @@ public class ApiResponseHelper implements ResponseGenerator, ResourceIdSupport {
             vpnResponse.setPublicIp(ip.getAddress().addr());
         }
         vpnResponse.setIpRange(vpn.getIpRange());
-        vpnResponse.setPresharedKey(vpn.getIpsecPresharedKey());
+        vpnResponse.setType(vpn.getVpnType());
+        if (RemoteAccessVpn.TYPE_WIREGUARD.equals(vpn.getVpnType())) {
+            // the stored PSK is unused for WireGuard
+            vpnResponse.setPublicKey(vpn.getPublicKey());
+            vpnResponse.setPort(RemoteAccessVpnService.RemoteAccessVpnWireGuardPort.valueIn(vpn.getAccountId()));
+        } else {
+            vpnResponse.setPresharedKey(vpn.getIpsecPresharedKey());
+        }
         populateOwner(vpnResponse, vpn);
         vpnResponse.setState(vpn.getState().toString());
         vpnResponse.setId(vpn.getUuid());

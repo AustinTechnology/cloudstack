@@ -1115,6 +1115,67 @@ Each `vm_data[].content` is a plain UTF-8 string (same encoding as in `save-vm-d
 
 ---
 
+### `start-site2site-vpn` / `stop-site2site-vpn`
+
+**Called:** When a site-to-site VPN connection is created or reset (`start`), and when it is reset or deleted (`stop`),
+for a VPC whose VPC offering gives the **Vpn** service to this extension. The VPN gateway is the VPC's source NAT IP.
+
+**Purpose:** Bring the IPsec tunnel to the customer gateway up, or take it down.
+
+**Payload fields (`payload` object):** the VPC fields (`vpc_id`, `zone_id`, `vpc_cidr`, ...), the gateway's public IP
+fields (`public_ip`, `public_vlan`, `public_gateway`, `public_cidr`), and:
+
+| Field | Description |
+| --- | --- |
+| `vpn_connection_id` | UUID of the VPN connection. |
+| `passive` | `"true"` when the connection only answers (does not initiate). |
+| `customer_gateway_id` / `customer_gateway_name` | The customer gateway. |
+| `peer_address` | The peer's public IP or hostname. |
+| `peer_cidrs` | Comma-separated peer subnets. |
+| `ike_version` | `ike`, `ikev1` or `ikev2`, as stored by CloudStack. |
+| `ike_policy` / `esp_policy` | CloudStack's format, e.g. `aes128-sha1;modp1536` (encryption-hash, then `;` DH group; ESP without a group means no PFS). |
+| `ike_lifetime` / `esp_lifetime` | Seconds. |
+| `dpd`, `encap`, `split_connections` | Stringified booleans. |
+| `psk` | **The pre-shared key.** Keep it out of logs. |
+
+Payload files are created readable only by the management server's user.
+
+**Exit 0:** the connection is up (start) or removed (stop). Non-zero marks the connection `Error`.
+
+---
+
+### `start-remote-access-vpn` / `stop-remote-access-vpn` / `apply-vpn-users`
+
+**Called:** when a remote access VPN is enabled or disabled on a VPC whose VPC offering gives the **Vpn** service
+to this extension, and whenever the account's VPN users change (`apply-vpn-users`). The VPN server is the VPC's
+source NAT IP. For VPNs it does not provide, the element answers "not mine", so CloudStack asks the next provider.
+
+**VPN type:** `wireguard` when the extension's `Vpn` capability lists it in `VpnTypes`
+(e.g. `{"Vpn": {"VpnTypes": "s2svpn,wireguard"}}`), otherwise `l2tpipsec`.
+
+**Payload fields (`payload` object):** the VPC fields, the server's public IP fields (`public_ip`, ...), and:
+
+| Field | Description |
+| --- | --- |
+| `vpn_id` | UUID of the remote access VPN. |
+| `vpn_type` | `wireguard` or `l2tpipsec`. |
+| `local_ip` | The server's tunnel address (first address of the client range). |
+| `ip_range` | The client range, e.g. `10.1.2.2-10.1.2.8`. |
+| `port` | WireGuard only: UDP listen port (`remote.access.vpn.wireguard.port`, default 51820). |
+| `psk` | L2TP/IPsec only: the pre-shared key. Keep it out of logs. |
+| `users` | The complete list of users the VPN should have (revoked users are left out). WireGuard: `username`, `public_key`, `address` (the user's tunnel address, the same in every VPN of the account). L2TP/IPsec: `username`, `password`. |
+
+`stop-remote-access-vpn` sends an empty `users` list.
+
+**Output:** for a WireGuard `start-remote-access-vpn`, print JSON with the server's public key:
+`{"status": "success", "public_key": "<base64>"}`. The extension generates and keeps the server's private key;
+CloudStack never has it. Users get their client configuration from `getVpnUserConfig` (without their private key,
+which is generated on the client).
+
+**Exit 0:** done. Non-zero fails the operation (for `apply-vpn-users`, the changed users are not activated).
+
+---
+
 ### `custom-action`
 
 **Called:** Via the `runNetworkCustomAction` API.
@@ -1167,6 +1228,8 @@ Hook scripts should parse the payload file directly.
 | **Firewall** | `apply-fw-rules` |
 | **Lb** | `apply-lb-rules` |
 | **NetworkACL** | `apply-network-acl` |
+| **Vpn** (`VpnTypes` includes `s2svpn`) | `start-site2site-vpn`, `stop-site2site-vpn` |
+| **Vpn** (remote access) | `start-remote-access-vpn`, `stop-remote-access-vpn`, `apply-vpn-users` |
 | **Dhcp** | `add-dhcp-entry`, `remove-dhcp-entry`, `config-dhcp-subnet`, `remove-dhcp-subnet`, `set-dhcp-options` |
 | **Dns** | `add-dns-entry`, `config-dns-subnet`, `remove-dns-subnet` |
 | **UserData** | `save-vm-data`, `save-password`, `save-userdata`, `save-sshkey`, `save-hypervisor-hostname` |
