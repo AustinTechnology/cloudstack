@@ -372,6 +372,9 @@ public class PbxManagerImpl extends ManagerBase implements PbxService, Configura
             if (StringUtils.isAnyBlank(vmId, name, domainId)) {
                 throw refuse("vmid, name and domainid are required for a new PBX");
             }
+            if (StringUtils.isBlank(activationCode) || StringUtils.isBlank(adminEmail)) {
+                throw refuse("A new PSE needs its Yeastar activation code and the administrator e-mail address");
+            }
             if (vmGateway.find(vmId) == null) {
                 throw refuse("VM not found: " + vmId);
             }
