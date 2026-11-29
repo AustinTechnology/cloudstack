@@ -101,6 +101,12 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
     @FunctionalInterface
     interface IdentitySource { ResolvedCredential open(UUID cluster) throws Exception; }
 
+    /** Inventory and plan probe the Hyper-V host; a job readback of a completed job runs the engine's cleanup preview (25 s in the lab). */
+    static long timeoutMillis(Object op) {
+        if ("inventory".equals(op) || "plan".equals(op)) { return 150000L; }
+        return "job".equals(op) ? 60000L : 20000L;
+    }
+
     Map<String, Object> exchange(NodeTarget target, Map<String, Object> request, IdentitySource identitySource) throws IOException {
         if (!COMMAND.equals(target.fixedCommand()) || !Integer.valueOf(1).equals(request.get("version"))
                 || !Set.of("capabilities", "inventory", "targets", "plan", "jobs", "job", "decide", "archive", "restore").contains(request.get("op"))) {
@@ -145,7 +151,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
                     channel.setErr(OutputStream.nullOutputStream());
                     channel.setIn(new ByteArrayInputStream(wire));
                     channel.open().verify(5000);
-                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), Set.of("inventory", "plan").contains(request.get("op")) ? 150000L : 20000L).contains(ClientChannelEvent.CLOSED)) { throw new IOException(); }
+                    if (!channel.waitFor(Set.of(ClientChannelEvent.CLOSED), timeoutMillis(request.get("op"))).contains(ClientChannelEvent.CLOSED)) { throw new IOException(); }
                     if (!Integer.valueOf(0).equals(channel.getExitStatus())) { throw refusal(response.toByteArray()); }
                     Map<String, Object> result = JSON.readValue(response.toByteArray(), new TypeReference<Map<String, Object>>() { });
                     if (!Integer.valueOf(1).equals(result.get("version")) || !Boolean.TRUE.equals(result.get("ok"))
