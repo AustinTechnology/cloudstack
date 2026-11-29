@@ -1,0 +1,21 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "data": [
+  {
+   "text": "AX83H",
+   "value": "AX83H",
+   "type": "Deskphone"
+  },
+  {
+   "text": "CP920",
+   "value": "CP920",
+   "type": "Conferencephone"
+  },
+  {
+   "text": "SIP-T46U",
+   "value": "SIP-T46U",
+   "type": "Deskphone"
+  }
+ ]
+}
