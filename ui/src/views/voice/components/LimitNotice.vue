@@ -30,7 +30,8 @@ import store from '@/store'
 import { listOf } from '../util'
 
 // "3 of 5 trunks" next to the create buttons (DESIGN 5.3). Always asks for one domain (listVoiceLimits domainid): the one the page passes, else the
-// caller's own. An admin sees the panel only once a domain is chosen (the page's Domain filter), labelled with that domain's name. Emits `state` with
+// caller's own. A root admin (who has no domain of their own to speak of) sees the panel only once a domain is chosen (the page's Domain filter),
+// labelled with that domain's name; a Domain Admin and a user see their own domain. Emits `state` with
 // { full: true|false } for the first resource so a page can disable its Create button with the reason.
 export default {
   name: 'VoiceLimitNotice',
@@ -41,7 +42,7 @@ export default {
   },
   computed: {
     user () { return store.getters.userInfo || {} },
-    admin () { return ['Admin', 'DomainAdmin'].includes(this.user.roletype) },
+    admin () { return this.user.roletype === 'Admin' },
     target () { return this.domainid || (this.admin ? null : this.user.domainid) || null },
     shown () { return this.target ? this.rows.filter(r => this.resources.includes(r.type)) : [] },
     label () {
