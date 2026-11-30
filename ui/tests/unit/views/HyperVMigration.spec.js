@@ -61,3 +61,23 @@ test('decision defaults to No and is hidden when the revision changes', async ()
   expect(vm.decision).toBeNull()
   expect(vm.decisionAnswer).toBeNull()
 })
+
+test('status colours: blue in progress, red failed, green completed, orange input required', () => {
+  const vm = component()
+  expect(['In Progress', 'Failed', 'Completed', 'Input Required'].map(vm.statusColor)).toEqual(['blue', 'red', 'green', 'orange'])
+})
+
+test('host dropdowns show host names and keep the UUID as the value', () => {
+  const vm = component()
+  vm.nodes = [{ id: 'access', pinnedHosts: [{ id: 'h-uuid', name: 'p3-hv03' }] }, { id: 'old', pinnedHostnames: ['h2'] }]
+  expect(vm.pinnedHostsOf('access')).toEqual([{ id: 'h-uuid', name: 'p3-hv03' }])
+  expect(vm.pinnedHostsOf('old')).toEqual([{ id: 'h2', name: 'h2' }])
+  expect(vm.pinnedHostsOf('none')).toEqual([])
+})
+
+test('storage choices carry pool and offering names', () => {
+  const vm = component()
+  vm.form = { tempStorage: 'tmp' }
+  vm.targetStorages = [{ uuid: 'p', name: 'P3-SSD-01', storageId: 'ssd1', tier: 'STANDARD_SSD', freeBytes: 10, offerings: [{ uuid: 'o', name: 'SSD 100G', custom: true }] }]
+  expect(vm.storageChoices({ storageTier: 'STANDARD_SSD', sizeBytes: 5 })).toEqual([{ id: 'p/o', storageId: 'ssd1', poolName: 'P3-SSD-01', offeringUuid: 'o', offeringName: 'SSD 100G' }])
+})

@@ -28,7 +28,11 @@
         <a-tab-pane key="nodes" tab="Node access">
           <a-space><a-button @click="loadNodes">Refresh</a-button><a-button @click="editNode(null)">Add node access</a-button></a-space>
           <a-table row-key="id" :data-source="nodes" :columns="nodeColumns" :pagination="false">
-            <template #bodyCell="{ column, record }"><a-space v-if="column.key === 'actions'"><a-button @click="testNode(record)">Test</a-button><a-button @click="editNode(record)">Edit</a-button><a-button danger @click="removeNode(record)">Remove</a-button></a-space></template>
+            <template #bodyCell="{ column, record }">
+              <a-space v-if="column.key === 'actions'"><a-button @click="testNode(record)">Test</a-button><a-button @click="editNode(record)">Edit</a-button><a-button danger @click="removeNode(record)">Remove</a-button></a-space>
+              <a-space v-else-if="column.key === 'pinned'" wrap><IdName v-for="host in record.pinnedHosts || []" :key="host.id" :name="host.name" :id="host.id" /></a-space>
+              <IdName v-else-if="column.key === 'cluster'" :name="record.name" :id="record.clusterUuid" />
+            </template>
           </a-table>
           <a-modal v-model:visible="nodeOpen" title="Set up access to the target nodes" ok-text="Save" @ok="saveNode">
             <p>Use a dedicated public key for this cluster. Put its private key in OpenBao under the cluster UUID. Never paste a private key here.</p>
@@ -47,13 +51,14 @@
               <a-select-option v-for="item in sources" :key="item.id" :value="item.id">{{ item.name }}</a-select-option>
             </a-select>
             <a-select v-model:value="inventoryNode" placeholder="Target cluster" style="min-width: 180px" @change="inventoryHost = undefined; candidates = []"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select>
-            <a-select v-model:value="inventoryHost" placeholder="Pinned host" style="min-width: 180px" @change="candidates = []"><a-select-option v-for="host in inventoryHosts" :key="host" :value="host">{{ host }}</a-select-option></a-select>
+            <a-select v-model:value="inventoryHost" placeholder="Pinned host" style="min-width: 180px" @change="candidates = []"><a-select-option v-for="host in inventoryHosts" :key="host.id" :value="host.id" :title="host.id">{{ host.name }}</a-select-option></a-select>
             <a-button :disabled="!sourceId || !inventoryHost" @click="loadCandidates">Inventory</a-button>
           </a-space>
           <a-table row-key="sourceGuid" :data-source="candidates" :columns="candidateColumns" :pagination="false">
             <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'eligibility'"><a-tag :color="record.eligible ? 'green' : 'red'">{{ record.eligible ? 'Eligible' : 'Blocked' }}</a-tag><div v-for="reason in record.blockers" :key="reason">{{ reason }}</div><div v-for="warning in record.warnings" :key="warning">{{ warning }}</div></template>
-              <template v-else-if="column.key === 'cloudstack'"><span v-if="record.inCloudStack">Managed · {{ record.owner || record.cloudStackVmId }}</span><span v-else>Unmanaged</span></template>
+              <IdName v-if="column.key === 'vm'" :name="record.name" :id="record.sourceGuid" />
+              <template v-else-if="column.key === 'eligibility'"><a-tag :color="record.eligible ? 'green' : 'red'">{{ record.eligible ? 'Eligible' : 'Blocked' }}</a-tag><div v-for="reason in record.blockers" :key="reason">{{ reason }}</div><div v-for="warning in record.warnings" :key="warning">{{ warning }}</div></template>
+              <template v-else-if="column.key === 'cloudstack'"><span v-if="record.inCloudStack">Managed · <IdName :name="record.cloudStackVmName || record.owner" :id="record.cloudStackVmId" /> · {{ record.owner }}<span v-if="record.serviceOfferingName"> · <IdName :name="record.serviceOfferingName" :id="record.serviceOfferingUuid" /></span></span><span v-else>Unmanaged</span></template>
               <template v-else-if="column.key === 'action'"><a-button type="primary" :disabled="!record.eligible" @click="beginPlan(record)">Plan migration</a-button></template>
             </template>
           </a-table>
@@ -62,7 +67,12 @@
           <a-space><a-checkbox v-model:checked="includeArchived" @change="loadJobs">Show archived</a-checkbox><a-button @click="loadJobs">Refresh</a-button></a-space>
           <a-table row-key="id" :data-source="jobs" :columns="jobColumns" :pagination="false" @row-click="(_, row) => openJob(row)">
             <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'open'"><a-button @click="openJob(record)">Details / History</a-button></template>
+              <a-tag v-if="column.key === 'status'" :color="statusColor(record.status)">{{ record.status }}</a-tag>
+              <IdName v-else-if="column.key === 'vm'" :name="record.sourceVmName" :id="record.sourceGuid" />
+              <IdName v-else-if="column.key === 'host'" :name="record.targetNodeName" :id="record.targetNode" />
+              <IdName v-else-if="column.key === 'cluster'" :name="record.targetClusterName" :id="record.targetClusterId" />
+              <IdName v-else-if="column.key === 'job'" :name="record.id.slice(0, 8)" :id="record.id" />
+              <template v-else-if="column.key === 'open'"><a-button @click="openJob(record)">Details / History</a-button></template>
             </template>
           </a-table>
         </a-tab-pane>
@@ -83,10 +93,10 @@ ok-text="Review plan"
       <template v-if="wizardStep === 0">
         <p>Source: {{ sources.find(item => item.id === sourceId)?.name }}. Only the saved hosts can receive its credentials.</p>
         <a-form-item label="Target cluster"><a-select v-model:value="form.nodeAccessId" @change="resetTarget"><a-select-option v-for="n in nodes" :key="n.id" :value="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
-        <a-form-item label="Pinned target node"><a-select v-model:value="form.targetNode" @change="loadTargets"><a-select-option v-for="n in targetNodes" :key="n" :value="n">{{ n }}</a-select-option></a-select></a-form-item>
+        <a-form-item label="Pinned target node"><a-select v-model:value="form.targetNode" @change="loadTargets"><a-select-option v-for="n in wizardHosts" :key="n.id" :value="n.id" :title="n.id">{{ n.name }}</a-select-option></a-select></a-form-item>
       </template>
       <template v-else-if="wizardStep === 1">
-        <p>{{ selectedCandidate.name }} · {{ selectedCandidate.sourceGuid }}</p>
+        <p>{{ selectedCandidate.name }} <small>({{ selectedCandidate.sourceGuid }})</small></p>
         <p v-if="selectedCandidate.inCloudStack">Keep the existing record and owner: {{ selectedCandidate.owner }}.</p>
         <template v-else>
           <a-form-item label="Owner account UUID"><a-input v-model:value="form.owner" /></a-form-item>
@@ -99,8 +109,8 @@ ok-text="Review plan"
       </template>
       <template v-else-if="wizardStep === 3">
         <div v-for="disk in form.disks" :key="disk.sourceDiskId" class="disk-row">
-          <span>{{ disk.sourceDiskId }} · {{ disk.path }} · {{ disk.identity }} · {{ disk.sizeBytes }} bytes</span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
-          <a-select v-model:value="disk.choice" placeholder="Choose pool and offering"><a-select-option v-for="choice in storageChoices(disk)" :key="choice.id" :value="choice.id">{{ choice.storageId }} · {{ choice.offeringUuid }}</a-select-option></a-select>
+          <span>{{ disk.sourceDiskId }} · {{ disk.path }} · {{ disk.identity }} · {{ disk.sizeBytes }} bytes<span v-if="disk.poolName"> · source pool {{ disk.poolName }}</span></span><span>{{ disk.storageTier || 'Blocked: no single source tier' }}</span>
+          <a-select v-model:value="disk.choice" placeholder="Choose pool and offering"><a-select-option v-for="choice in storageChoices(disk)" :key="choice.id" :value="choice.id">{{ choice.poolName }} ({{ choice.storageId }}) · {{ choice.offeringName }}</a-select-option></a-select>
         </div>
         <a-checkbox v-model:checked="form.pathsConfirmed">I checked each disk path and its destination.</a-checkbox>
       </template>
@@ -121,6 +131,7 @@ ok-text="Review plan"
           <span>{{ nic.mac }} · {{ nic.ip }} · VLAN {{ nic.vlan }}</span>
           <span>Proxmox bridge: vmbr2 (MAC and VLAN are kept)</span>
           <a-input v-if="!selectedCandidate.inCloudStack" v-model:value="nic.networkUuid" placeholder="CloudStack network UUID" />
+          <span v-else-if="nic.networkName">CloudStack network: <IdName :name="nic.networkName" :id="nic.networkUuid" /></span>
         </div>
         <a-checkbox v-model:checked="form.qgaEnabled">Use the Windows guest agent for boot checks.</a-checkbox>
         <a-checkbox v-model:checked="form.restoreIp" :disabled="!form.qgaEnabled">Review the old IP settings after boot. Restart is a separate decision.</a-checkbox>
@@ -132,12 +143,19 @@ ok-text="Review plan"
       </template>
       <template v-else>
         <a-descriptions bordered size="small" :column="2">
-          <a-descriptions-item label="Source VM">{{ selectedCandidate?.name }} ({{ selectedCandidate?.sourceGuid }})</a-descriptions-item>
+          <a-descriptions-item label="Source VM"><IdName :name="selectedCandidate?.name" :id="selectedCandidate?.sourceGuid" /> on {{ sources.find(item => item.id === sourceId)?.name }}</a-descriptions-item>
           <a-descriptions-item label="CloudStack state">{{ selectedCandidate?.inCloudStack ? `Managed · ${selectedCandidate.owner}` : 'Unmanaged; adoption required' }}</a-descriptions-item>
-          <a-descriptions-item label="Target">{{ form.targetNode }} / VMID {{ form.targetVmid }}</a-descriptions-item>
+          <a-descriptions-item label="Target"><IdName :name="reviewName(form.targetNode)" :id="form.targetNode" /> · <IdName :name="nodes.find(n => n.id === form.nodeAccessId)?.name" :id="nodes.find(n => n.id === form.nodeAccessId)?.clusterUuid" /> / VMID {{ form.targetVmid }}</a-descriptions-item>
+          <a-descriptions-item v-if="planResult?.review?.owner" label="Owner / offering"><IdName :name="reviewName(planResult.review.owner)" :id="planResult.review.owner" /> · <IdName :name="reviewName(planResult.review.serviceOffering)" :id="planResult.review.serviceOffering" /></a-descriptions-item>
+          <a-descriptions-item v-if="(planResult?.review?.nics || []).length" label="Networks"><span v-for="nic in planResult.review.nics" :key="nic.mac" style="margin-right: 8px"><IdName :name="reviewName(nic.networkUuid)" :id="nic.networkUuid" /></span></a-descriptions-item>
           <a-descriptions-item label="Sizing">{{ form.cpu }} vCPU · {{ form.memoryMiB }} MiB · Cascadelake-Server-v5</a-descriptions-item>
         </a-descriptions>
-        <a-table row-key="sourceDiskId" :data-source="planResult?.review?.disks || []" :columns="diskReviewColumns" :pagination="false" />
+        <a-table row-key="sourceDiskId" :data-source="planResult?.review?.disks || []" :columns="diskReviewColumns" :pagination="false">
+          <template #bodyCell="{ column, record }">
+            <IdName v-if="column.key === 'pool'" :name="reviewName(record.poolUuid) || record.destinationStorage" :id="record.poolUuid" />
+            <IdName v-else-if="column.key === 'offering'" :name="reviewName(record.offeringUuid)" :id="record.offeringUuid" />
+          </template>
+        </a-table>
         <a-alert v-for="warning in planResult?.review?.warnings || []" :key="warning" type="warning" show-icon :message="warning" />
         <p v-if="planResult?.digest">The engine checked this plan without creating a job. Creating it saves a record; it does not prepare or start the VM.</p>
       </template>
@@ -152,9 +170,10 @@ ok-text="Review plan"
     <a-drawer v-model:visible="jobOpen" :title="`Migration job ${activeJob?.id || ''}`" width="720">
       <template v-if="activeJob">
         <a-descriptions bordered size="small" :column="1">
+          <a-descriptions-item label="Status"><a-tag :color="statusColor(activeJob.status)">{{ activeJob.status }}</a-tag></a-descriptions-item>
           <a-descriptions-item label="Phase">{{ activeJob.phaseLabel || activeJob.phase }}</a-descriptions-item>
-          <a-descriptions-item label="Source">{{ activeJob.sourceName }} · {{ activeJob.sourceGuid }}</a-descriptions-item>
-          <a-descriptions-item label="Target">{{ activeJob.targetNode }} / VMID {{ activeJob.targetVmid }}</a-descriptions-item>
+          <a-descriptions-item label="Source"><IdName :name="activeJob.sourceVmName" :id="activeJob.sourceGuid" /> on {{ activeJob.sourceName }}</a-descriptions-item>
+          <a-descriptions-item label="Target"><IdName :name="activeJob.targetNodeName" :id="activeJob.targetNode" /> · <IdName :name="activeJob.targetClusterName" :id="activeJob.targetClusterId" /> / VMID {{ activeJob.targetVmid }}</a-descriptions-item>
           <a-descriptions-item label="Revision">{{ activeJob.revision }}</a-descriptions-item>
         </a-descriptions>
         <a-alert v-if="activeJob.pendingDecision" type="warning" show-icon :message="decision?.explanation || `Decision required: ${activeJob.pendingDecision}`" />
@@ -187,10 +206,26 @@ ok-text="Review plan"
 </template>
 
 <script>
+import { h, resolveComponent } from 'vue'
 import { callAPI } from '@/api'
+
+// A resource shown by name; the UUID is in the tooltip and a click copies it.
+const IdName = {
+  name: 'IdName',
+  props: { name: { type: String, default: undefined }, id: { type: String, default: undefined } },
+  methods: {
+    copy () { if (this.id && navigator.clipboard) navigator.clipboard.writeText(this.id) }
+  },
+  render () {
+    const label = this.name || this.id || ''
+    if (!this.id) return h('span', label)
+    return h(resolveComponent('a-tooltip'), { title: `${this.id} (click to copy)` }, () => h('span', { style: 'cursor: copy', onClick: this.copy }, label))
+  }
+}
 
 export default {
   name: 'HyperVMigration',
+  components: { IdName },
   data () {
     return {
       loading: false,
@@ -229,15 +264,16 @@ export default {
       targetBridges: [],
       form: { nodeAccessId: undefined, targetNode: undefined, targetVmid: undefined, cpu: undefined, memoryMiB: undefined, cpuType: 'host', balloonMiB: 0, disks: [], nics: [], qgaEnabled: true, restoreIp: false, restartGuest: false },
       sourceColumns: [{ title: 'Source', dataIndex: 'name' }, { title: 'Seeds', key: 'seeds', customRender: ({ record }) => (record.seedHosts || []).join(', ') }, { title: 'Transport', dataIndex: 'transport' }, { title: 'TLS verified', dataIndex: 'tlsVerify' }, { title: 'Trust profile', dataIndex: 'trustProfile' }, { title: 'ID for vault setup', dataIndex: 'id' }, { title: 'Actions', key: 'actions' }],
-      nodeColumns: [{ title: 'Target cluster', dataIndex: 'name' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned', customRender: ({ record }) => (record.pinnedHostnames || []).join(', ') }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
-      candidateColumns: [{ title: 'VM', dataIndex: 'name' }, { title: 'Source GUID', dataIndex: 'sourceGuid' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
-      jobColumns: [{ title: 'Created job', dataIndex: 'id' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target', dataIndex: 'targetNode' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Worker', dataIndex: 'workerStatus' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
+      nodeColumns: [{ title: 'Target cluster', key: 'cluster' }, { title: 'SSH user', dataIndex: 'sshUser' }, { title: 'Engine SHA-256', dataIndex: 'engineSha256' }, { title: 'Pinned hosts', key: 'pinned' }, { title: 'Public key', dataIndex: 'publicKey' }, { title: 'authorized_keys line', dataIndex: 'authorizedKeysLine' }, { title: 'Readiness', dataIndex: 'readiness' }, { title: 'Actions', key: 'actions' }],
+      candidateColumns: [{ title: 'Hyper-V VM', key: 'vm' }, { title: 'CPU', dataIndex: 'cpu' }, { title: 'Memory', dataIndex: 'memoryBytes' }, { title: 'CloudStack record', key: 'cloudstack' }, { title: 'Eligibility / blockers', key: 'eligibility' }, { title: 'Action', key: 'action' }],
+      jobColumns: [{ title: 'Status', key: 'status' }, { title: 'Hyper-V VM', key: 'vm' }, { title: 'Source', dataIndex: 'sourceName' }, { title: 'Target host', key: 'host' }, { title: 'Target cluster', key: 'cluster' }, { title: 'Phase', dataIndex: 'phase' }, { title: 'Job', key: 'job' }, { title: 'Worker', dataIndex: 'workerStatus' }, { title: 'Decision', dataIndex: 'pendingDecision' }, { title: 'Actions', key: 'open' }],
       adapterColumns: [{ title: 'Adapter', dataIndex: 'kind' }, { title: 'ID', dataIndex: 'guid' }, { title: 'MAC', dataIndex: 'mac' }, { title: 'IPv4 addresses', dataIndex: 'addresses' }],
-      diskReviewColumns: [{ title: 'Disk', dataIndex: 'sourceDiskId' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', dataIndex: 'destinationStorage' }, { title: 'Size', dataIndex: 'sizeBytes' }]
+      diskReviewColumns: [{ title: 'Disk', dataIndex: 'sourceDiskId' }, { title: 'Tier', dataIndex: 'storageTier' }, { title: 'Target pool', key: 'pool' }, { title: 'Disk offering', key: 'offering' }, { title: 'Size', dataIndex: 'sizeBytes' }]
     }
   },
   computed: {
-    inventoryHosts () { return this.nodes.find(n => n.id === this.inventoryNode)?.pinnedHostnames || [] },
+    inventoryHosts () { return this.pinnedHostsOf(this.inventoryNode) },
+    wizardHosts () { return this.pinnedHostsOf(this.form.nodeAccessId) },
     stepHelp () { return ['Which saved source and target node are you using?', 'Check the VM identity before choosing storage.', 'The VM reads its original disks over SMB. Until the final copy, all new writes land here.', 'Check each source path. Only a verified pool and offering in the same tier can be selected.', 'If you are unsure whether a VirtIO driver is installed, leave it off.', 'How much CPU and memory should the VM have?', 'Check where each adapter connects and how the guest will get its address.', 'Choose an unused VM number. The resource pool is optional.', 'Review the dry run. Creating a job does not start cutover.'][this.wizardStep] },
     canCreateJob () { return Boolean(this.planResult?.digest) && this.form.disks.length > 0 && this.form.disks.every(d => d.storageTier && d.choice) && this.form.nics.every(n => n.targetBridge) }
   },
@@ -279,11 +315,14 @@ export default {
     },
     async loadJobs () { await this.run(async () => { const r = await this.api('listHyperVMigrationJobs', { includearchived: this.includeArchived }); this.jobs = (r.job || []) }) },
     async loadTab () { if (this.tab === 'sources') await this.loadSources(); if (this.tab === 'nodes') await this.loadNodes(); if (this.tab === 'jobs') await this.loadJobs() },
+    statusColor (status) { return { 'In Progress': 'blue', Failed: 'red', Completed: 'green', 'Input Required': 'orange' }[status] },
+    reviewName (id) { return this.planResult?.names?.[id] || (id === this.form.targetNode ? this.pinnedHostsOf(this.form.nodeAccessId).find(h => h.id === id)?.name : undefined) },
+    pinnedHostsOf (accessId) { const n = this.nodes.find(item => item.id === accessId); return n?.pinnedHosts || (n?.pinnedHostnames || []).map(id => ({ id, name: id })) },
     resetTarget () { this.form.targetNode = undefined; this.form.targetVmid = undefined; this.planResult = null; this.temporaryStorage = []; this.form.tempStorage = undefined; for (const d of this.form.disks) d.choice = undefined; this.targetNodes = this.nodes.find(n => n.id === this.form.nodeAccessId)?.pinnedHostnames || []; this.targetStorages = []; this.targetBridges = [] },
     async loadTargets () { const nodeaccessid = this.form.nodeAccessId; const hostid = this.form.targetNode; this.form.tempStorage = undefined; this.targetStorages = []; this.temporaryStorage = []; this.planResult = null; for (const d of this.form.disks) d.choice = undefined; const r = await this.api('listHyperVMigrationTargets', { nodeaccessid, hostid }); if (nodeaccessid !== this.form.nodeAccessId || hostid !== this.form.targetNode) return; const data = r.target || r; this.form.targetVmid = data.recommendedVmid; this.temporaryStorage = data.temporaryStorage || []; this.targetStorages = data.storages || []; this.targetBridges = data.bridges || [] },
     storageChoices (disk) {
       return this.targetStorages.filter(pool => pool.tier === disk.storageTier && pool.storageId !== this.form.tempStorage && pool.freeBytes >= disk.sizeBytes)
-        .flatMap(pool => (pool.offerings || []).filter(o => o.custom || o.bytes === disk.sizeBytes).map(o => ({ id: `${pool.uuid}/${o.uuid}`, storageId: pool.storageId, offeringUuid: o.uuid })))
+        .flatMap(pool => (pool.offerings || []).filter(o => o.custom || o.bytes === disk.sizeBytes).map(o => ({ id: `${pool.uuid}/${o.uuid}`, storageId: pool.storageId, poolName: pool.name || pool.storageId, offeringUuid: o.uuid, offeringName: o.name || o.uuid })))
     },
     beginPlan (candidate) { this.selectedCandidate = candidate; this.wizardStep = 0; this.planResult = null; this.form = { targetName: candidate.name, nodeAccessId: this.inventoryNode, qgaEnabled: false, restoreIp: false, storageVirtio: false, networkVirtio: false, windowsReady: false, pathsConfirmed: false, balloon: false, sourceId: this.sourceId, sourceGuid: candidate.sourceGuid, cpu: candidate.cpu, memoryMiB: Math.ceil((candidate.memoryBytes || 0) / 1048576), disks: (candidate.disks || []).map(d => ({ ...d, storageTier: d.storageTier || null, targetStorage: null })), nics: (candidate.nics || []).map(n => ({ ...n })) }; this.resetTarget(); this.planOpen = true },
     async nextStep () { if (this.wizardStep === 0 && !this.form.targetNode) return; if (this.wizardStep === 7) { await this.reviewPlan(); return }; this.wizardStep++ },

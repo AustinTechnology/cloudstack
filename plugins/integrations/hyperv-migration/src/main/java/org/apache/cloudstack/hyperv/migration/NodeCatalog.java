@@ -116,6 +116,11 @@ public class NodeCatalog implements PluggableService {
                     n.readiness = "Not tested"; result.add(n);
                 }
             }
+            Map<String, String> hostNames = NameResolver.resolve(conn, result.stream().flatMap(n -> n.pinnedHostnames.stream()).collect(java.util.stream.Collectors.toList()));
+            for (NodeResponse n : result) {
+                n.pinnedHosts = new ArrayList<>();
+                for (String h : n.pinnedHostnames) { n.pinnedHosts.add(Map.of("id", h, "name", hostNames.getOrDefault(h, h))); }
+            }
         } catch (SQLException e) { throw new IllegalStateException("Cannot list node access"); }
         return result;
     }

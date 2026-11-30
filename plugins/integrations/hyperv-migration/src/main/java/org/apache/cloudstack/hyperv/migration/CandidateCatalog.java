@@ -121,11 +121,28 @@ public class CandidateCatalog implements PluggableService {
                     LOG.info("Hyper-V migration inventory: status={} vms={} nodes={} failures={} engineMs={}", data.get("status"), vms.size(), data.get("nodes"), data.get("failures"), System.currentTimeMillis() - t0);
                     try (Connection c = JobCatalog.db()) {
                         for (Object vm : vms) { rows.add(join(c, saved, (Map<?, ?>) vm, lost)); }
+                        addNames(c, rows);
                     } catch (SQLException e) { throw new IllegalStateException(e); }
                 });
             }
             for (CandidateResponse r : rows) { LOG.info("Hyper-V migration inventory row: eligible={} managed={} blockers={}", r.eligible, r.inCloudStack, r.blockers); }
             return rows;
+        }
+    }
+
+    /** Names for the UUIDs the rows carry; the UUIDs stay in the rows. */
+    static void addNames(Connection c, List<CandidateResponse> rows) throws SQLException {
+        List<String> ids = new ArrayList<>();
+        for (CandidateResponse r : rows) {
+            ids.add(r.serviceOfferingUuid); ids.add(r.cloudStackVmId);
+            for (Map<String, Object> d : r.disks) { ids.add((String) d.get("sourcePoolUuid")); }
+            for (Map<String, Object> n : r.nics) { ids.add((String) n.get("networkUuid")); }
+        }
+        Map<String, String> names = NameResolver.resolve(c, ids);
+        for (CandidateResponse r : rows) {
+            r.serviceOfferingName = names.get(r.serviceOfferingUuid); r.cloudStackVmName = names.get(r.cloudStackVmId);
+            for (Map<String, Object> d : r.disks) { if (names.containsKey(d.get("sourcePoolUuid"))) { d.put("poolName", names.get(d.get("sourcePoolUuid"))); } }
+            for (Map<String, Object> n : r.nics) { if (names.containsKey(n.get("networkUuid"))) { n.put("networkName", names.get(n.get("networkUuid"))); } }
         }
     }
 

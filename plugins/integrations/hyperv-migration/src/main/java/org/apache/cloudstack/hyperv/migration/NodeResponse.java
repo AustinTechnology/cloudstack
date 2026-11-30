@@ -27,6 +27,7 @@ public class NodeResponse extends BaseResponse {
     @SerializedName("sshUser") @Param(description = "SSH user") String sshUser;
     @SerializedName("engineSha256") @Param(description = "Expected engine SHA-256") String engineSha256;
     @SerializedName("pinnedHostnames") @Param(description = "Enrolled CloudStack host UUIDs") List<String> pinnedHostnames;
+    @SerializedName("pinnedHosts") @Param(description = "Enrolled CloudStack hosts (id and name)") List<java.util.Map<String, String>> pinnedHosts;
     @SerializedName("publicKey") @Param(description = "Migration public key") String publicKey;
     @SerializedName("authorizedKeysLine") @Param(description = "Restricted key entry") String authorizedKeysLine;
     @SerializedName("tested") @Param(description = "Current verification result") boolean tested;
