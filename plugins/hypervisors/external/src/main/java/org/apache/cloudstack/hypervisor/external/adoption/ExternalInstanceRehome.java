@@ -224,7 +224,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
     private static final class Plan {
         VMInstanceVO vm;
         HostVO target;
-        String targetCluster, targetNode, oldCluster, oldVmid, oldClaimId, oldGeneration;
+        String targetCluster, targetNode, oldCluster, recordedCluster, oldVmid, oldClaimId, oldGeneration;
         ExternalVmConfiguration snapshot;
         List<VolumePlan> volumes = new ArrayList<>();
         Account owner;
@@ -255,10 +255,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
         }
         plan.vm = vm;
         plan.oldVmid = alias(vm.getId(), "proxmox_vmid");
-        plan.oldCluster = alias(vm.getId(), "proxmox_cluster");
-        if (plan.oldVmid == null || plan.oldCluster == null) {
-            throw refuse("the VM has no provider identity details");
-        }
+        plan.recordedCluster = alias(vm.getId(), "proxmox_cluster");
         plan.oldClaimId = alias(vm.getId(), "adopt_claim_id");
         plan.oldGeneration = alias(vm.getId(), "adopt_claim_generation");
         if (plan.oldClaimId != null && (plan.oldGeneration == null || registry().idleStamp(vm.getUuid()) == null)) {
@@ -267,6 +264,13 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
 
         Long sourceHostId = vm.getHostId() != null ? vm.getHostId() : vm.getLastHostId();
         HostVO source = sourceHostId == null ? null : hostDao.findById(sourceHostId);
+        // A guest the extension deployed itself records only proxmox_vmid; adoption also records proxmox_cluster.
+        // Without an adoption claim, its provider cluster is that of the External host it runs on.
+        plan.oldCluster = plan.recordedCluster != null || plan.oldClaimId != null || source == null
+                ? plan.recordedCluster : hostDetails(source).get("proxmox_cluster");
+        if (plan.oldVmid == null || plan.oldCluster == null) {
+            throw refuse("the VM has no provider identity details");
+        }
         if (source == null || source.getHypervisorType() != HypervisorType.External || source.getClusterId() == null
                 || !plan.oldCluster.equals(hostDetails(source).get("proxmox_cluster"))) {
             throw refuse("the VM's current host is not in its recorded provider cluster");
@@ -619,7 +623,7 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
         holds.lockHeldForRehome(request.vmId, request.vmUuid, request.jobUuid);
         VMInstanceVO vm = vmDao.lockRow(request.vmId, true);
         if (vm == null || !vm.getUuid().equals(request.vmUuid) || vm.getState() != plan.vm.getState()
-                || !plan.oldVmid.equals(alias(vm.getId(), "proxmox_vmid")) || !plan.oldCluster.equals(alias(vm.getId(), "proxmox_cluster"))
+                || !plan.oldVmid.equals(alias(vm.getId(), "proxmox_vmid")) || !java.util.Objects.equals(plan.recordedCluster, alias(vm.getId(), "proxmox_cluster"))
                 || !java.util.Objects.equals(plan.oldClaimId, alias(vm.getId(), "adopt_claim_id"))) {
             throw refuse("the VM record changed since the plan was made");
         }
