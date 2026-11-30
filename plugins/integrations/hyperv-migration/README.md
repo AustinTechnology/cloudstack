@@ -30,3 +30,26 @@ Wired in the integration branch: before `prepare` (and re-checked before `start_
 ## Focused checks
 
 Run module Maven checks on the dedicated build host. After packaging, `src/test/run-plan-db-smoke.sh` runs the actual Java joins, placement, disk choice and claim transaction in a new MariaDB using a reduced synthetic CloudStack schema. It requires a private loopback-only network namespace, a non-root user, the built test classes, and `MYSQL_CONNECTOR_JAR`. The harness removes its database on exit. `target/synthetic-plan-args.json` contains only the generated synthetic arguments (no credentials), suitable for the engine fake-provider contract check.
+
+## Job status and names in the API
+
+`listHyperVMigrationJobs` returns `status`, one of exactly **In Progress**, **Failed**, **Completed**, **Input Required**, derived server-side in `JobStatus` from the job mirror. The `phase` column stays the detailed state (a rolled-back job shows `rolled_back` there and `Completed` as status). Rules apply top to bottom; the first match wins. "Idle" is the time since the mirror last changed.
+
+| # | Condition | Status |
+|---|---|---|
+| 1 | phase `CORRUPT` or `finalize_failed` (even if a retry decision is offered) | Failed |
+| 2 | phase `create_unconfirmed` (create reply lost) | In Progress for 2 min, then Failed |
+| 3 | an answer is in flight (`pending_record_op=decide`) | In Progress |
+| 4 | a decision awaits the operator (any decision: prepare, start_cutover, accept_boot, ip_restore, rollback, rollback_cancel, resume_worker, finalize_*, cleanup_ack, ack_finished ...) | Input Required |
+| 5 | worker `launching` or `running` | In Progress |
+| 6 | worker `lost` or `launch_failed`, no decision | Failed |
+| 7 | phase `cancelled` | Completed |
+| 8 | phase `completed` or `rolled_back`, `record_state` set (rehome / adoption / HA restore / hold release done), no decision left (cleanup acknowledged) | Completed |
+| 9 | phase `completed` or `rolled_back`, `record_state` still empty | In Progress; Failed after 10 min idle (the handover retries each poll) |
+| 10 | phase `rollback_requested`, no worker, no decision (unresolved rollback) | Failed |
+| 11 | any other phase with worker `stopped` and no decision | Failed |
+| 12 | any other phase (`planned`, `creating_target`, `target_created`, `shutdown_requested`, `source_off`, `overlays_ready`, `target_starting`, `boot_check`, `ready`, `finalizing`) with the worker `finished` or unknown and no decision | In Progress; Failed after 10 min idle |
+
+Archive and restore intents do not change the status. `JobStatusTest` covers every phase.
+
+Name fields (the UUIDs stay in the responses; the UI shows the name and keeps the UUID in a tooltip, click to copy): jobs `sourceVmName`, `targetNodeName`, `targetClusterId`, `targetClusterName`; node access `pinnedHosts` (`id`, `name`); targets `hostname` and per storage pool / disk offering `name`; candidates `serviceOfferingName`, `cloudStackVmName`, disk `poolName`, NIC `networkName`; dry-run plans `names` (UUID to name for owner, offering, template, networks, pools, host). `sourceVmName` is recorded when the job is created (`hvmig_job.source_vm_name`); older jobs fall back to the VM name in the saved plan.

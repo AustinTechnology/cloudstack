@@ -31,5 +31,10 @@ public class JobResponse extends BaseResponse {
     @SerializedName("archived") @Param(description = "Record archived") boolean archived;
     @SerializedName("workerStatus") @Param(description = "Worker status at last readback") String workerStatus;
     @SerializedName("requiresHold") @Param(description = "Pending decision needs a hold") boolean requiresHold;
+    @SerializedName("status") @Param(description = "Operator status: In Progress, Failed, Completed or Input Required") String status;
+    @SerializedName("sourceVmName") @Param(description = "Hyper-V VM name") String sourceVmName;
+    @SerializedName("targetNodeName") @Param(description = "Target CloudStack host name") String targetNodeName;
+    @SerializedName("targetClusterId") @Param(description = "Target cluster UUID") String targetClusterId;
+    @SerializedName("targetClusterName") @Param(description = "Target cluster name") String targetClusterName;
     public JobResponse() { setObjectName("job"); }
 }

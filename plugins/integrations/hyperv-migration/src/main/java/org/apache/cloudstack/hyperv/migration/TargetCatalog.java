@@ -39,7 +39,7 @@ public class TargetCatalog implements PluggableService {
             var caps = (Map<?, ?>) transport.request(target, Map.of("version", 1, "op", "capabilities"), vault).get("result");
             if (!target.engineSha256().equals(caps.get("artifact_sha256"))) { throw new IllegalStateException(); }
             var data = (Map<?, ?>) transport.request(target, Map.of("version", 1, "op", "targets"), vault).get("result");
-            TargetResponse out = new TargetResponse(); out.hostid = host; out.node = label(data.get("node"));
+            TargetResponse out = new TargetResponse(); out.hostid = host; out.hostname = NameResolver.resolve(c, List.of(host)).get(host); out.node = label(data.get("node"));
             out.recommendedVmid = (Integer) data.get("recommended_vmid"); out.bridges = new ArrayList<>(); out.temporaryStorage = new ArrayList<>(); out.storages = new ArrayList<>();
             for (Object item : (List<?>) data.get("bridges")) { var bridge = (Map<?, ?>) item; if (enabled(bridge.get("active"))) { out.bridges.add(label(bridge.get("name"))); } }
             for (Object item : (List<?>) data.get("storages")) {
@@ -63,7 +63,7 @@ public class TargetCatalog implements PluggableService {
     }
 
     private Map<String, Object> pool(Connection c, String access, String host, String storage, long providerFree) throws SQLException {
-        String sql = "SELECT p.id,p.uuid,p.capacity_bytes,p.used_bytes FROM hvmig_pool_binding b JOIN storage_pool p ON p.uuid=b.pool_uuid "
+        String sql = "SELECT p.id,p.uuid,p.capacity_bytes,p.used_bytes,p.name FROM hvmig_pool_binding b JOIN storage_pool p ON p.uuid=b.pool_uuid "
                 + "JOIN host h ON h.data_center_id=p.data_center_id JOIN cluster cl ON cl.id=h.cluster_id AND (p.cluster_id IS NULL OR p.cluster_id=cl.id) "
                 // External pools are zone scope (cluster_id is NULL); the cluster comes from the target host, reached through its host reference.
                 + "JOIN hvmig_node_access n ON n.cluster_uuid=cl.uuid AND n.uuid=b.node_access_uuid JOIN storage_pool_host_ref ph ON ph.host_id=h.id AND ph.pool_id=p.id "
@@ -75,7 +75,7 @@ public class TargetCatalog implements PluggableService {
                 long capacity = r.getLong(3), used = r.getLong(4); if (used < 0 || capacity <= used) { return null; }
                 StorageTier tier;
                 try { tier = poolTier(c, r.getLong(1)); } catch (IllegalArgumentException e) { return null; }
-                return Map.of("uuid", r.getString(2), "storageId", storage, "tier", tier.name(), "offerings", offerings(c, r.getLong(1), tier), "freeBytes", Math.min(providerFree, capacity - used));
+                return Map.of("uuid", r.getString(2), "name", String.valueOf(r.getString(5)), "storageId", storage, "tier", tier.name(), "offerings", offerings(c, r.getLong(1), tier), "freeBytes", Math.min(providerFree, capacity - used));
             }
         }
     }
@@ -91,12 +91,12 @@ public class TargetCatalog implements PluggableService {
             } }
         }
         List<Map<String,Object>> result=new ArrayList<>();
-        String sql="SELECT o.uuid,o.tags,o.disk_size,o.customized FROM disk_offering o WHERE o.removed IS NULL AND o.state='Active' AND o.display_offering=1 AND o.encrypt=0 AND o.compute_only=0 AND o.use_local_storage=0 AND o.tags IS NOT NULL AND NOT EXISTS (SELECT 1 FROM disk_offering_details d WHERE d.offering_id=o.id)";
+        String sql="SELECT o.uuid,o.tags,o.disk_size,o.customized,o.name FROM disk_offering o WHERE o.removed IS NULL AND o.state='Active' AND o.display_offering=1 AND o.encrypt=0 AND o.compute_only=0 AND o.use_local_storage=0 AND o.tags IS NOT NULL AND NOT EXISTS (SELECT 1 FROM disk_offering_details d WHERE d.offering_id=o.id)";
         try (var q=c.prepareStatement(sql); var r=q.executeQuery()) { while(r.next()) {
             List<Long> tags=new ArrayList<>(); for(String tag:r.getString(2).split(",",-1)) { tags.add(ids.get(tag.trim())); }
             if (tags.contains(null)) { continue; }
             try { if(StorageTierMatcher.tier(tags,tiers)!=tier) { continue; } } catch(IllegalArgumentException e) { continue; }
-            result.add(Map.of("uuid",r.getString(1),"custom",r.getBoolean(4),"bytes",r.getLong(3)));
+            result.add(Map.of("uuid",r.getString(1),"name",String.valueOf(r.getString(5)),"custom",r.getBoolean(4),"bytes",r.getLong(3)));
         } }
         return result;
     }

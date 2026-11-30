@@ -24,5 +24,6 @@ public class PlanResponse extends BaseResponse {
     @SerializedName("id") @Param(description="Plugin job UUID after creation") String id;
     @SerializedName("digest") @Param(description="Identity of the reviewed plan") String digest;
     @SerializedName("review") @Param(description="Validated plan choices") Map<String,Object> review;
+    @SerializedName("names") @Param(description="Display names for the UUIDs in the review") Map<String,String> names;
     public PlanResponse() { setObjectName("plan"); }
 }

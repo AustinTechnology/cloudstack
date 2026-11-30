@@ -21,6 +21,7 @@ import com.google.gson.annotations.SerializedName;
 
 public class TargetResponse extends BaseResponse {
     @SerializedName("hostid") @Param(description = "CloudStack host UUID") String hostid;
+    @SerializedName("hostname") @Param(description = "CloudStack host name") String hostname;
     @SerializedName("node") @Param(description = "Engine node name") String node;
     @SerializedName("recommendedVmid") @Param(description = "Next available VMID") Integer recommendedVmid;
     @SerializedName("bridges") @Param(description = "Active bridges") java.util.List<String> bridges;

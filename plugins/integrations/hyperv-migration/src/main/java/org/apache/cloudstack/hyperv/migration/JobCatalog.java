@@ -58,6 +58,7 @@ public class JobCatalog implements PluggableService {
             ensureColumn(c, "worker_status", "varchar(24) DEFAULT NULL");
             ensureColumn(c, "requires_hold", "tinyint(1) NOT NULL DEFAULT 0");
             ensureColumn(c, "record_state", "varchar(16) DEFAULT NULL");
+            ensureColumn(c, "source_vm_name", "varchar(128) DEFAULT NULL");
         } catch (Exception e) { throw new IllegalStateException("Migration schema unavailable"); }
         timer = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "HyperVMigrationPoller"); t.setDaemon(true); return t; });
         timer.scheduleWithFixedDelay(new ManagedContextRunnable() {
@@ -82,16 +83,30 @@ public class JobCatalog implements PluggableService {
     public List<JobResponse> list(String uuid, boolean archived) {
         SourceCatalog.requireAdmin();
         List<JobResponse> rows = new ArrayList<>();
-        String sql = "SELECT j.uuid,j.phase,j.source_vm_guid,s.name,j.target_node,j.target_vmid,j.revision,j.pending_decision,j.archived,j.worker_status,j.requires_hold FROM hvmig_job j JOIN hvmig_source s ON s.id=j.source_id WHERE 1=1"
+        String sql = "SELECT j.uuid,j.phase,j.source_vm_guid,s.name,j.target_node,j.target_vmid,j.revision,j.pending_decision,j.archived,j.worker_status,j.requires_hold,"
+                + "j.record_state,j.pending_record_op,TIMESTAMPDIFF(SECOND,j.updated,NOW()),j.target_cluster_uuid,j.source_vm_name,j.plan_json,h.name,cl.name "
+                + "FROM hvmig_job j JOIN hvmig_source s ON s.id=j.source_id LEFT JOIN host h ON h.uuid=j.target_node LEFT JOIN cluster cl ON cl.uuid=j.target_cluster_uuid WHERE 1=1"
                 + (archived ? "" : " AND j.archived=0") + (uuid == null ? "" : " AND j.uuid=?") + " ORDER BY j.id DESC";
         try (Connection c = db(); PreparedStatement p = c.prepareStatement(sql)) {
             if (uuid != null) { p.setString(1, NodeCatalog.id(uuid)); }
             try (ResultSet r = p.executeQuery()) { while (r.next()) {
                 JobResponse j = new JobResponse(); j.id = r.getString(1); j.phase = r.getString(2); j.sourceGuid = r.getString(3); j.sourceName = r.getString(4);
-                j.targetNode = r.getString(5); j.targetVmid = r.getInt(6); j.revision = r.getLong(7); j.pendingDecision = r.getString(8); j.archived = r.getBoolean(9); j.workerStatus = r.getString(10); j.requiresHold = r.getBoolean(11); rows.add(j);
+                j.targetNode = r.getString(5); j.targetVmid = r.getInt(6); j.revision = r.getLong(7); j.pendingDecision = r.getString(8); j.archived = r.getBoolean(9); j.workerStatus = r.getString(10); j.requiresHold = r.getBoolean(11);
+                j.status = JobStatus.of(j.phase, j.pendingDecision, j.workerStatus, r.getString(12), r.getString(13), r.getLong(14)).label();
+                j.targetClusterId = r.getString(15); j.sourceVmName = vmName(r.getString(16), r.getString(17)); j.targetNodeName = r.getString(18); j.targetClusterName = r.getString(19);
+                rows.add(j);
             } }
         } catch (SQLException e) { throw unavailable(); }
         return rows;
+    }
+
+    /** The Hyper-V VM name: recorded at planning; jobs created before that fall back to the target name in the saved plan (which defaults to it). */
+    static String vmName(String recorded, String planJson) {
+        if (recorded != null && !recorded.isBlank()) { return recorded; }
+        try {
+            var answers = new com.fasterxml.jackson.databind.ObjectMapper().readTree(planJson).path("answers").path("name");
+            return answers.isTextual() ? answers.asText() : null;
+        } catch (Exception e) { return null; }
     }
 
     public List<HistoryResponse> history(String uuid) {

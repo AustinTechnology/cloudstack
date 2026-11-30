@@ -33,6 +33,8 @@ public class CandidateResponse extends BaseResponse {
     @SerializedName("nics") @Param(description = "Source adapters and verified network matches") java.util.List<java.util.Map<String, Object>> nics = new java.util.ArrayList<>();
     @SerializedName("accountUuid") @Param(description = "Managed owner UUID") String accountUuid;
     @SerializedName("serviceOfferingUuid") @Param(description = "Managed compute offering UUID") String serviceOfferingUuid;
+    @SerializedName("serviceOfferingName") @Param(description = "Managed compute offering name") String serviceOfferingName;
+    @SerializedName("cloudStackVmName") @Param(description = "Matched VM name") String cloudStackVmName;
     @SerializedName("warnings") @Param(description = "Differences from CloudStack") java.util.List<String> warnings = new java.util.ArrayList<>();
     public CandidateResponse() { setObjectName("candidate"); }
 }
