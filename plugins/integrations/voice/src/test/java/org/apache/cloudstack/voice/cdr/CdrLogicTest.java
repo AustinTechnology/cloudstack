@@ -95,10 +95,10 @@ public class CdrLogicTest {
 
     @Test
     public void theDivertingDidIsParsedBeforeTheHeaderIsMasked() {
-        String h = "<sip:61882000550@192.168.150.14:5060;networkdivert=true>";
-        assertEquals("61882000550", CdrMask.divertDid(h));
+        String h = "<sip:61882734550@192.168.150.14:5060;networkdivert=true>";
+        assertEquals("61882734550", CdrMask.divertDid(h));
         assertEquals("<sip:6188xxxxxxx@x.x.x.x;networkdivert=true>", CdrMask.mask(h));
-        assertEquals("a national number gets the country code", "61882000550", CdrMask.divertDid("<sip:0882000550@10.1.1.1>;reason=deflection"));
+        assertEquals("a national number gets the country code", "61882734550", CdrMask.divertDid("<sip:0882734550@10.1.1.1>;reason=deflection"));
         assertNull(CdrMask.divertDid(""));
         assertNull(CdrMask.divertDid("<sip:anonymous@anonymous.invalid>"));
         assertNull(CdrMask.mask(""));
@@ -153,7 +153,7 @@ public class CdrLogicTest {
 
     @Test
     public void aPstnForwardLegWithoutSipAuthUserIsRatedAsOutboundForTheDivertingDid() {
-        CdrAttributor.Result r = attribute(true, "61400999888", "61400111222", null, "61882000550");
+        CdrAttributor.Result r = attribute(true, "61400999888", "61400111222", null, "61882734550");
         assertEquals("divert_did", r.how);
         assertEquals(Long.valueOf(9), r.domainId);
         assertEquals("the DID's rating trunk picks the offering", Long.valueOf(100), r.trunkId);

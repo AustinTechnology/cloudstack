@@ -28,7 +28,7 @@ public final class CdrMask {
     private CdrMask() {
     }
 
-    /** The diverting number as E.164 digits without a plus ({@code 61882000550}), or null. A national number ({@code 0882000550}) gets {@code 61}. */
+    /** The diverting number as E.164 digits without a plus ({@code 61882734550}), or null. A national number ({@code 0882734550}) gets {@code 61}. */
     public static String divertDid(String reason) {
         if (reason == null) {
             return null;

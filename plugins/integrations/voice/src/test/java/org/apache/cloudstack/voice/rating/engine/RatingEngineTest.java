@@ -71,9 +71,9 @@ public class RatingEngineTest {
     public void perSecondPricedPerMinuteOnTheLaunchPaygCard() {
         RateCard payg = SeedFixtures.card(1, "PAYG");
         List<RatedCall> r = RatingEngine.rate(Arrays.asList(
-                call(1, 0, "outbound", "Mobile", "61407721517", "61882000550", 46, "0.014545"),
-                call(2, 1, "outbound", "Mobile", "61427824393", "61882000550", 3, "0.010000"),
-                call(3, 2, "outbound", "National", "61883811644", "61882000550", 141, "0.033636")), SeedFixtures.rules(), c -> payg);
+                call(1, 0, "outbound", "Mobile", "61407721517", "61882734550", 46, "0.014545"),
+                call(2, 1, "outbound", "Mobile", "61427824393", "61882734550", 3, "0.010000"),
+                call(3, 2, "outbound", "National", "61883811644", "61882734550", 141, "0.033636")), SeedFixtures.rules(), c -> payg);
         assertEquals("mobile", r.get(0).category);
         assertEquals(d("0.053667"), r.get(0).chargeEx);    // 46 s x 0.07 / 60 = 0.0536666..
         assertEquals(d("0.003500"), r.get(1).chargeEx);    // 3 s: no 1 minute minimum, no per-call rounding
@@ -100,9 +100,9 @@ public class RatingEngineTest {
     public void markupIsCostExTimesMultiplierAndPassesTheMinimumThrough() {
         RateCard payg = SeedFixtures.card(1, "PAYG");
         List<RatedCall> r = RatingEngine.rate(Arrays.asList(
-                call(1, 0, "outbound", "Kosovo Mobile", "38343704392", "61882000550", 1043, "33.509091"),
-                call(2, 1, "outbound", "United Kingdom", "442071234567", "61882000550", 1, "0.010000"),
-                call(3, 2, "outbound", "1800 Number", "611800011983", "61882000550", 233, "0")), SeedFixtures.rules(), c -> payg);
+                call(1, 0, "outbound", "Kosovo Mobile", "38343704392", "61882734550", 1043, "33.509091"),
+                call(2, 1, "outbound", "United Kingdom", "442071234567", "61882734550", 1, "0.010000"),
+                call(3, 2, "outbound", "1800 Number", "611800011983", "61882734550", 233, "0")), SeedFixtures.rules(), c -> payg);
         assertEquals("international", r.get(0).category);
         assertEquals(d("67.018182"), r.get(0).chargeEx);
         assertEquals(d("0.020000"), r.get(1).chargeEx);    // OTW's 1 s minimum of $0.011 inc GST (0.01 ex) passes through at x2
@@ -213,11 +213,11 @@ public class RatingEngineTest {
             {"inbound", "1300 Inbound", "611300377151", "61883811644", "1300"},
             {"inbound", "1300 Inbound", "61131313", "61883811644", "13"},
             {"inbound", "1800 Inbound (nat)", "611800156954", "61883811644", "1800"},
-            {"inbound", "", "61882000550", "61407721517", "mobile"},
-            {"inbound", "", "61882000550", "61731234567", "national"},
-            {"inbound", "", "61882000550", "6421234567", "international"},
-            {"inbound", "", "61882000550", "Blocked", "national"},
-            {"inbound", "", "61882000550", "13", "national"},
+            {"inbound", "", "61882734550", "61407721517", "mobile"},
+            {"inbound", "", "61882734550", "61731234567", "national"},
+            {"inbound", "", "61882734550", "6421234567", "international"},
+            {"inbound", "", "61882734550", "Blocked", "national"},
+            {"inbound", "", "61882734550", "13", "national"},
             {"outbound", "Directory", "611234", "6188", "operator"},
         };
         for (String[] k : cases) {
