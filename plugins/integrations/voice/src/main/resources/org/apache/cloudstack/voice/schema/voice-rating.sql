@@ -143,6 +143,8 @@ SELECT o.id, r.category, r.mode, 0, r.inbound_per_min_ex, IF(o.name = 'PAYG', r.
 INSERT INTO `cloud`.`voice_offering_did_price` (`offering_id`, `did_type`, `monthly_ex`)
 SELECT o.id, p.did_type, p.monthly_ex FROM `cloud`.`voice_offering` o JOIN (
   SELECT 'fnn' AS did_type, 1.0 AS monthly_ex
+  UNION ALL SELECT 'fnn_10', 10.0
+  UNION ALL SELECT 'fnn_100', 100.0
   UNION ALL SELECT '1300', 10.0
   UNION ALL SELECT '1800', 10.0
   UNION ALL SELECT '13', 800.0
