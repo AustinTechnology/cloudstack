@@ -552,4 +552,18 @@ public class ApiServletTest {
         boolean result = servlet.isStateChangingCommandNotUsingPOST(command, method, params);
         Assert.assertTrue(result);
     }
+
+    @Test
+    public void getCleanParamsStringBlanksSecretValues() {
+        Map<String, String[]> params = new HashMap<>();
+        params.put("command", new String[] {"addHaloProvider"});
+        params.put("clientid", new String[] {"visible-id"});
+        params.put("clientsecret", new String[] {"hidden-value"});
+        params.put("secretkey", new String[] {"hidden-value"});
+        params.put("password", new String[] {"hidden-value"});
+        String result = servlet.getCleanParamsString(params);
+        Assert.assertFalse(result, result.contains("hidden-value"));
+        Assert.assertTrue(result, result.contains("visible-id"));
+        Assert.assertTrue(result, result.contains("clientsecret="));
+    }
 }
