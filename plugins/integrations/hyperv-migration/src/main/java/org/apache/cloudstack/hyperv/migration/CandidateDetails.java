@@ -31,6 +31,9 @@ import java.util.TreeSet;
  * Every refusal names the disk or adapter and what differs, so an operator knows what to fix.
  */
 final class CandidateDetails {
+    /** VLAN of an Untagged Hyper-V adapter: the source switch's native LAN. */
+    static final long NATIVE_VLAN = 1L;
+
     private CandidateDetails() { }
     /** v1 adopts and rehomes only guests on L2 networks (the adoption path matches L2 networks by VLAN). Refuse up front. */
     static final class NonL2NetworkException extends IllegalArgumentException {
@@ -105,9 +108,12 @@ final class CandidateDetails {
             String key; try { key = mac(nic.get("mac")); } catch (IllegalArgumentException e) { throw new Blocked("A network adapter has no valid MAC address."); }
             String m = macLabel(key);
             need(Boolean.TRUE.equals(nic.get("connected")), "Adapter " + m + " is not connected to a switch.");
-            need("Access".equals(nic.get("vlan_mode")), "Adapter " + m + ": VLAN mode is " + label(nic.get("vlan_mode")) + "; only Access mode with a VLAN ID is supported.");
-            long vlan = positive(nic.get("vlan_id"), "Adapter " + m + " has no VLAN ID."); need(vlan < 4095, "Adapter " + m + ": VLAN ID " + vlan + " is out of range.");
-            Map<String,Object> n = new HashMap<>(); n.put("mac", key); n.put("vlan", vlan); n.put("targetBridge", "vmbr2"); row.nics.add(n);
+            boolean untagged = "Untagged".equals(nic.get("vlan_mode"));
+            need(untagged || "Access".equals(nic.get("vlan_mode")), "Adapter " + m + ": VLAN mode is " + label(nic.get("vlan_mode")) + "; only Access mode with a VLAN ID, or Untagged on the native VLAN " + NATIVE_VLAN + ", is supported.");
+            // Untagged on the Hyper-V switch is the native LAN, VLAN 1 (the vlan://1 CloudStack network; on vmbr2 it is tag=1,
+            // carried native-untagged by the uplink). The network join below still requires the CloudStack network to be vlan://1.
+            long vlan = untagged ? NATIVE_VLAN : positive(nic.get("vlan_id"), "Adapter " + m + " has no VLAN ID."); need(vlan < 4095, "Adapter " + m + ": VLAN ID " + vlan + " is out of range.");
+            Map<String,Object> n = new HashMap<>(); n.put("mac", key); n.put("vlan", vlan); n.put("targetBridge", "vmbr2"); if (untagged) { n.put("untagged", true); } row.nics.add(n);
             need(nics.put(key, n) == null, "Two adapters of this VM have MAC address " + m + ".");
         }
         if (!row.inCloudStack) { sourcePools(db, source, clusterUuid, row, diskNames); return; }
@@ -148,7 +154,7 @@ final class CandidateDetails {
                 if (r.getString(5)==null) { row.blockers.add("CloudStack NIC " + m + " is not attached to a network."); continue; }
                 if (!"L2".equalsIgnoreCase(r.getString(7))) { throw new NonL2NetworkException(); }
                 String vlan="vlan://" + n.get("vlan");
-                if (!vlan.equals(r.getString(6))) { row.blockers.add("NIC " + m + ": Hyper-V VLAN is " + n.get("vlan") + " but the CloudStack network is " + label(r.getString(6)) + "."); }
+                if (!vlan.equals(r.getString(6))) { row.blockers.add("NIC " + m + ": Hyper-V VLAN is " + n.get("vlan") + (Boolean.TRUE.equals(n.get("untagged")) ? " (Untagged = native VLAN)" : "") + " but the CloudStack network is " + label(r.getString(6)) + "."); }
                 else if (r.getString(4)!=null && !vlan.equals(r.getString(4))) { row.blockers.add("NIC " + m + ": the CloudStack NIC isolation URI " + label(r.getString(4)) + " differs from VLAN " + n.get("vlan") + "."); }
                 n.put("nicUuid",r.getString(1)); n.put("networkUuid",r.getString(5)); n.put("ip",r.getString(3));
             } }

@@ -82,7 +82,7 @@ public class CandidateDetailsTest {
     @Test
     public void nicVlanModeAndIdAreNamedPerAdapter() {
         Map<String, Object> d = disk("C:\\ClusterStorage\\vDisk1\\Hyper-V\\g\\root.vhdx");
-        assertEquals("Adapter 00:15:5d:64:57:1b: VLAN mode is Trunk; only Access mode with a VLAN ID is supported.", refusal(vm(d, nic("Trunk", null))));
+        assertEquals("Adapter 00:15:5d:64:57:1b: VLAN mode is Trunk; only Access mode with a VLAN ID, or Untagged on the native VLAN 1, is supported.", refusal(vm(d, nic("Trunk", null))));
         assertEquals("Adapter 00:15:5d:64:57:1b has no VLAN ID.", refusal(vm(d, nic("Access", null))));
     }
 

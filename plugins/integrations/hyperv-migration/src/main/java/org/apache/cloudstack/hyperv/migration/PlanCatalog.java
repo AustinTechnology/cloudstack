@@ -99,7 +99,9 @@ public class PlanCatalog implements PluggableService {
             StorageTierMatcher.select(tier,bytes,cluster,choices,pool,off,used); disk.put("poolUuid",pick[0]); disk.put("offeringUuid",pick[1]); disk.put("destinationStorage",names.get(pool));
             tiers.add(Map.of("disk_id",slot,"source_tier",tierName(tier),"destination_tier",tierName(tier),"destination_storage",names.get(pool)));
         }
-        frozen.put("disks",vm.disks); wire.put("disk_tiers",tiers); return wire;
+        frozen.put("disks",vm.disks); wire.put("disk_tiers",tiers);
+        if(vm.nics.stream().anyMatch(n->Boolean.TRUE.equals(n.get("untagged")))) { wire.put("untagged_vlan",(int)CandidateDetails.NATIVE_VLAN); }
+        return wire;
     }
     static Map<String,Object> engineArgs(Map<String,Object> binding,String vmId,Map<String,Object> answers) {
         var args=new HashMap<>(binding); args.put("source_vm_id",NodeCatalog.id(vmId)); args.put("answers",answers); args.put("dry_run",true); return args;
