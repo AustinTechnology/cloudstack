@@ -58,6 +58,18 @@ public final class SchemaInstaller {
             }
             apply(area, sql);
         }
+        migratePbxAdminUsername();
+    }
+
+    /** D19: voice_pbx.admin_username. Voice-provisioned PBXs (a generated admin password is stored) were set up as "admin"; registered PBXs stay null. */
+    static void migratePbxAdminUsername() {
+        addColumnIfMissing("voice_pbx", "admin_username", "varchar(64) DEFAULT NULL");
+        try (TransactionLegacy txn = TransactionLegacy.open(TransactionLegacy.CLOUD_DB);
+                Statement s = txn.getConnection().createStatement()) {
+            s.execute("UPDATE `cloud`.`voice_pbx` SET admin_username = 'admin' WHERE admin_username IS NULL AND admin_password_enc IS NOT NULL");
+        } catch (Exception e) {
+            throw new CloudRuntimeException("Cannot backfill voice_pbx.admin_username: " + e.getMessage(), e);
+        }
     }
 
     public static String readResource(String name) {

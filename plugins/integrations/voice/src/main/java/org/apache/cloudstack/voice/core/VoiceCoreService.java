@@ -75,9 +75,9 @@ public interface VoiceCoreService extends PluggableService {
 
     List<VoiceSyncStatusResponse> listSyncStatus();
 
-    VoicePbxResponse registerPbx(String name, String kind, String vmId, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String domainId, String version);
+    VoicePbxResponse registerPbx(String name, String kind, String vmId, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String domainId, String version, String adminUsername);
 
-    VoicePbxResponse updatePbx(String id, String name, String baseUrl, String tlsSha256, String apiClientId, String apiSecret);
+    VoicePbxResponse updatePbx(String id, String name, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String adminUsername);
 
     boolean unregisterPbx(String id);
 

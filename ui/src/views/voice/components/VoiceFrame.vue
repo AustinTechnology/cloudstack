@@ -152,10 +152,20 @@ row-key="id"
 
     <a-modal :visible="!!secret" :title="secretTitle" :footer="null" :mask-closable="false" @cancel="closeSecret">
       <a-alert type="info" show-icon :message="secretNote" style="margin-bottom: 12px" />
+      <div v-if="secretUser" style="margin-bottom: 4px; color: rgba(0, 0, 0, 0.45)">Username</div>
+      <a-input-group v-if="secretUser" compact style="margin-bottom: 12px">
+        <a-input :value="secretUser" readonly style="width: calc(100% - 90px); font-family: monospace" />
+        <a-button @click="copyText(secretUser)"><copy-outlined /> {{ $t('label.voice.core.copy') }}</a-button>
+      </a-input-group>
+      <div v-if="secretUser" style="margin-bottom: 4px; color: rgba(0, 0, 0, 0.45)">Password</div>
       <a-input-group compact>
         <a-input :value="secret" readonly style="width: calc(100% - 90px); font-family: monospace" />
         <a-button type="primary" @click="copySecret"><copy-outlined /> {{ $t('label.voice.core.copy') }}</a-button>
       </a-input-group>
+      <div v-if="secretUrl" style="margin-top: 16px">
+        <a-button type="primary" ghost @click="openUrl(secretUrl)"><link-outlined /> Open PBX admin</a-button>
+        <div style="margin-top: 6px; color: rgba(0, 0, 0, 0.45)">The PBX uses a self-signed certificate: the browser will warn once. Accept it to continue.</div>
+      </div>
       <div style="text-align: right; margin-top: 16px"><a-button @click="closeSecret">{{ $t('label.voice.core.secret.done') }}</a-button></div>
     </a-modal>
   </div>
@@ -209,6 +219,8 @@ export default {
       secret: null,
       secretTitle: 'SIP password',
       secretNote: '',
+      secretUser: '',
+      secretUrl: '',
       history: [],
       historyLoading: false,
       jobs: [],
@@ -335,6 +347,8 @@ export default {
         if (res.secret) {
           this.secretTitle = res.secretTitle || 'SIP password'
           this.secretNote = res.secretNote || ''
+          this.secretUser = res.secretUser || ''
+          this.secretUrl = res.secretUrl || ''
           this.secret = res.secret
         }
         this.$message.success(res.message || a.label)
@@ -352,10 +366,18 @@ export default {
     },
     closeSecret () {
       this.secret = null
+      this.secretUser = ''
+      this.secretUrl = ''
     },
     copySecret () {
-      if (navigator.clipboard) navigator.clipboard.writeText(this.secret)
+      this.copyText(this.secret)
+    },
+    copyText (t) {
+      if (navigator.clipboard) navigator.clipboard.writeText(t)
       this.$message.success(this.$t('label.voice.core.copied'))
+    },
+    openUrl (u) {
+      window.open(u, '_blank', 'noopener,noreferrer')
     }
   }
 }

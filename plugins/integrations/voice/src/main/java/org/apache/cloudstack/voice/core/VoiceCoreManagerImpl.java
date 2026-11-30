@@ -742,6 +742,7 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
         p.setTlsPinned(r.str("tls_sha256") != null);
         p.setHasApiCredentials(r.str("api_client_id_enc") != null && r.str("api_secret_enc") != null);
         p.setHasAdminPassword(r.str("admin_password_enc") != null);
+        p.setAdminUsername(r.str("admin_username"));
         p.setVersion(r.str("version"));
         p.setHealth(r.str("health"));
         p.setSetupState(r.str("setup_state"));
@@ -755,7 +756,7 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
     }
 
     @Override
-    public VoicePbxResponse registerPbx(String name, String kind, String vmId, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String domainId, String version) {
+    public VoicePbxResponse registerPbx(String name, String kind, String vmId, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String domainId, String version, String adminUsername) {
         if (!PBX_KINDS.contains(kind)) {
             throw refuse("Unknown PBX kind '" + kind + "'; use yeastar_pse, 3cx, ata or other");
         }
@@ -767,11 +768,11 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
         }
         final DomainVO domain = StringUtils.isBlank(domainId) ? null : requireDomain(domainId);
         final String uuid = UUID.randomUUID().toString();
-        Runnable insert = () -> VoiceDb.insert("INSERT INTO cloud.voice_pbx (uuid, kind, name, vm_uuid, base_url, tls_sha256, api_client_id_enc, api_secret_enc, version, setup_state, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        Runnable insert = () -> VoiceDb.insert("INSERT INTO cloud.voice_pbx (uuid, kind, name, vm_uuid, base_url, tls_sha256, api_client_id_enc, api_secret_enc, version, setup_state, created, admin_username) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                 uuid, kind, name, StringUtils.trimToNull(vmId), baseUrl == null ? null : baseUrl.replaceAll("/+$", ""),
                 StringUtils.trimToNull(org.apache.cloudstack.voice.yeastar.PinnedTls.normalise(tlsSha256)),
                 StringUtils.isBlank(apiClientId) ? null : DBEncryptionUtil.encrypt(apiClientId), StringUtils.isBlank(apiSecret) ? null : DBEncryptionUtil.encrypt(apiSecret),
-                version, "none", Instant.now());
+                version, "none", Instant.now(), StringUtils.trimToNull(adminUsername));
         if (domain == null) {
             insert.run();
         } else {
@@ -787,7 +788,7 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
     }
 
     @Override
-    public VoicePbxResponse updatePbx(String id, String name, String baseUrl, String tlsSha256, String apiClientId, String apiSecret) {
+    public VoicePbxResponse updatePbx(String id, String name, String baseUrl, String tlsSha256, String apiClientId, String apiSecret, String adminUsername) {
         Row cur = pbxRow(id);
         if (baseUrl != null && !baseUrl.startsWith("https://")) {
             throw refuse("The PBX API base URL must be https");
@@ -797,9 +798,9 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
             throw refuse("Supply both the API Client ID and Secret, or neither");
         }
         VoiceDb.update("UPDATE cloud.voice_pbx SET name = COALESCE(?, name), base_url = COALESCE(?, base_url), tls_sha256 = COALESCE(?, tls_sha256), "
-                + "api_client_id_enc = COALESCE(?, api_client_id_enc), api_secret_enc = COALESCE(?, api_secret_enc) WHERE uuid = ? AND removed IS NULL",
+                + "api_client_id_enc = COALESCE(?, api_client_id_enc), api_secret_enc = COALESCE(?, api_secret_enc), admin_username = COALESCE(?, admin_username) WHERE uuid = ? AND removed IS NULL",
                 name, baseUrl == null ? null : baseUrl.replaceAll("/+$", ""), StringUtils.trimToNull(org.apache.cloudstack.voice.yeastar.PinnedTls.normalise(tlsSha256)),
-                creds ? DBEncryptionUtil.encrypt(apiClientId) : null, creds ? DBEncryptionUtil.encrypt(apiSecret) : null, id);
+                creds ? DBEncryptionUtil.encrypt(apiClientId) : null, creds ? DBEncryptionUtil.encrypt(apiSecret) : null, StringUtils.trimToNull(adminUsername), id);
         if (creds && "yeastar_pse".equals(cur.str("kind")) && ("pending".equals(cur.str("setup_state")) || "running".equals(cur.str("setup_state")) || "failed".equals(cur.str("setup_state")))) {
             VoiceDb.update("UPDATE cloud.voice_pbx SET setup_state = 'completed' WHERE uuid = ?", id);
         }

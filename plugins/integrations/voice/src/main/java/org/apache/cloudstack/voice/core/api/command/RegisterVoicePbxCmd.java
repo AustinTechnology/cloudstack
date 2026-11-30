@@ -54,6 +54,9 @@ public class RegisterVoicePbxCmd extends BaseCmd {
     @Parameter(name = "apisecret", type = CommandType.STRING, required = false, description = "Yeastar API Client Secret")
     private String apiSecret;
 
+    @Parameter(name = "adminusername", type = CommandType.STRING, required = false, description = "Administrator user name of the PBX web interface")
+    private String adminUsername;
+
     @Parameter(name = "domainid", type = CommandType.STRING, required = false, description = "Customer domain the PBX is assigned to")
     private String domainId;
 
@@ -62,7 +65,7 @@ public class RegisterVoicePbxCmd extends BaseCmd {
 
     @Override
     public void execute() {
-        VoicePbxResponse r = service.registerPbx(name, kind, vmId, baseUrl, tlsSha256, apiClientId, apiSecret, domainId, version);
+        VoicePbxResponse r = service.registerPbx(name, kind, vmId, baseUrl, tlsSha256, apiClientId, apiSecret, domainId, version, adminUsername);
         r.setResponseName(getCommandName());
         setResponseObject(r);
     }

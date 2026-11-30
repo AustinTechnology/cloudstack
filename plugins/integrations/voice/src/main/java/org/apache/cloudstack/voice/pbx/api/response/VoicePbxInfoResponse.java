@@ -49,6 +49,10 @@ public class VoicePbxInfoResponse extends BaseResponse {
     @Param(description = "API base URL (Root Admin only)")
     private String baseUrl;
 
+    @SerializedName("adminusername")
+    @Param(description = "Administrator user name of the PBX web interface (not a secret)")
+    private String adminUsername;
+
     @SerializedName("version")
     @Param(description = "Firmware version")
     private String version;
@@ -195,6 +199,10 @@ public class VoicePbxInfoResponse extends BaseResponse {
 
     public void setPhones(Integer v) {
         this.phones = v;
+    }
+
+    public void setAdminUsername(String v) {
+        this.adminUsername = v;
     }
 
     public void setHasAdminPassword(Boolean v) {

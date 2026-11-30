@@ -256,6 +256,7 @@ public class PbxManagerImpl extends ManagerBase implements PbxService, Configura
         p.setHealth(r.health);
         p.setSetupState(r.setupState);
         p.setHasAdminPassword(r.hasAdminPassword);
+        p.setAdminUsername(r.adminUsername);
         p.setHasApiCredentials(r.hasApiCredentials);
         p.setMigrating("3cx".equals(r.kind));
         p.setLastSync(date(r.lastSync));

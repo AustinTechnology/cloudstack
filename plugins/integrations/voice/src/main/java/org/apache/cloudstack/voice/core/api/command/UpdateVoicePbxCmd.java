@@ -51,9 +51,12 @@ public class UpdateVoicePbxCmd extends BaseCmd {
     @Parameter(name = "apisecret", type = CommandType.STRING, required = false, description = "Yeastar API Client Secret")
     private String apiSecret;
 
+    @Parameter(name = "adminusername", type = CommandType.STRING, required = false, description = "Administrator user name of the PBX web interface")
+    private String adminUsername;
+
     @Override
     public void execute() {
-        VoicePbxResponse r = service.updatePbx(id, name, baseUrl, tlsSha256, apiClientId, apiSecret);
+        VoicePbxResponse r = service.updatePbx(id, name, baseUrl, tlsSha256, apiClientId, apiSecret, adminUsername);
         r.setResponseName(getCommandName());
         setResponseObject(r);
     }

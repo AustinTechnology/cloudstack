@@ -36,6 +36,7 @@ public class PbxRow {
     public String tlsSha256;
     public boolean hasApiCredentials;
     public boolean hasAdminPassword;
+    public String adminUsername;
     public Long trunkId;
     public String version;
     public String capacityJson;

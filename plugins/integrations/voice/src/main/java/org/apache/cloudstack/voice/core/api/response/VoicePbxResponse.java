@@ -43,6 +43,10 @@ public class VoicePbxResponse extends BaseResponse {
     @Param(description = "API base URL")
     private String baseUrl;
 
+    @SerializedName("adminusername")
+    @Param(description = "Administrator user name of the PBX web interface (not a secret)")
+    private String adminUsername;
+
     @SerializedName("tlspinned")
     @Param(description = "Whether a TLS certificate pin is set")
     private Boolean tlsPinned;
@@ -113,6 +117,10 @@ public class VoicePbxResponse extends BaseResponse {
 
     public void setHasAdminPassword(Boolean v) {
         this.hasAdminPassword = v;
+    }
+
+    public void setAdminUsername(String v) {
+        this.adminUsername = v;
     }
 
     public void setVersion(String v) {

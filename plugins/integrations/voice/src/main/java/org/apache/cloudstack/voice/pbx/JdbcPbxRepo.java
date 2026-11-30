@@ -29,7 +29,7 @@ import com.cloud.utils.crypt.DBEncryptionUtil;
 
 /** JDBC over {@code cloud.voice_*}. Every statement uses an indexed column (EXPLAIN audit, DESIGN 1.1). */
 public class JdbcPbxRepo implements PbxRepo {
-    private static final String COLUMNS = "id, uuid, kind, name, vm_uuid, base_url, tls_sha256, api_client_id_enc, api_secret_enc, admin_password_enc, trunk_id, version, "
+    private static final String COLUMNS = "id, uuid, kind, name, vm_uuid, base_url, tls_sha256, api_client_id_enc, api_secret_enc, admin_password_enc, admin_username, trunk_id, version, "
             + "capacity_json, health, setup_state, setup_started, running_since, watchdog_stopped, last_sync";
 
     private static PbxRow map(Row r) {
@@ -43,6 +43,7 @@ public class JdbcPbxRepo implements PbxRepo {
         p.tlsSha256 = r.str("tls_sha256");
         p.hasApiCredentials = r.str("api_client_id_enc") != null && r.str("api_secret_enc") != null;
         p.hasAdminPassword = r.str("admin_password_enc") != null;
+        p.adminUsername = r.str("admin_username");
         p.trunkId = r.lng("trunk_id");
         p.version = r.str("version");
         p.capacityJson = r.str("capacity_json");
@@ -108,7 +109,7 @@ public class JdbcPbxRepo implements PbxRepo {
 
     @Override
     public void setAdminPassword(String uuid, String plaintext) {
-        VoiceDb.update("UPDATE cloud.voice_pbx SET admin_password_enc = ? WHERE uuid = ?", DBEncryptionUtil.encrypt(plaintext), uuid);
+        VoiceDb.update("UPDATE cloud.voice_pbx SET admin_password_enc = ?, admin_username = COALESCE(admin_username, 'admin') WHERE uuid = ?", DBEncryptionUtil.encrypt(plaintext), uuid);
     }
 
     @Override
