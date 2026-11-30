@@ -83,6 +83,9 @@ public class PhonesWiringTest {
                     case "listVoicePhones":
                         assertEquals(new HashSet<>(Arrays.asList(RoleType.Admin, RoleType.DomainAdmin, RoleType.User)), roles);
                         break;
+                    case "listVoicePhoneOptions":
+                        assertEquals("read-only, for Domain Admins too (switch-gated in the manager)", new HashSet<>(Arrays.asList(RoleType.Admin, RoleType.DomainAdmin)), roles);
+                        break;
                     case "updateVoicePhoneExtension":
                         assertEquals("Domain Admins may change an extension when the switch is on; users never", new HashSet<>(Arrays.asList(RoleType.Admin, RoleType.DomainAdmin)), roles);
                         break;
@@ -96,7 +99,7 @@ public class PhonesWiringTest {
                     assertFalse(c.getSimpleName() + "." + f.getName(), f.getName().toLowerCase().contains("pin") && !a.name().equals("getVoicePhoneRpsPin"));
                 }
             }
-            assertEquals(new HashSet<>(Arrays.asList("listVoicePhones", "addVoicePhone", "updateVoicePhoneExtension", "moveVoicePhone", "reprovisionVoicePhone", "rebootVoicePhone",
+            assertEquals(new HashSet<>(Arrays.asList("listVoicePhones", "listVoicePhoneOptions", "addVoicePhone", "updateVoicePhoneExtension", "moveVoicePhone", "reprovisionVoicePhone", "rebootVoicePhone",
                     "removeVoicePhone", "getVoicePhoneRpsPin")), names);
             for (Field f : org.apache.cloudstack.voice.phones.api.response.VoicePhoneResponse.class.getDeclaredFields()) {
                 assertFalse("the list response never carries the RPS PIN: " + f.getName(), f.getName().toLowerCase().contains("pin"));

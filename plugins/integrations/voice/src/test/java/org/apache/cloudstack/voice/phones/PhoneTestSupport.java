@@ -132,6 +132,18 @@ final class PhoneTestSupport {
                 ObjectNode o = a.addObject();
                 o.put("text", v);
                 o.put("value", texts ? "9" : v);
+                if (!texts) {
+                    o.put("type", v.startsWith("CP") ? "Conferencephone" : "Deskphone");
+                }
+            }
+            return a;
+        }
+
+        /** autop_method options carry the per-phone provisioning URL, with its token, in {@code text}. */
+        private ArrayNode methodOptions() {
+            ArrayNode a = options(methods, false);
+            for (JsonNode o : a) {
+                ((ObjectNode) o).put("text", "https://pbx.example.com/api/autoprovision/SECRETTOKEN");
             }
             return a;
         }
@@ -209,7 +221,7 @@ final class PhoneTestSupport {
                 }
                 case "auto_provisioning/compatibility": {
                     String menu = q.get("menu");
-                    n.set("data", "phone_model".equals(menu) ? options(models, false) : "phone_template".equals(menu) ? options(templates, true) : options(methods, false));
+                    n.set("data", "phone_model".equals(menu) ? options(models, false) : "phone_template".equals(menu) ? options(templates, true) : methodOptions());
                     return n.toString();
                 }
                 case "extension/list": {

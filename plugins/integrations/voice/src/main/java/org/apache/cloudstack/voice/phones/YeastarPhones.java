@@ -139,19 +139,69 @@ public class YeastarPhones {
         return p;
     }
 
-    /** Option values of {@code auto_provisioning/compatibility}. {@code texts} returns the {@code text} instead (template names are the text). */
-    private List<String> compat(String menu, String model, boolean texts) {
+    /** A model the PBX lists for Yealink; {@code type} is Deskphone, Conferencephone or DECT (null when the PBX does not say). */
+    public static class ModelOpt {
+        public String value;
+        public String type;
+    }
+
+    /** A provisioning template: {@code name} is what batchcreate takes, {@code id} is the PBX's own value. */
+    public static class TemplateOpt {
+        public String id;
+        public String name;
+    }
+
+    private JsonNode compat(String menu, String model) {
         Map<String, String> q = new java.util.LinkedHashMap<>();
         q.put("menu", menu);
         q.put("vendor", VENDOR);
         if (model != null) {
             q.put("model", model);
         }
-        List<String> out = new ArrayList<>();
-        JsonNode data = session.get("auto_provisioning/compatibility", q).path("data");
+        return session.get("auto_provisioning/compatibility", q).path("data");
+    }
+
+    static List<ModelOpt> parseModels(JsonNode data) {
+        List<ModelOpt> out = new ArrayList<>();
         if (data.isArray()) {
             for (JsonNode o : data) {
-                String v = o.path(texts ? "text" : "value").asText(null);
+                String v = text(o, "value");
+                if (v != null) {
+                    ModelOpt m = new ModelOpt();
+                    m.value = v;
+                    m.type = text(o, "type");
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
+
+    static List<TemplateOpt> parseTemplates(JsonNode data) {
+        List<TemplateOpt> out = new ArrayList<>();
+        if (data.isArray()) {
+            for (JsonNode o : data) {
+                String name = text(o, "text");
+                if (name != null) {
+                    TemplateOpt t = new TemplateOpt();
+                    t.name = name;
+                    t.id = text(o, "value");
+                    out.add(t);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The method names only. The {@code text} of an autop_method option is the per-phone provisioning URL with its token, so it is never read, kept or
+     * shown.
+     */
+    static List<String> parseMethods(JsonNode data) {
+        List<String> out = new ArrayList<>();
+        if (data.isArray()) {
+            for (JsonNode o : data) {
+                String v = text(o, "value");
                 if (v != null) {
                     out.add(v);
                 }
@@ -160,23 +210,43 @@ public class YeastarPhones {
         return out;
     }
 
+    public List<ModelOpt> modelOptions() {
+        return parseModels(compat("phone_model", null));
+    }
+
     public List<String> models() {
-        return compat("phone_model", null, false);
+        List<String> out = new ArrayList<>();
+        for (ModelOpt m : modelOptions()) {
+            out.add(m.value);
+        }
+        return out;
+    }
+
+    public List<TemplateOpt> templateOptions(String model) {
+        return parseTemplates(compat("phone_template", model));
     }
 
     /** Template names this PBX offers for the model ({@code YSDP_*} are the built-in ones). */
     public List<String> templates(String model) {
-        return compat("phone_template", model, true);
+        List<String> out = new ArrayList<>();
+        for (TemplateOpt t : templateOptions(model)) {
+            out.add(t.name);
+        }
+        return out;
     }
 
     /** Provisioning methods this PBX offers for the model: {@code pnp}, {@code dhcp}, {@code rps}, {@code rps_fqdn}, ... */
     public List<String> methods(String model) {
-        return compat("autop_method", model, false);
+        return parseMethods(compat("autop_method", model));
+    }
+
+    public List<YeastarReads.Extension> extensions() {
+        return new YeastarReads(session).extensions();
     }
 
     /** The Yeastar extension id for an extension number ({@code id} differs from the number), or null. */
     public Long extensionId(String number) {
-        for (YeastarReads.Extension e : new YeastarReads(session).extensions()) {
+        for (YeastarReads.Extension e : extensions()) {
             if (number.equals(e.number)) {
                 return e.id;
             }

@@ -100,6 +100,30 @@ public class YeastarPhonesTest {
     }
 
     @Test
+    public void optionsKeepTypeTemplateIdAndNeverTheProvisioningUrl() {
+        YeastarPhones p = phones((u, b) -> fixture(u.contains("phone_template") ? "compat_templates.json" : u.contains("autop_method") ? "compat_methods.json" : "compat_models.json"), new ArrayList<>());
+        List<YeastarPhones.ModelOpt> models = p.modelOptions();
+        assertEquals(3, models.size());
+        assertEquals("CP920", models.get(1).value);
+        assertEquals("Conferencephone", models.get(1).type);
+        assertEquals("Deskphone", models.get(2).type);
+        List<YeastarPhones.TemplateOpt> tpls = p.templateOptions("SIP-T46U");
+        assertEquals("YSDP_YealinkT4", tpls.get(0).name);
+        assertEquals("94", tpls.get(0).id);
+        // the text of an autop_method option is the provisioning URL with its token: only the value is read
+        assertEquals(List.of("pnp", "dhcp"), p.methods("SIP-T46U"));
+        assertFalse(YeastarPhones.parseMethods(com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode()).contains("https"));
+    }
+
+    @Test
+    public void absentOrNullDataIsNoOptions() {
+        com.fasterxml.jackson.databind.JsonNode none = com.fasterxml.jackson.databind.node.NullNode.getInstance();
+        assertTrue(YeastarPhones.parseModels(none).isEmpty());
+        assertTrue(YeastarPhones.parseTemplates(none).isEmpty());
+        assertTrue(YeastarPhones.parseMethods(none).isEmpty());
+    }
+
+    @Test
     public void writesCarryTheDocumentedBodies() {
         assertEquals("{\"vendor\":\"Yealink\",\"model\":\"SIP-T46U\",\"template_name\":\"YSDP_YealinkT4\",\"provisioning_method\":\"rps\",\"phone_list\":[{\"mac\":\"805EC0112233\",\"ext_id\":11}]}",
                 YeastarPhones.createPayload("SIP-T46U", "YSDP_YealinkT4", "rps", "805EC0112233", 11));

@@ -31,8 +31,13 @@ under the License.
     <p v-if="spec.text" style="white-space: pre-line">{{ spec.text }}</p>
     <a-form layout="vertical">
       <template v-for="f in fields" :key="f.name">
-        <a-form-item v-if="!f.show || f.show(values)" :label="f.label" :required="!!f.required" :extra="f.help">
-          <a-input v-if="!f.type || f.type === 'text'" v-model:value="values[f.name]" :placeholder="f.placeholder" :disabled="f.disabled" />
+        <a-form-item
+          v-if="!f.show || f.show(values)"
+          :label="f.label"
+          :required="!!f.required"
+          :extra="helpOf(f)"
+          :validate-status="noticeOf(f) && noticeOf(f).type === 'error' ? 'error' : undefined">
+          <a-input v-if="!f.type || f.type === 'text'" v-model:value="values[f.name]" :placeholder="f.placeholder" :disabled="disabledOf(f)" />
           <a-input-password v-else-if="f.type === 'password'" v-model:value="values[f.name]" :placeholder="f.placeholder" autocomplete="new-password" />
           <a-textarea v-else-if="f.type === 'textarea'" v-model:value="values[f.name]" :rows="f.rows || 3" :placeholder="f.placeholder" />
           <a-input-number v-else-if="f.type === 'number'" v-model:value="values[f.name]" :min="f.min" :max="f.max" style="width: 160px" />
@@ -52,7 +57,15 @@ under the License.
             option-filter-prop="label"
             :options="optionsOf(f)"
             :placeholder="f.placeholder || 'Select'"
+            :disabled="disabledOf(f)"
+            :loading="!!(f.loading && f.loading(values))"
             style="width: 100%" />
+          <a-alert
+            v-if="noticeOf(f)"
+            :type="noticeOf(f).type"
+            :message="noticeOf(f).message"
+            show-icon
+            style="margin-top: 6px" />
         </a-form-item>
       </template>
     </a-form>
@@ -89,10 +102,29 @@ export default {
     },
     canSubmit () {
       if (this.spec.typed && this.typedInput !== this.typedValue) return false
+      if (this.fields.some(f => (!f.show || f.show(this.values)) && this.noticeOf(f) && this.noticeOf(f).type === 'error')) return false
       return this.fields.every(f => !f.required || (f.show && !f.show(this.values)) || (Array.isArray(this.values[f.name]) ? this.values[f.name].length : (this.values[f.name] !== undefined && this.values[f.name] !== '' && this.values[f.name] !== null)))
     }
   },
   watch: {
+    // a field may `format` its text as it is typed (a MAC) and may react to a change (load what depends on the PBX picked)
+    values: {
+      deep: true,
+      handler (now) {
+        if (!this.visible) return
+        const before = this.previous || {}
+        this.previous = { ...now }
+        this.fields.forEach(f => {
+          if (f.format && typeof now[f.name] === 'string') {
+            const formatted = f.format(now[f.name])
+            if (formatted !== now[f.name]) this.values[f.name] = formatted
+          }
+        })
+        this.fields.forEach(f => {
+          if (f.onChange && now[f.name] !== before[f.name]) f.onChange(this.values, now[f.name])
+        })
+      }
+    },
     visible (v) {
       if (v) {
         this.typedInput = ''
@@ -102,6 +134,8 @@ export default {
           init[f.name] = d !== undefined ? d : (f.type === 'multiselect' ? [] : (f.type === 'switch' ? false : ''))
         })
         this.values = init
+        this.previous = { ...init }
+        if (this.spec.onOpen) this.spec.onOpen(this.values)
       } else {
         // never keep a typed password around once the dialog is closed
         this.values = {}
@@ -109,6 +143,16 @@ export default {
     }
   },
   methods: {
+    helpOf (f) {
+      return typeof f.help === 'function' ? f.help(this.values) : f.help
+    },
+    disabledOf (f) {
+      return typeof f.disabled === 'function' ? f.disabled(this.values) : f.disabled
+    },
+    // { type: 'error' | 'warning' | 'info', message }: an error also blocks the OK button
+    noticeOf (f) {
+      return f.notice ? f.notice(this.values) : null
+    },
     optionsOf (f) {
       const o = typeof f.options === 'function' ? f.options(this.record, this.values) : f.options
       return (o || []).map(x => (typeof x === 'string' ? { value: x, label: x } : x))

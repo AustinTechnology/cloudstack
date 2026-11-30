@@ -39,13 +39,18 @@ import org.apache.cloudstack.voice.core.VoiceDb.Row;
 import org.apache.cloudstack.voice.core.api.response.VoiceSecretResponse;
 import org.apache.cloudstack.voice.phones.api.command.AddVoicePhoneCmd;
 import org.apache.cloudstack.voice.phones.api.command.GetVoicePhoneRpsPinCmd;
+import org.apache.cloudstack.voice.phones.api.command.ListVoicePhoneOptionsCmd;
 import org.apache.cloudstack.voice.phones.api.command.ListVoicePhonesCmd;
 import org.apache.cloudstack.voice.phones.api.command.MoveVoicePhoneCmd;
 import org.apache.cloudstack.voice.phones.api.command.RebootVoicePhoneCmd;
 import org.apache.cloudstack.voice.phones.api.command.RemoveVoicePhoneCmd;
 import org.apache.cloudstack.voice.phones.api.command.ReprovisionVoicePhoneCmd;
 import org.apache.cloudstack.voice.phones.api.command.UpdateVoicePhoneExtensionCmd;
+import org.apache.cloudstack.voice.phones.api.response.VoicePhoneExtensionOptionResponse;
+import org.apache.cloudstack.voice.phones.api.response.VoicePhoneModelResponse;
+import org.apache.cloudstack.voice.phones.api.response.VoicePhoneOptionsResponse;
 import org.apache.cloudstack.voice.phones.api.response.VoicePhoneResponse;
+import org.apache.cloudstack.voice.phones.api.response.VoicePhoneTemplateResponse;
 import org.apache.cloudstack.voice.spi.AssignmentService;
 import org.apache.cloudstack.voice.spi.HistoryService;
 import org.apache.cloudstack.voice.spi.JobService;
@@ -99,6 +104,7 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
     private final PhoneRow.Store store = new JdbcPhoneStore();
     private PhoneFlows flows;
     private PhoneInventory inventory;
+    private PhoneOptions options;
 
     @Override
     public boolean configure(String name, Map<String, Object> params) throws ConfigurationException {
@@ -123,6 +129,13 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
                     VoiceConfig.JobTimeoutSeconds::value, Thread::sleep);
         }
         return flows;
+    }
+
+    private synchronized PhoneOptions options() {
+        if (options == null) {
+            options = new PhoneOptions(id -> new YeastarPhones(pbxDirectory.get(id)), Clock.systemUTC());
+        }
+        return options;
     }
 
     private synchronized PhoneInventory inventory() {
@@ -189,6 +202,12 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
     /** The domain of a phone is its PBX's domain; a phone on no PBX has none (Root Admin only). */
     private Long domainOfPhone(PhoneRow p) {
         return p.pbxId == null ? null : domainOfPbxId(p.pbxId);
+    }
+
+    private void invalidateOptions(Long pbxId) {
+        if (pbxId != null) {
+            options().invalidate(pbxId);
+        }
     }
 
     private PhoneRow phone(String id) {
@@ -303,13 +322,75 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
         }
     }
 
+    // ---------------------------------------------------------------- form options
+
+    /**
+     * Read-only: what the Add, Move and Change-extension forms offer for one PBX. Root Admin, or a Domain Admin of the PBX's domain when the
+     * extension switch is on for it (the same rule as the extension change itself).
+     */
+    @Override
+    public VoicePhoneOptionsResponse listPhoneOptions(String pbxId, String model) {
+        Row pbx = pbxByUuid(pbxId);
+        Long domain = domainOfPbxUuid(pbx.str("uuid"));
+        if (domain == null) {
+            requireRootAdmin();
+        } else {
+            access.requireSwitch(domain, VoiceConfig.SelfServicePhoneExtension);
+        }
+        PhoneOptions.Result o;
+        try {
+            o = options().read(pbx.lng("id", 0), model);
+        } catch (IllegalArgumentException e) {
+            throw refuse(e.getMessage());
+        } catch (RuntimeException e) {
+            throw refuse(YeastarPhones.message(e));
+        }
+        VoicePhoneOptionsResponse r = new VoicePhoneOptionsResponse();
+        r.setPbxId(pbx.str("uuid"));
+        List<VoicePhoneModelResponse> models = new ArrayList<>();
+        for (YeastarPhones.ModelOpt m : o.models) {
+            VoicePhoneModelResponse x = new VoicePhoneModelResponse();
+            x.setModel(m.value);
+            x.setType(m.type);
+            models.add(x);
+        }
+        r.setModels(models);
+        List<VoicePhoneExtensionOptionResponse> exts = new ArrayList<>();
+        for (PhoneOptions.Ext e : o.extensions) {
+            VoicePhoneExtensionOptionResponse x = new VoicePhoneExtensionOptionResponse();
+            x.setNumber(e.number);
+            x.setName(e.name);
+            x.setPhones(e.phones);
+            x.setPhoneModels(String.join(", ", e.phoneModels));
+            exts.add(x);
+        }
+        r.setExtensions(exts);
+        if (o.model != null) {
+            r.setModel(o.model);
+            r.setMethods(o.methods);
+            List<VoicePhoneTemplateResponse> tpls = new ArrayList<>();
+            for (YeastarPhones.TemplateOpt t : o.templates) {
+                VoicePhoneTemplateResponse x = new VoicePhoneTemplateResponse();
+                x.setTemplateId(t.id);
+                x.setName(t.name);
+                tpls.add(x);
+            }
+            r.setTemplates(tpls);
+        }
+        return r;
+    }
+
     // ---------------------------------------------------------------- actions
 
     @Override
     public String addPhone(String pbxId, String mac, String model, String extension, String method, String template) {
         requireRootAdmin();
         Row pbx = pbxByUuid(pbxId);
-        return flows().add(pbx.lng("id", 0), mac, model, extension, method, template, userId()).message;
+        try {
+            return flows().add(pbx.lng("id", 0), mac, model, extension, method, template, userId()).message;
+        } finally {
+            options().invalidate(pbx.lng("id", 0));
+        }
     }
 
     @Override
@@ -321,14 +402,25 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
         } else {
             access.requireSwitch(domain, VoiceConfig.SelfServicePhoneExtension);
         }
-        return flows().changeExtension(p, extension, reboot, userId()).message;
+        try {
+            return flows().changeExtension(p, extension, reboot, userId()).message;
+        } finally {
+            invalidateOptions(p.pbxId);
+        }
     }
 
     @Override
     public String movePhone(String id, String pbxId, String extension, String method, boolean reboot) {
         requireRootAdmin();
         PhoneRow p = phone(id);
-        return flows().move(p, pbxByUuid(pbxId).lng("id", 0), extension, method, reboot, userId()).message;
+        long target = pbxByUuid(pbxId).lng("id", 0);
+        Long from = p.pbxId;
+        try {
+            return flows().move(p, target, extension, method, reboot, userId()).message;
+        } finally {
+            invalidateOptions(from);
+            options().invalidate(target);
+        }
     }
 
     @Override
@@ -394,6 +486,7 @@ public class PhonesManagerImpl extends ManagerBase implements PhonesService, Con
     public List<Class<?>> getCommands() {
         List<Class<?>> cmds = new ArrayList<>();
         cmds.add(ListVoicePhonesCmd.class);
+        cmds.add(ListVoicePhoneOptionsCmd.class);
         cmds.add(AddVoicePhoneCmd.class);
         cmds.add(UpdateVoicePhoneExtensionCmd.class);
         cmds.add(MoveVoicePhoneCmd.class);

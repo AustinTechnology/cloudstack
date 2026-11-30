@@ -74,6 +74,7 @@ import VoiceFrame from './components/VoiceFrame.vue'
 import LimitNotice from './components/LimitNotice.vue'
 import { dateTime, listOf } from './util'
 import { hasApi } from './access'
+import { formatMac, macComplete, modelOptions, extensionOptions, extensionWarning, defaultMethod, methodOptions, defaultTemplate, USABLE_METHODS } from './phoneForm'
 
 // Deskphones (DESIGN 7.5, 18; D9): Yealink phones from every registered PSE's phone list. CloudStack calls only the PBX's phone API; the PBX registers
 // the MAC in RPS itself. Everyone who may see the PBX's domain can read; add/move/reprovision/reboot/remove are admin actions; the extension change
@@ -92,6 +93,9 @@ export default {
       loading: false,
       pbxs: [],
       timer: null,
+      optsSeq: 0,
+      // what the open form offers, read from the PBX picked in it (listVoicePhoneOptions): never reused for another PBX or model
+      opts: { pbxid: '', model: '', loading: false, error: '', models: [], extensions: [], methods: null, templates: [], errorFor: '' },
       columns: [
         { title: this.$t('label.voice.phones.mac'), dataIndex: 'mac', link: true, sorter: (a, b) => a.mac.localeCompare(b.mac) },
         { title: this.$t('label.voice.phones.model'), dataIndex: 'model', sorter: (a, b) => (a.model || '').localeCompare(b.model || '') },
@@ -118,13 +122,14 @@ export default {
             title: this.$t('label.voice.phones.add'),
             text: this.$t('label.voice.phones.add.text'),
             okText: this.$t('label.voice.phones.add'),
+            onOpen: () => this.resetOpts(),
             fields: [
-              { name: 'pbxid', label: this.$t('label.voice.phones.pbx'), type: 'select', required: true, options: () => this.pbxOptions() },
-              { name: 'mac', label: this.$t('label.voice.phones.mac'), required: true, placeholder: '80:5E:C0:11:22:33' },
-              { name: 'model', label: this.$t('label.voice.phones.model'), required: true, placeholder: 'SIP-T46U', help: this.$t('label.voice.phones.model.help') },
-              { name: 'extension', label: this.$t('label.voice.phones.extension'), required: true },
-              { name: 'method', label: this.$t('label.voice.phones.method'), type: 'select', default: 'rps', options: ['rps', 'rps_fqdn'], help: this.$t('label.voice.phones.method.help') },
-              { name: 'template', label: this.$t('label.voice.phones.template'), help: this.$t('label.voice.phones.template.help') }
+              { name: 'pbxid', label: this.$t('label.voice.phones.pbx'), type: 'select', required: true, options: () => this.pbxOptions(), loading: () => this.opts.loading, notice: v => this.pbxNotice(v), onChange: (v, pbxid) => this.pbxPicked(v, pbxid, null) },
+              { name: 'mac', label: this.$t('label.voice.phones.mac'), required: true, placeholder: '80:5E:C0:11:22:33', format: formatMac, notice: v => this.macNotice(v) },
+              this.modelField(),
+              this.extensionField(null),
+              this.methodField(),
+              this.templateField()
             ]
           })
         },
@@ -139,8 +144,9 @@ export default {
             title: this.$t('label.voice.phones.change.extension'),
             text: this.$t('label.voice.phones.change.extension.text'),
             okText: this.$t('label.voice.phones.change.extension'),
+            onOpen: () => this.pbxPicked(null, r.pbxid, null, true),
             fields: [
-              { name: 'extension', label: this.$t('label.voice.phones.extension.new'), required: true, default: () => r.extension || '' },
+              this.extensionField(r, 'label.voice.phones.extension.new'),
               { name: 'reboot', label: this.$t('label.voice.phones.reboot.after'), type: 'switch', default: false }
             ]
           })
@@ -157,10 +163,11 @@ export default {
             text: this.$t('label.voice.phones.move.steps'),
             width: 640,
             okText: this.$t('label.voice.phones.move'),
+            onOpen: () => this.resetOpts(),
             fields: [
-              { name: 'pbxid', label: this.$t('label.voice.phones.pbx.target'), type: 'select', required: true, options: () => this.pbxOptions().filter(o => o.value !== r.pbxid) },
-              { name: 'extension', label: this.$t('label.voice.phones.extension.target'), required: true },
-              { name: 'method', label: this.$t('label.voice.phones.method'), type: 'select', default: 'rps', options: ['rps', 'rps_fqdn'] },
+              { name: 'pbxid', label: this.$t('label.voice.phones.pbx.target'), type: 'select', required: true, options: () => this.pbxOptions().filter(o => o.value !== r.pbxid), loading: () => this.opts.loading, notice: v => this.pbxNotice(v), onChange: (v, pbxid) => this.pbxPicked(v, pbxid, r.model) },
+              this.extensionField(null, 'label.voice.phones.extension.target'),
+              this.methodField(),
               { name: 'reboot', label: this.$t('label.voice.phones.move.reboot'), type: 'switch', default: true, help: this.$t('label.voice.phones.move.reboot.help') }
             ]
           })
@@ -233,6 +240,136 @@ export default {
       this.pbxs.forEach(p => add(p.id, p.name))
       this.rows.forEach(r => add(r.pbxid, r.pbxname))
       return out
+    },
+    // ---- deskphone forms: choices come from the PBX picked in the form (read-only; the server caches a few minutes)
+    resetOpts () {
+      this.optsSeq++
+      this.opts = { pbxid: '', model: '', loading: false, error: '', errorFor: '', models: [], extensions: [], methods: null, templates: [] }
+    },
+    // scope: 'pbx' when the PBX was just picked, 'model' when a model was; it says which field shows a failure
+    async loadOpts (pbxid, model, scope) {
+      const seq = ++this.optsSeq
+      this.opts.loading = true
+      this.opts.error = ''
+      this.opts.errorFor = ''
+      try {
+        const json = await callAPI('listVoicePhoneOptions', { pbxid, model: model || undefined })
+        if (seq !== this.optsSeq) return null
+        const r = json.listvoicephoneoptionsresponse
+        const o = r.voicephoneoptions || r
+        Object.assign(this.opts, {
+          pbxid,
+          model: o.model || '',
+          models: o.models || [],
+          extensions: o.extensions || [],
+          methods: model ? (o.methods || []) : null,
+          templates: o.templates || []
+        })
+        return this.opts
+      } catch (e) {
+        if (seq === this.optsSeq) {
+          this.opts.pbxid = pbxid
+          this.opts.error = this.errorText(e)
+          this.opts.errorFor = scope
+        }
+        return null
+      } finally {
+        if (seq === this.optsSeq) this.opts.loading = false
+      }
+    },
+    // a PBX was picked (or the form opened on a phone's own PBX): forget everything that depended on the previous one
+    async pbxPicked (values, pbxid, model) {
+      this.resetOpts()
+      if (values) ['model', 'extension', 'method', 'template'].forEach(k => { if (k in values) values[k] = '' })
+      if (!pbxid) return
+      const o = await this.loadOpts(pbxid, model, 'pbx')
+      if (o && model && values && values.pbxid === pbxid && 'method' in values) values.method = defaultMethod(o.methods)
+    },
+    async modelPicked (values, model) {
+      this.opts.methods = null
+      this.opts.templates = []
+      this.opts.model = ''
+      values.method = ''
+      values.template = ''
+      if (!model || !values.pbxid) return
+      const o = await this.loadOpts(values.pbxid, model, 'model')
+      if (o && values.model === model) {
+        values.method = defaultMethod(o.methods)
+        values.template = defaultTemplate(o.templates)
+      }
+    },
+    optsFor (pbxid) {
+      return !!pbxid && this.opts.pbxid === pbxid && !this.opts.error
+    },
+    pbxNotice (v) {
+      return this.opts.error && this.opts.errorFor === 'pbx' && this.opts.pbxid === v.pbxid ? { type: 'error', message: this.opts.error } : null
+    },
+    macNotice (v) {
+      return v.mac && !macComplete(v.mac) ? { type: 'error', message: this.$t('label.voice.phones.mac.invalid') } : null
+    },
+    modelField () {
+      return {
+        name: 'model',
+        label: this.$t('label.voice.phones.model'),
+        type: 'select',
+        required: true,
+        placeholder: this.$t('label.voice.phones.pick.model'),
+        options: (rec, v) => (this.optsFor(v.pbxid) ? modelOptions(this.opts.models) : []),
+        disabled: v => !this.optsFor(v.pbxid),
+        loading: v => this.opts.loading && this.opts.pbxid === v.pbxid && !!v.model,
+        help: () => this.$t('label.voice.phones.model.help'),
+        notice: v => (this.opts.error && this.opts.errorFor === 'model' ? { type: 'error', message: this.opts.error } : null),
+        onChange: (v, model) => this.modelPicked(v, model)
+      }
+    },
+    // r: the phone whose extension is being changed (its own PBX, its own extension), or null on Add and Move (the PBX is picked in the form)
+    extensionField (r, labelKey) {
+      const pbxOf = v => (r ? r.pbxid : v.pbxid)
+      return {
+        name: 'extension',
+        label: this.$t(labelKey || 'label.voice.phones.extension'),
+        type: 'select',
+        required: true,
+        default: () => (r && r.extension) || '',
+        placeholder: this.$t('label.voice.phones.pick.extension'),
+        options: (rec, v) => (this.optsFor(pbxOf(v)) ? extensionOptions(this.opts.extensions) : []),
+        disabled: v => !this.optsFor(pbxOf(v)),
+        loading: v => this.opts.loading && !!pbxOf(v),
+        notice: v => {
+          if (r && this.opts.error) return { type: 'error', message: this.opts.error }
+          const w = this.optsFor(pbxOf(v)) ? extensionWarning(this.opts.extensions, v.extension, r && r.extension === v.extension ? 1 : 0) : null
+          return w ? { type: 'warning', message: w } : null
+        }
+      }
+    },
+    methodField () {
+      const loaded = () => this.opts.methods !== null
+      return {
+        name: 'method',
+        label: this.$t('label.voice.phones.method'),
+        type: 'select',
+        required: true,
+        placeholder: this.$t('label.voice.phones.pick.method'),
+        options: () => methodOptions(this.opts.methods),
+        disabled: () => !loaded(),
+        help: () => (loaded() ? this.$t('label.voice.phones.method.offered', { model: this.opts.model, methods: this.opts.methods.join(', ') || '—' }) : this.$t('label.voice.phones.method.help')),
+        notice: () => (loaded() && !defaultMethod(this.opts.methods)
+          ? { type: 'error', message: this.$t('label.voice.phones.method.unavailable', { model: this.opts.model, methods: this.opts.methods.join(', ') || '—', usable: USABLE_METHODS.join(', ') }) }
+          : null)
+      }
+    },
+    templateField () {
+      const loaded = () => this.opts.methods !== null
+      return {
+        name: 'template',
+        label: this.$t('label.voice.phones.template'),
+        type: 'select',
+        placeholder: this.$t('label.voice.phones.pick.template'),
+        options: () => this.opts.templates.map(t => ({ value: t.name, label: t.name })),
+        disabled: () => !loaded(),
+        help: () => this.$t('label.voice.phones.template.help'),
+        notice: () => (loaded() && !this.opts.templates.length ? { type: 'error', message: this.$t('label.voice.phones.template.none', { model: this.opts.model }) } : null)
+      }
     },
     statusText (r) {
       if (r.state === 'Missing') return this.$t('label.voice.phones.missing')

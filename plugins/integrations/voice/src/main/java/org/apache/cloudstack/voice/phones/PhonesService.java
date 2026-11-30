@@ -19,6 +19,7 @@ package org.apache.cloudstack.voice.phones;
 import java.util.List;
 
 import org.apache.cloudstack.voice.core.api.response.VoiceSecretResponse;
+import org.apache.cloudstack.voice.phones.api.response.VoicePhoneOptionsResponse;
 import org.apache.cloudstack.voice.phones.api.response.VoicePhoneResponse;
 
 import com.cloud.utils.component.PluggableService;
@@ -34,6 +35,8 @@ public interface PhonesService extends PluggableService {
     String EVENT_PIN_READ = "VOICE.PHONE.PIN.READ";
 
     List<VoicePhoneResponse> listPhones(String id, String pbxId, String domainId, String state);
+
+    VoicePhoneOptionsResponse listPhoneOptions(String pbxId, String model);
 
     String addPhone(String pbxId, String mac, String model, String extension, String method, String template);
 
