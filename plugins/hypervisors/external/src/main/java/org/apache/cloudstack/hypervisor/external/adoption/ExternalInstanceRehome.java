@@ -340,7 +340,8 @@ public class ExternalInstanceRehome extends ManagerBase implements ExternalInsta
             if (!power.equals(snapshot.power)) {
                 throw refuse("the target VM is " + snapshot.power + " but the CloudStack VM is " + power);
             }
-            adoption.requireUnmapped(plan.targetCluster, request.targetVmid, snapshot.name);
+            // In place: the migration engine names the target after the VM's own instance name (i-2-494-VM).
+            adoption.requireUnmapped(plan.targetCluster, request.targetVmid, snapshot.name, vm.getId());
             Map<String, NicVO> byMac = new LinkedHashMap<>();
             for (NicVO nic : nicDao.listByVmId(vm.getId())) {
                 if (nic.getRemoved() == null) {
