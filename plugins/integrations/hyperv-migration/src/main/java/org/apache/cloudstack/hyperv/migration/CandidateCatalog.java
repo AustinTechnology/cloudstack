@@ -50,52 +50,125 @@ public class CandidateCatalog implements PluggableService {
         throw new IllegalArgumentException("Saved source not found");
     }
 
-    public List<CandidateResponse> inventory(String sourceId, String nodeId, String hostId) {
-        SourceCatalog.requireAdmin();
-        try {
-            Source saved = source(sourceId);
-            var args = new TrustedSourceBinding().inventoryArgs(new TrustedSourceBinding.InventorySelection(sourceId), id -> saved.record);
-            var target = nodes.target(nodeId, hostId);
-            var transport = new PinnedMigrationTransport();
-            try (var resolver = VaultSettings.open()) {
-                MigrationCredentialVault vault = new MigrationCredentialVault(resolver);
-                Map<?, ?> caps = (Map<?, ?>) transport.request(target, Map.of("version", 1, "op", "capabilities"), vault).get("result");
-                if (!target.engineSha256().equals(caps.get("artifact_sha256")) || !((List<?>) caps.get("ops")).contains("inventory")) { throw new IllegalStateException(); }
-                List<CandidateResponse> rows = new ArrayList<>();
-                try (ResolvedCredential cred = vault.winrm(UUID.fromString(saved.record.uuid()))) {
-                    cred.useSecret(secret -> {
-                        Map<String, Object> request = Map.of("version", 1, "op", "inventory", "args", args,
-                                "credentials", Map.of("winrm", Map.of("username", cred.username(), "password", secret)));
-                        Map<?, ?> data = (Map<?, ?>) transport.request(target, request, vault).get("result");
-                        MigrationCredentialVault.requireNoEcho(data,secret);
-                        if (!sourceId.equals(data.get("source_id"))) { throw new IllegalStateException(); }
-                        boolean partial = !"complete".equals(data.get("status"));
-                        List<?> vms = (List<?>) data.get("vms");
-                        if (partial && vms.isEmpty()) { throw new IllegalStateException(); }
-                        try (Connection c = JobCatalog.db()) {
-                            for (Object vm : vms) { rows.add(join(c, saved, (Map<?, ?>) vm, partial)); }
-                        }
-                    });
-                }
-                return rows;
-            }
-        } catch (Exception e) {
-            // Operator diagnostics only: exception type and throw site, never the message (it may carry provider text).
-            StackTraceElement[] frames = e.getStackTrace(); String at = frames.length == 0 ? "" : frames[0] + (frames.length > 1 ? " <- " + frames[1] : "");
-            org.apache.logging.log4j.LogManager.getLogger(CandidateCatalog.class).warn("Hyper-V migration inventory unavailable: {} at {}", e.getClass().getSimpleName(), at);
-            throw new IllegalStateException("Inventory unavailable. Check the saved source, node, engine and vault configuration."); }
+    static final long LIST_MAX_AGE_MS = 45_000L, PLAN_MAX_AGE_MS = 600_000L, WAIT_MS = 85_000L;
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(CandidateCatalog.class);
+    private static final java.util.concurrent.ExecutorService WORKERS = java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "hvmig-inventory"); t.setDaemon(true); return t; });
+    private static final Map<String, Run> RUNS = new java.util.HashMap<>();
+
+    /** One inventory computation. A caller waits up to {@link #WAIT_MS} (the public proxy cuts requests at 100 s); a slower run keeps going and the next call reads it. */
+    static final class Run {
+        final long started = System.currentTimeMillis();
+        volatile long finished;
+        final java.util.concurrent.CompletableFuture<List<CandidateResponse>> result = new java.util.concurrent.CompletableFuture<>();
     }
 
-    private CandidateResponse join(Connection c, Source saved, Map<?, ?> vm, boolean partial) throws SQLException {
+    public List<CandidateResponse> inventory(String sourceId, String nodeId, String hostId) { return inventory(sourceId, nodeId, hostId, LIST_MAX_AGE_MS); }
+
+    public List<CandidateResponse> inventory(String sourceId, String nodeId, String hostId, long maxAgeMs) {
+        SourceCatalog.requireAdmin();
+        Source saved; MigrationNodeTransport.NodeTarget target;
+        try { saved = source(sourceId); target = nodes.target(nodeId, hostId); }
+        catch (Exception e) { throw new IllegalStateException("Inventory unavailable. Check the saved source, node, engine and vault configuration."); }
+        String key = sourceId + "|" + nodeId + "|" + hostId; Run run; boolean start = false;
+        synchronized (RUNS) {
+            run = RUNS.get(key);
+            if (run == null || (run.result.isDone() && (run.result.isCompletedExceptionally() || System.currentTimeMillis() - run.finished > maxAgeMs))) { run = new Run(); RUNS.put(key, run); start = true; }
+        }
+        if (start) {
+            final Run r = run; final Source s = saved; final MigrationNodeTransport.NodeTarget t = target;
+            WORKERS.execute(new org.apache.cloudstack.managed.context.ManagedContextRunnable() {
+                @Override protected void runInContext() {
+                    try { r.result.complete(collect(sourceId, s, t)); }
+                    catch (Throwable e) {
+                        // Operator diagnostics only: exception type and throw site, never the message (it may carry provider text).
+                        StackTraceElement[] frames = e.getStackTrace(); String at = frames.length == 0 ? "" : frames[0] + (frames.length > 1 ? " <- " + frames[1] : "");
+                        LOG.warn("Hyper-V migration inventory unavailable: {} at {}", e.getClass().getSimpleName(), at);
+                        r.result.completeExceptionally(e);
+                    } finally { r.finished = System.currentTimeMillis(); }
+                }
+            });
+        }
+        try { return run.result.get(WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        catch (java.util.concurrent.TimeoutException e) {
+            throw new IllegalStateException("Inventory is still running (" + (System.currentTimeMillis() - run.started) / 1000 + " s so far). Run it again in a minute to read the result.");
+        }
+        catch (java.util.concurrent.ExecutionException | InterruptedException e) {
+            if (e instanceof InterruptedException) { Thread.currentThread().interrupt(); }
+            throw new IllegalStateException("Inventory unavailable. Check the saved source, node, engine and vault configuration.");
+        }
+    }
+
+    private List<CandidateResponse> collect(String sourceId, Source saved, MigrationNodeTransport.NodeTarget target) throws Exception {
+        long t0 = System.currentTimeMillis();
+        var args = new TrustedSourceBinding().inventoryArgs(new TrustedSourceBinding.InventorySelection(sourceId), id -> saved.record);
+        var transport = new PinnedMigrationTransport();
+        try (var resolver = VaultSettings.open()) {
+            MigrationCredentialVault vault = new MigrationCredentialVault(resolver);
+            Map<?, ?> caps = (Map<?, ?>) transport.request(target, Map.of("version", 1, "op", "capabilities"), vault).get("result");
+            if (!target.engineSha256().equals(caps.get("artifact_sha256")) || !((List<?>) caps.get("ops")).contains("inventory")) { throw new IllegalStateException(); }
+            List<CandidateResponse> rows = new ArrayList<>();
+            try (ResolvedCredential cred = vault.winrm(UUID.fromString(saved.record.uuid()))) {
+                cred.useSecret(secret -> {
+                    Map<String, Object> request = Map.of("version", 1, "op", "inventory", "args", args,
+                            "credentials", Map.of("winrm", Map.of("username", cred.username(), "password", secret)));
+                    Map<?, ?> data = (Map<?, ?>) transport.request(target, request, vault).get("result");
+                    MigrationCredentialVault.requireNoEcho(data, secret);
+                    if (!sourceId.equals(data.get("source_id"))) { throw new IllegalStateException(); }
+                    List<?> vms = (List<?>) data.get("vms");
+                    boolean partial = !"complete".equals(data.get("status"));
+                    if (partial && vms.isEmpty()) { throw new IllegalStateException(); }
+                    List<String> lost = lostHosts(data);
+                    LOG.info("Hyper-V migration inventory: status={} vms={} nodes={} failures={} engineMs={}", data.get("status"), vms.size(), data.get("nodes"), data.get("failures"), System.currentTimeMillis() - t0);
+                    try (Connection c = JobCatalog.db()) {
+                        for (Object vm : vms) { rows.add(join(c, saved, (Map<?, ?>) vm, lost)); }
+                    } catch (SQLException e) { throw new IllegalStateException(e); }
+                });
+            }
+            for (CandidateResponse r : rows) { LOG.info("Hyper-V migration inventory row: eligible={} managed={} blockers={}", r.eligible, r.inCloudStack, r.blockers); }
+            return rows;
+        }
+    }
+
+    /** Hosts the engine could not inventory (failed or not enrolled): their VMs are not listed, which the operator must be told. */
+    private static List<String> lostHosts(Map<?, ?> data) {
+        List<String> lost = new ArrayList<>();
+        if (data.get("failures") instanceof List) {
+            for (Object f : (List<?>) data.get("failures")) {
+                if (f instanceof Map && ((Map<?, ?>) f).get("host") instanceof String && !"inventory_truncated".equals(((Map<?, ?>) f).get("code"))) { lost.add(CandidateDetails.label(((Map<?, ?>) f).get("host"))); }
+            }
+        }
+        return lost;
+    }
+
+    /** The engine's own per-VM reasons (not evaluated, inspection failed, unsupported configuration) are shown as the engine words them, bounded and cleaned. */
+    private static List<String> engineBlockers(Map<?, ?> vm) {
+        List<String> out = new ArrayList<>();
+        if (vm.get("blockers") instanceof List) {
+            for (Object b : (List<?>) vm.get("blockers")) {
+                if (b instanceof String && out.size() < 8) { String t = ((String) b).replaceAll("[^\\x20-\\x7E]", " ").trim(); if (!t.isEmpty()) { out.add(t.length() > 300 ? t.substring(0, 300) : t); } }
+            }
+        }
+        return out;
+    }
+
+    private CandidateResponse join(Connection c, Source saved, Map<?, ?> vm, List<String> lostHosts) throws SQLException {
         CandidateResponse row = new CandidateResponse(); row.sourceGuid = NodeCatalog.id((String) vm.get("id"));
         String name = (String) vm.get("name"); row.name = name != null && name.matches("[A-Za-z0-9 ._-]{1,128}") ? name : "Unnamed VM";
         row.blockers = new ArrayList<>();
-        if (partial) { row.blockers.add("Inventory is incomplete. Check all enrolled source hosts."); }
-        if (!Boolean.TRUE.equals(vm.get("eligible"))) { row.blockers.add("The source engine did not confirm eligibility."); }
+        if (!Boolean.TRUE.equals(vm.get("eligible"))) {
+            List<String> why = engineBlockers(vm);
+            row.blockers.addAll(why.isEmpty() ? List.of("The source engine did not confirm eligibility.") : why);
+        }
+        for (String host : lostHosts) { row.warnings.add("Source host " + host + " could not be inventoried; VMs on it are not listed."); }
         matchCloudStack(c, saved.cluster, row, name);
-        try { CandidateDetails.join(c, saved.record.uuid(), row, vm.get("detail")); }
+        if (!(vm.get("detail") instanceof Map)) { // not inspected: the engine's own reason is already listed
+            if (row.blockers.isEmpty()) { row.blockers.add("The source engine returned no VM detail."); }
+            row.eligible = false; return row;
+        }
+        try { CandidateDetails.join(c, saved.record.uuid(), saved.cluster, row, vm.get("detail")); }
         catch (CandidateDetails.NonL2NetworkException e) { row.blockers.add("A network of this VM in CloudStack is not an L2 network. Only guests on L2 networks can be migrated in this version."); }
-        catch (IllegalArgumentException e) { row.blockers.add("The inventory or CloudStack record has a missing or conflicting identity."); }
+        catch (CandidateDetails.Blocked e) { row.blockers.add(e.getMessage()); }
+        catch (IllegalArgumentException e) { row.blockers.add("The source engine's VM detail is malformed."); }
         row.eligible = row.blockers.isEmpty();
         return row;
     }
