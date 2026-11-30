@@ -314,11 +314,29 @@ public class OtwNumbers implements CarrierNumbers {
             }
             d.alias = firstText(r, "alias");
             d.status = firstText(r, "status", "route_active");
-            d.firstDestination = firstText(r, "first_destination", "destination");
+            d.firstDestination = normaliseDestination(firstText(r, "first_destination", "destination"));
             d.ipndLocationId = firstText(r, "ipnd_location_id", "ipnd_location");
             out.add(d);
         }
         return out;
+    }
+
+    private static final Pattern DEST_DIALPLAN_HREF = Pattern.compile("href=[\"']/voice/dialplan/(\\d+)");
+    private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
+
+    /**
+     * json_list returns a dialplan destination as an anchor ({@code <a href="/voice/dialplan/6552/edit">DIALPLAN/Inspect Direct</a>}); every consumer
+     * compares the stored value with {@code DIALPLAN/<id>}, so the id is taken from the href. Any other markup is reduced to its text.
+     */
+    static String normaliseDestination(String v) {
+        if (v == null || v.indexOf('<') < 0) {
+            return v;
+        }
+        Matcher m = DEST_DIALPLAN_HREF.matcher(v);
+        if (m.find()) {
+            return "DIALPLAN/" + m.group(1);
+        }
+        return HTML_TAG.matcher(v).replaceAll("").replace("&amp;", "&").trim();
     }
 
     private static String text(JsonNode n, String field, String dflt) {

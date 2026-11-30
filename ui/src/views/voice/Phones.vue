@@ -31,9 +31,11 @@ under the License.
       :detail-rows="detailRows"
       history-type="phone"
       jobs-type="phone"
+      domain-filter
+      @domain="d => limitDomain = d"
       @refresh="load">
       <template #list-top>
-        <limit-notice :resources="['phones']" />
+        <limit-notice :resources="['phones']" :domainid="limitDomain || null" />
       </template>
 
       <template #cell="{ column, record, text }">
@@ -85,6 +87,7 @@ export default {
   components: { VoiceFrame, LimitNotice },
   data () {
     return {
+      limitDomain: '',
       rows: [],
       loading: false,
       pbxs: [],

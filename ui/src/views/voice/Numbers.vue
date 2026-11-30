@@ -16,86 +16,107 @@ specific language governing permissions and limitations
 under the License.
 -->
 <template>
-  <voice-frame
-    ref="frame"
-    :title="$t('label.voice.numbers')"
-    :rows="rows"
-    :loading="loading"
-    row-key="id"
-    :columns="columns"
-    :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'domain']"
-    :filters="filters"
-    :actions="actions"
-    :handler="handler"
-    :title-of="r => r.number + (r.alias ? ' — ' + r.alias : '')"
-    :detail-rows="detailRows"
-    :tabs="tabs"
-    history-type="number"
-    jobs-type="number"
-    @refresh="refresh">
-    <template #list-top>
-      <limit-notice :resources="['dids']" />
-    </template>
-
-    <template #cell="{ column, record, text }">
-      <template v-if="column.dataIndex === 'number'">
-        <a @click.stop="open(record)">{{ text }}</a>
-        <a-tag v-if="Number(record.rangesize) > 1" style="margin-left: 6px">range of {{ record.rangesize }}</a-tag>
+  <div>
+    <voice-frame
+      ref="frame"
+      :title="$t('label.voice.numbers')"
+      :rows="rows"
+      :loading="loading"
+      row-key="id"
+      :columns="columns"
+      :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'domain']"
+      :filters="filters"
+      :actions="actions"
+      :handler="handler"
+      :title-of="r => r.number + (r.alias ? ' — ' + r.alias : '')"
+      :detail-rows="detailRows"
+      :tabs="tabs"
+      history-type="number"
+      jobs-type="number"
+      domain-filter
+      :row-class="r => highlight.includes(r.number) ? 'voice-new-row' : ''"
+      @domain="d => limitDomain = d"
+      @refresh="refresh">
+      <template #list-top>
+        <limit-notice :resources="['dids']" :domainid="limitDomain || null" />
+        <div v-if="canOrder" class="order-bar">
+          <a-button type="primary" @click="orderOpen = true"><template #icon><shopping-outlined /></template> {{ $t('label.voice.ordering.open') }}</a-button>
+        </div>
       </template>
-      <template v-else-if="column.dataIndex === 'alias'">
-        {{ text }}
-        <a-tooltip v-if="record.unrouted" title="New number that has not been routed yet: calls to it fail until you set its destinations.">
-          <a-tag color="orange" style="margin-left: 6px"><warning-outlined /> unrouted</a-tag>
-        </a-tooltip>
+
+      <template #cell="{ column, record, text }">
+        <template v-if="column.dataIndex === 'number'">
+          <a @click.stop="open(record)">{{ text }}</a>
+          <a-tag v-if="Number(record.rangesize) > 1" style="margin-left: 6px">range of {{ record.rangesize }}</a-tag>
+          <a-tag v-if="highlight.includes(record.number)" color="green" style="margin-left: 6px">new</a-tag>
+        </template>
+        <template v-else-if="column.dataIndex === 'alias'">
+          {{ text }}
+          <a-tooltip v-if="record.unrouted" title="New number that has not been routed yet: calls to it fail until you set its destinations.">
+            <a-tag color="orange" style="margin-left: 6px"><warning-outlined /> unrouted</a-tag>
+          </a-tooltip>
+        </template>
+        <a-badge v-else-if="column.dataIndex === 'status'" :status="statusBadge(text)" :text="text" />
+        <template v-else-if="column.dataIndex === 'firstdestination'"><destination-text :record="record" /></template>
+        <template v-else-if="column.dataIndex === 'ipndname'">{{ text || '—' }}</template>
+        <template v-else>{{ text }}</template>
       </template>
-      <a-badge v-else-if="column.dataIndex === 'status'" :status="statusBadge(text)" :text="text" />
-      <template v-else-if="column.dataIndex === 'ipndname'">{{ text || '—' }}</template>
-      <template v-else>{{ text }}</template>
-    </template>
 
-    <template #detail-sub="{ record }">
-      <a-badge :status="statusBadge(record.status)" :text="record.status" />
-      <span v-if="showDomain" class="sub"> · {{ record.domain }}</span>
-      <a-tag v-if="record.unrouted" color="orange" style="margin-left: 8px"><warning-outlined /> New number, not routed yet</a-tag>
-    </template>
+      <template #detail-sub="{ record }">
+        <a-badge :status="statusBadge(record.status)" :text="record.status" />
+        <span v-if="showDomain" class="sub"> · {{ record.domain }}</span>
+        <a-tag v-if="record.unrouted" color="orange" style="margin-left: 8px"><warning-outlined /> New number, not routed yet</a-tag>
+      </template>
 
-    <template #tab-routing="{ record }">
-      <a-alert
-        v-if="record.unrouted"
-        type="warning"
-        show-icon
-        message="This new number has not been routed yet"
-        description="Calls to it fail until its destinations are saved. Add at least one destination and save."
-        style="margin-bottom: 12px" />
-      <p v-if="record.destinationsread" class="sub">Destinations read from the carrier {{ dateTime(record.destinationsread) }}.</p>
-      <destination-editor
-        :destinations="destinationsOf(record)"
-        :read-only="!canRoute(record)"
-        :read-only-reason="canRoute(record) ? '' : 'Routing of this number is not available to your account; ask your provider to change it.'"
-        :own-trunks="trunks"
-        :dialplans="dialplans"
-        :call-flows="callFlows"
-        :allowed-countries="split(record.allowedcountries)"
-        :allowed-classes="split(record.allowedclasses)"
-        :freeform="!!record.freeform"
-        :saving="saving"
-        @save="list => saveRouting(record, list)" />
-    </template>
+      <template #tab-routing="{ record }">
+        <a-alert
+          v-if="record.unrouted"
+          type="warning"
+          show-icon
+          message="This new number has not been routed yet"
+          description="Calls to it fail until its destinations are saved. Add at least one destination and save."
+          style="margin-bottom: 12px" />
+        <p v-if="record.destinationsread" class="sub">Destinations read from the carrier {{ dateTime(record.destinationsread) }}.</p>
+        <destination-editor
+          :destinations="destinationsOf(record)"
+          :read-only="!canRoute(record)"
+          :read-only-reason="canRoute(record) ? '' : 'Routing of this number is not available to your account; ask your provider to change it.'"
+          :own-trunks="trunks"
+          :dialplans="dialplans"
+          :call-flows="callFlows"
+          :allowed-countries="split(record.allowedcountries)"
+          :allowed-classes="split(record.allowedclasses)"
+          :freeform="!!record.freeform"
+          :saving="saving"
+          @save="list => saveRouting(record, list)" />
+      </template>
 
-    <template #tab-emergency="{ record }">
-      <a-alert
-        type="info"
-        show-icon
-        message="Emergency (000) calls from this number are delivered with this registered address (IPND)."
-        style="margin-bottom: 12px" />
-      <a-descriptions bordered size="small" :column="1" :label-style="{ width: '240px' }">
-        <a-descriptions-item label="Location">{{ record.ipndname || '—' }}</a-descriptions-item>
-        <a-descriptions-item label="Address">{{ record.ipndaddress || '—' }}</a-descriptions-item>
-      </a-descriptions>
-      <a-button v-if="canIpnd(record)" style="margin-top: 12px" @click="openIpnd(record)"><environment-outlined /> Change emergency address</a-button>
-      <p v-else class="sub" style="margin-top: 12px">Changing the emergency address is not enabled for your account; ask your provider.</p>
-    </template>
-  </voice-frame>
+      <template #tab-emergency="{ record }">
+        <a-alert
+          type="info"
+          show-icon
+          message="Emergency (000) calls from this number are delivered with this registered address (IPND)."
+          style="margin-bottom: 12px" />
+        <a-descriptions bordered size="small" :column="1" :label-style="{ width: '240px' }">
+          <a-descriptions-item label="Location">{{ record.ipndname || '—' }}</a-descriptions-item>
+          <a-descriptions-item label="Address">{{ record.ipndaddress || '—' }}</a-descriptions-item>
+        </a-descriptions>
+        <a-button v-if="canIpnd(record)" style="margin-top: 12px" @click="openIpnd(record)"><environment-outlined /> Change emergency address</a-button>
+        <p v-else class="sub" style="margin-top: 12px">Changing the emergency address is not enabled for your account; ask your provider.</p>
+      </template>
+    </voice-frame>
+    <a-modal
+      v-if="canOrder"
+      :visible="orderOpen"
+      :title="$t('label.voice.order')"
+      :width="960"
+      :footer="null"
+      :mask-closable="false"
+      destroy-on-close
+      @cancel="closeOrder">
+      <order-wizard embedded @ordered="o => ordered = o" @close="closeOrder" />
+    </a-modal>
+  </div>
 </template>
 
 <script>
@@ -104,8 +125,11 @@ import store from '@/store'
 import VoiceFrame from './components/VoiceFrame.vue'
 import LimitNotice from './components/LimitNotice.vue'
 import DestinationEditor from './DestinationEditor.vue'
+import OrderWizard from './Order.vue'
 import { hasApi } from './access'
 import { listOf, dateTime } from './util'
+
+import DestinationText, { destinationLabel } from './components/DestinationText.vue'
 
 const split = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean)
 const rootOf = (json, cmd) => (json && json[cmd.toLowerCase() + 'response']) || {}
@@ -119,10 +143,14 @@ const done = (json, cmd, key, text) => {
 
 export default {
   name: 'VoiceNumbers',
-  components: { VoiceFrame, LimitNotice, DestinationEditor },
+  components: { VoiceFrame, LimitNotice, DestinationEditor, OrderWizard, DestinationText },
   data () {
     return {
       rows: [],
+      limitDomain: '',
+      orderOpen: false,
+      ordered: null,
+      highlight: [],
       loading: false,
       saving: false,
       detailDomain: null,
@@ -213,6 +241,7 @@ export default {
       if (this.showDomain) cols.push({ title: 'Domain', dataIndex: 'domain', sorter: (a, b) => String(a.domain).localeCompare(String(b.domain)) })
       return cols
     },
+    canOrder () { return hasApi('quoteVoiceNumbers') && hasApi('orderVoiceNumbers') },
     routeId () { return this.$route.params.id ? decodeURIComponent(this.$route.params.id) : '' }
   },
   watch: {
@@ -248,6 +277,15 @@ export default {
         })
     },
     refresh () {
+      this.load()
+    },
+    // closing the order wizard: when numbers were ordered, reload the list and mark them as new
+    closeOrder () {
+      this.orderOpen = false
+      const o = this.ordered
+      this.ordered = null
+      if (!o) return
+      this.highlight = split(o.numbers)
       this.load()
     },
     // the detail view reads the destinations live from the carrier when they are older than 5 minutes (details=true)
@@ -317,7 +355,7 @@ export default {
       if (Number(r.rangesize) > 1) rows.push(['Range size', r.rangesize + ' numbers'])
       rows.push(
         ['Status', r.status],
-        ['First destination', r.firstdestination || '—'],
+        ['First destination', destinationLabel(r)],
         ['Destinations read', r.destinationsread ? dateTime(r.destinationsread) : '—'],
         ['Emergency address', [r.ipndname, r.ipndaddress].filter(Boolean).join(' — ') || '—'],
         ['Rating trunk', r.ratingtrunk || '—']
@@ -331,4 +369,6 @@ export default {
 
 <style scoped>
 .sub { color: rgba(0, 0, 0, 0.45); }
+.order-bar { margin-bottom: 12px; }
+:deep(.voice-new-row td) { background: #f6ffed; }
 </style>

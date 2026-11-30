@@ -213,6 +213,17 @@ public class OtwNumbersTest {
     }
 
     @Test
+    public void aDialplanAnchorInTheDidListBecomesDialplanId() throws Exception {
+        String anchor = "<a href=\\\"/voice/dialplan/6552/edit\\\">DIALPLAN/Inspect Direct</a>";
+        List<CarrierDid> l = OtwNumbers.parseDidList(MAPPER.readTree("{\"results\":[{\"country_code\":\"61\",\"area_code\":\"1\",\"indial_number\":\"300133363\","
+                + "\"first_destination\":\"" + anchor + "\"}]}"));
+        assertEquals("DIALPLAN/6552", l.get(0).firstDestination);
+        assertEquals("SIP/1@x", OtwNumbers.normaliseDestination("SIP/1@x"));
+        assertEquals("Some text", OtwNumbers.normaliseDestination("<b>Some</b> text"));
+        assertEquals(null, OtwNumbers.normaliseDestination(null));
+    }
+
+    @Test
     public void voicemailAndFaxKeepTheirAddressesThroughReadAndWrite() {
         CarrierDidDetail d = OtwNumbers.parseDidPage("61862884915", FakeOtwTransport.resource("did_edit_voicemail.html"));
         assertEquals("1234", d.ipndLocation);

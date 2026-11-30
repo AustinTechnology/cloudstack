@@ -18,9 +18,9 @@ under the License.
 -->
 <template>
   <div class="voice-frame">
-    <page-header :title="$t('label.voice.order')" />
+    <page-header v-if="!embedded" :title="$t('label.voice.order')" />
 
-    <a-card :bordered="false" style="margin-top: 12px">
+    <a-card :bordered="false" :style="embedded ? '' : 'margin-top: 12px'" :body-style="embedded ? { padding: 0 } : undefined">
       <a-steps :current="step" size="small" style="margin-bottom: 28px">
         <a-step :title="$t('label.voice.ordering.step.kind')" />
         <a-step :title="$t('label.voice.ordering.step.where')" />
@@ -130,7 +130,7 @@ v-if="result"
 :sub-title="result.numbers ? $t('label.voice.ordering.numbers') + ': ' + result.numbers : (result.message || '')">
             <template #extra>
               <a-button v-if="['sent', 'timedout'].includes(result.state)" type="primary" :loading="busy" @click="finish">{{ $t('label.voice.ordering.finish') }}</a-button>
-              <a-button @click="$router.push('/voicenumbers')">{{ $t('label.voice.ordering.go.numbers') }}</a-button>
+              <a-button @click="toNumbers">{{ $t('label.voice.ordering.go.numbers') }}</a-button>
               <a-button @click="restart">{{ $t('label.voice.ordering.another') }}</a-button>
             </template>
           </a-result>
@@ -168,6 +168,9 @@ const CONFIRM_WORD = 'ORDER'
 export default {
   name: 'VoiceOrder',
   components: { PageHeader, LimitNotice },
+  // `embedded`: shown in a modal on Voice > Numbers (no page header; "Go to numbers" closes it). `ordered` carries the order once the carrier has it.
+  props: { embedded: { type: Boolean, default: false } },
+  emits: ['ordered', 'close'],
   data () {
     return {
       step: 0,
@@ -321,6 +324,7 @@ export default {
         this.busy = false
         if (r.jobstatus === 1) {
           this.result = (r.jobresult && (r.jobresult.voiceorder || r.jobresult)) || null
+          if (this.result && ['sent', 'completed'].includes(this.result.state)) this.$emit('ordered', this.result)
         } else {
           this.jobError = (r.jobresult && r.jobresult.errortext) || this.$t('label.voice.ordering.job.failed')
           this.refreshResult()
@@ -335,6 +339,10 @@ export default {
         const l = (json.listvoiceordersresponse && json.listvoiceordersresponse.voiceorder) || []
         if (l.length) this.result = l[0]
       }).catch(() => {})
+    },
+    toNumbers () {
+      if (this.embedded) this.$emit('close', this.result)
+      else this.$router.push('/voicenumbers')
     },
     restart () {
       this.step = 0

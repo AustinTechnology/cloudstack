@@ -229,7 +229,7 @@ export default {
               required: true,
               options: () => this.domainNumbers
                 .filter(n => !split(r.numbers).includes(n.number))
-                .map(n => ({ value: n.number, label: n.number + (n.alias ? ' — ' + n.alias : '') + (n.firstdestination ? '  (now: ' + n.firstdestination + ')' : ''), disabled: !n.canroute }))
+                .map(n => ({ value: n.number, label: n.number + (n.alias ? ' — ' + n.alias : '') + (n.firstdestination ? '  (now: ' + (n.destinationname ? 'Dialplan: ' + n.destinationname : n.firstdestination) + ')' : ''), disabled: !n.canroute }))
             }]
           })
         },

@@ -17,7 +17,7 @@ under the License.
 -->
 <template>
   <div v-if="shown.length" class="limit-notice">
-    <span class="lbl"><control-outlined /> {{ $t('label.voice.core.limits.yours') }}</span>
+    <span class="lbl"><control-outlined /> {{ label }}</span>
     <a-tag v-for="r in shown" :key="r.type" :color="color(r)">
       {{ r.type }}: {{ r.used }} of {{ r.max < 0 ? $t('label.voice.core.unlimited') : r.max }}<template v-if="full(r)"> — {{ $t('label.voice.core.limit.reached') }}</template>
     </a-tag>
@@ -26,9 +26,11 @@ under the License.
 
 <script>
 import { callAPI } from '@/api'
+import store from '@/store'
 import { listOf } from '../util'
 
-// "3 of 5 trunks" next to the create buttons (DESIGN 5.3). Reads listVoiceLimits for the caller's own domain; emits `state` with
+// "3 of 5 trunks" next to the create buttons (DESIGN 5.3). Always asks for one domain (listVoiceLimits domainid): the one the page passes, else the
+// caller's own. An admin sees the panel only once a domain is chosen (the page's Domain filter), labelled with that domain's name. Emits `state` with
 // { full: true|false } for the first resource so a page can disable its Create button with the reason.
 export default {
   name: 'VoiceLimitNotice',
@@ -38,13 +40,27 @@ export default {
     return { rows: [] }
   },
   computed: {
-    shown () { return this.rows.filter(r => this.resources.includes(r.type)) }
+    user () { return store.getters.userInfo || {} },
+    admin () { return ['Admin', 'DomainAdmin'].includes(this.user.roletype) },
+    target () { return this.domainid || (this.admin ? null : this.user.domainid) || null },
+    shown () { return this.target ? this.rows.filter(r => this.resources.includes(r.type)) : [] },
+    label () {
+      const name = this.shown.length ? this.shown[0].domain : ''
+      return this.admin && name ? this.$t('label.voice.core.limits.of', { domain: name }) : this.$t('label.voice.core.limits.yours')
+    }
+  },
+  watch: {
+    target () { this.load() }
   },
   created () { this.load() },
   methods: {
     load () {
-      const params = this.domainid ? { domainid: this.domainid } : {}
-      callAPI('listVoiceLimits', params).then(json => {
+      if (!this.target) {
+        this.rows = []
+        this.$emit('state', { full: false, limits: [] })
+        return
+      }
+      callAPI('listVoiceLimits', { domainid: this.target }).then(json => {
         this.rows = listOf(json, 'listVoiceLimits', 'voicelimit').map(r => ({ ...r, used: Number(r.used), max: Number(r.max) }))
         this.$emit('state', { full: this.shown.some(r => this.full(r)), limits: this.shown })
       }).catch(() => { this.rows = [] })

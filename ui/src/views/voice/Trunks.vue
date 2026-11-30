@@ -33,9 +33,11 @@ under the License.
       :tabs="tabs"
       history-type="trunk"
       jobs-type="trunk"
+      domain-filter
+      @domain="d => limitDomain = d"
       @refresh="load">
       <template #list-top>
-        <limit-notice ref="limits" :resources="['trunks', 'channels']" @state="s => limitState = s" />
+        <limit-notice ref="limits" :resources="['trunks', 'channels']" :domainid="limitDomain || null" @state="s => limitState = s" />
         <div v-if="createKinds.length" class="create-bar">
           <a-tooltip v-for="k in createKinds" :key="k.value" :title="limitFull ? 'The trunk or channel limit of your account is reached.' : ''">
             <a-button :type="k.value === 'sip' ? 'primary' : 'default'" :disabled="limitFull" @click="openWizard(k.value)">
@@ -283,6 +285,7 @@ export default {
       rows: [],
       loading: false,
       limitState: { full: false, limits: [] },
+      limitDomain: '',
       numberIndex: {},
       numbersDomain: null,
       domains: [],

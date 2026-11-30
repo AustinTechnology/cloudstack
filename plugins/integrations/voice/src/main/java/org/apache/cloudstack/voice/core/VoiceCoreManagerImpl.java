@@ -581,14 +581,8 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
         List<Long> domains = new ArrayList<>();
         if (StringUtils.isNotBlank(domainId)) {
             domains.add(requireDomain(domainId).getId());
-        } else if (isRootAdmin()) {
-            domains.add(access.callerDomainId());
-            for (Row r : VoiceDb.query("SELECT DISTINCT domain_id FROM cloud.voice_assignment WHERE voided IS NULL AND valid_to IS NULL ORDER BY domain_id")) {
-                if (!domains.contains(r.lng("domain_id", 0))) {
-                    domains.add(r.lng("domain_id", 0));
-                }
-            }
         } else {
+            // the caller's own domain; another domain only by asking for it with domainid (D13: an admin used to get every domain here)
             domains.add(access.callerDomainId());
         }
         List<VoiceLimitResponse> out = new ArrayList<>();

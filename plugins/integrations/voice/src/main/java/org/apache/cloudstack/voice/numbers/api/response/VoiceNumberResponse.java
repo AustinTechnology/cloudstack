@@ -52,6 +52,14 @@ public class VoiceNumberResponse extends VoiceWriteResponse {
     @Param(description = "First destination as the carrier shows it")
     private String firstdestination;
 
+    @SerializedName("destinationname")
+    @Param(description = "Name of the dialplan when the first destination is DIALPLAN/<id>")
+    private String destinationname;
+
+    @SerializedName("destinationdialplanid")
+    @Param(description = "ID of that dialplan in Voice (links to the dialplan page)")
+    private String destinationdialplanid;
+
     @SerializedName("destinations")
     @Param(description = "JSON list of destinations (the destination editor shape)")
     private String destinations;
@@ -138,6 +146,14 @@ public class VoiceNumberResponse extends VoiceWriteResponse {
 
     public void setFirstdestination(String v) {
         this.firstdestination = v;
+    }
+
+    public void setDestinationname(String v) {
+        this.destinationname = v;
+    }
+
+    public void setDestinationdialplanid(String v) {
+        this.destinationdialplanid = v;
     }
 
     public void setDestinations(String v) {

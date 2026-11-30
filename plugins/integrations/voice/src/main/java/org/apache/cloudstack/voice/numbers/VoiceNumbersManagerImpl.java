@@ -482,6 +482,13 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
         r.setAlias(d.alias);
         r.setStatus(d.status);
         r.setFirstdestination(d.firstDestination);
+        if (d.firstDestination != null && d.firstDestination.startsWith("DIALPLAN/")) {
+            DialplanRow dp = store.dialplanByCarrierId(d.firstDestination.substring("DIALPLAN/".length()));
+            if (dp != null) {
+                r.setDestinationname(dp.name);
+                r.setDestinationdialplanid(dp.uuid);
+            }
+        }
         r.setDestinations(StringUtils.defaultIfBlank(d.destinationsJson, "[]"));
         r.setDestinationsread(date(d.destinationsRead));
         if (d.ipndLocationId != null) {

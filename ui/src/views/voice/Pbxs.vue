@@ -33,9 +33,11 @@ under the License.
       :tabs="tabs"
       history-type="pbx"
       jobs-type="pbx"
+      domain-filter
+      @domain="d => limitDomain = d"
       @refresh="load">
       <template #list-top>
-        <limit-notice ref="limits" :resources="['pbxs']" @state="s => limitState = s" />
+        <limit-notice ref="limits" :resources="['pbxs']" :domainid="limitDomain || null" @state="s => limitState = s" />
         <div class="create-bar">
           <a-tooltip v-if="canProvision" :title="limitState.full ? $t('label.voice.pbx.limit.reached') : ''">
             <a-button type="primary" :disabled="limitState.full" @click="openWizard"><plus-outlined /> {{ $t('label.voice.pbx.provision') }}</a-button>
@@ -263,6 +265,7 @@ export default {
       rows: [],
       loading: false,
       limitState: { full: false },
+      limitDomain: '',
       extensions: [],
       extLoading: false,
       extFor: '',

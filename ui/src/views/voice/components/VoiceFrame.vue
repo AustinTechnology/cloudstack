@@ -34,6 +34,11 @@ under the License.
       <div class="vf-toolbar">
         <a-input-search v-model:value="search" :placeholder="$t('label.voice.core.search')" allow-clear style="width: 260px" />
         <a-select
+          v-if="domainOptions.length > 1"
+          v-model:value="domainValue"
+          :options="[{ value: '', label: $t('label.voice.core.domain') + ': all' }, ...domainOptions]"
+          style="min-width: 190px" />
+        <a-select
           v-for="f in filters"
           :key="f.key"
           v-model:value="filterValues[f.key]"
@@ -51,6 +56,7 @@ under the License.
         :columns="columns"
         :data-source="filteredRows"
         :row-key="rowKey"
+        :row-class-name="r => rowClass(r)"
         :pagination="{ pageSize: 20, showSizeChanger: false, showTotal: t => t + (t === 1 ? ' item' : ' items') }"
         :custom-row="r => ({ onClick: () => open(r), style: 'cursor: pointer' })"
         :scroll="{ x: 'max-content' }">
@@ -176,6 +182,9 @@ export default {
     rowKey: { type: String, default: 'id' },
     searchFields: { type: Array, default: () => [] },
     filters: { type: Array, default: () => [] },
+    rowClass: { type: Function, default: () => '' },
+    // a Domain filter over rows that carry domainid/domain (shown when the rows span several domains); `domain` is emitted with the choice
+    domainFilter: { type: Boolean, default: false },
     actions: { type: Array, default: () => [] },
     handler: { type: Function, default: () => ({}) },
     titleOf: { type: Function, default: r => r.id },
@@ -186,10 +195,11 @@ export default {
     historyKey: { type: Function, default: r => r.id },
     jobsType: { type: String, default: null }
   },
-  emits: ['refresh'],
+  emits: ['refresh', 'domain'],
   data () {
     return {
       search: '',
+      domainValue: '',
       filterValues: Object.fromEntries(this.filters.map(f => [f.key, ''])),
       tab: 'details',
       modalSpec: null,
@@ -236,9 +246,16 @@ export default {
     hiddenActions () {
       return this.actions.filter(a => (a.api || a.perm) && !canUse(a, this.record) && ['detail', 'both'].includes(a.scope || 'detail') && (!a.show || !this.record || a.show(this.record)))
     },
+    domainOptions () {
+      if (!this.domainFilter) return []
+      const seen = new Map()
+      this.rows.forEach(r => { if (r.domainid && !seen.has(r.domainid)) seen.set(r.domainid, r.domain || r.domainname || r.domainid) })
+      return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)))
+    },
     filteredRows () {
       const q = this.search.trim().toLowerCase()
       return this.rows.filter(r => {
+        if (this.domainValue && r.domainid !== this.domainValue) return false
         if (q && !this.searchFields.some(f => String(typeof f === 'function' ? f(r) : r[f] || '').toLowerCase().includes(q))) return false
         return this.filters.every(f => {
           const v = this.filterValues[f.key]
@@ -249,6 +266,7 @@ export default {
   },
   watch: {
     routeId () { this.tab = 'details' },
+    domainValue (d) { this.$emit('domain', d || '') },
     record (r, old) {
       if (r && (!old || r[this.rowKey] !== old[this.rowKey])) {
         this.loadHistory()
