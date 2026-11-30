@@ -1,0 +1,65 @@
+# Austin Technology CloudStack distribution build.
+# Every push to at/4.23 and every PR into it (GitHub tests the PR merged onto the current at/4.23 head)
+# builds the exact commit on the isolated DG-HV08 runner (VM113 dg-acs-build01, label rz-build):
+# full Maven reactor with unit tests, UI build/lint/unit tests, artifact assembly and digests.
+# Runner-side harness: /srv/rz/harness-v2 (sources: Projects/Cloudstack/release-zero-ci/recipe).
+# Artifacts stay on the runner under /srv/rz/out/<sha10>; promotion uses tools/at-release/promote.py
+# outside this workflow. No production access or secrets here.
+name: AT build
+on:
+  push:
+    branches: [at/4.23]
+  pull_request:
+    branches: [at/4.23]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: at-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: [self-hosted, rz-build]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Build, test, assemble
+        id: build
+        run: |
+          set -euo pipefail
+          SHA="$(git -C src rev-parse HEAD)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          SOURCE_REPO="$GITHUB_WORKSPACE/src" bash /srv/rz/harness-v2/rz-candidate.sh --run "$SHA"
+      - name: Verdict
+        run: |
+          set -euo pipefail
+          OUT="/srv/rz/out/${SHA:0:10}"
+          mkdir -p report && cp "$OUT/REPORT.md" "$OUT/manifest.json" report/
+          cat "$OUT/REPORT.md" >> "$GITHUB_STEP_SUMMARY"
+          V="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["verdict"])' "$OUT/manifest.json")"
+          echo "verdict: $V"
+          [ "$V" = CANDIDATE-COMPLETE ]
+          if [ "${{ github.event_name }}" = push ]; then echo "${SHA:0:10} ${{ github.ref_name }} $(date -Is)" >> /srv/rz/keep.txt; fi
+        env:
+          SHA: ${{ steps.build.outputs.sha }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: build-report
+          path: report/
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Prune runner disk
+        if: always()
+        run: |
+          rm -rf "/srv/rz/exports/${SHA:0:10}"
+          touch /srv/rz/keep.txt
+          find /srv/rz/out -mindepth 1 -maxdepth 1 -type d -mtime +14 -printf '%f\n' | while read -r d; do
+            grep -q "^$d " /srv/rz/keep.txt || rm -rf "/srv/rz/out/$d"
+          done
+        env:
+          SHA: ${{ steps.build.outputs.sha }}
