@@ -22,7 +22,7 @@ import NotInstalled from '@/views/voice/components/NotInstalled.vue'
 // create API that decides whether it shows, so a customer loses the admin pages by role alone and the menu hides itself when nothing is allowed.
 // Pages live in views/voice/<Name>.vue and are owned by their lane. Until a lane's file exists the menu entry shows a "not installed" page, so core
 // can ship the whole menu and the lanes never edit this file.
-const views = require.context('@/views/voice', false, /^\.\/[A-Z][A-Za-z]+\.vue$/)
+const views = require.context('../../views/voice', false, /^\.\/[A-Z][A-Za-z]+\.vue$/)
 
 const page = (name) => shallowRef(views.keys().includes('./' + name + '.vue')
   ? defineAsyncComponent(() => import('@/views/voice/' + name + '.vue'))
