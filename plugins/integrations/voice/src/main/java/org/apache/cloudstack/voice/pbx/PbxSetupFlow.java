@@ -81,8 +81,8 @@ public class PbxSetupFlow {
     static final String CARRIER_HOST = "sip.netsip.net.au";
     static final int CARRIER_PORT = 5060;
     static final String CODECS = "ulaw,alaw";
-    static final String INBOUND_ROUTE = "CloudStack DIDs";
-    static final String OUTBOUND_ROUTE = "CloudStack outbound";
+    static final String INBOUND_ROUTE = PseApi.pseName("NetSIP_Inbound");
+    static final String OUTBOUND_ROUTE = PseApi.pseName("NetSIP_Outbound");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final PbxRepo repo;
@@ -259,15 +259,17 @@ public class PbxSetupFlow {
     private void waitForEndpoint(Run run, String ipOverride) {
         run.step("vm-ready", "waiting for the VM to run and get an address");
         final String[] ip = new String[1];
+        // a resumed setup has no CloudStack address to offer (or the VM is not ours to ask): the address stored on the first run is the fallback
+        final String storedHost = run.pbx.baseUrl == null ? null : YeastarPseGateway.hostPort(run.pbx.baseUrl)[0];
         boolean ok = waitFor(timing.vmWait, () -> {
             VmGateway.Vm vm = run.pbx.vmUuid == null ? null : vms.find(run.pbx.vmUuid);
             if (run.pbx.vmUuid != null && vm == null) {
                 throw new Stop("The VM of this PBX no longer exists");
             }
             if (vm != null && vm.running()) {
-                ip[0] = StringUtils.defaultIfBlank(ipOverride, vm.ipAddress);
+                ip[0] = StringUtils.defaultIfBlank(StringUtils.defaultIfBlank(ipOverride, vm.ipAddress), storedHost);
             } else if (vm == null) {
-                ip[0] = ipOverride;
+                ip[0] = StringUtils.defaultIfBlank(ipOverride, storedHost);
             }
             return ip[0] != null && (vm == null || vm.running());
         });
@@ -442,7 +444,7 @@ public class PbxSetupFlow {
         Long pbxTrunkId = null;
         TrunkRef ref = trunkRef(run, spec);
         if (ref != null) {
-            String name = "NetSIP " + ref.sipUser;
+            String name = PseApi.pseName("NetSIP_" + ref.sipUser);
             YeastarReads.Trunk found = null;
             for (YeastarReads.Trunk t : pbxTrunks) {
                 if (name.equals(t.name)) {

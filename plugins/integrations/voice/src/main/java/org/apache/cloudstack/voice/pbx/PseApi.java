@@ -22,6 +22,21 @@ import org.apache.cloudstack.voice.yeastar.YeastarReads;
 
 /** The Yeastar calls the PBX lane makes through one PBX's token session. Writes are separate methods so a dry run can skip them. */
 public interface PseApi {
+    /** Longest object name Voice sends; the Yeastar contract states no limit, so this is a conservative guess. */
+    int PSE_NAME_MAX = 63;
+
+    /**
+     * The one place a name for a PSE object (trunk, route, ...) is made. The PSE validates names as {@code dialplanname}, which rejects spaces:
+     * keep {@code [A-Za-z0-9_-]}, turn anything else into {@code _}, collapse repeated {@code _}, trim to {@link #PSE_NAME_MAX}.
+     */
+    static String pseName(String raw) {
+        String n = raw == null ? "" : raw.trim().replaceAll("[^A-Za-z0-9_-]", "_").replaceAll("_{2,}", "_");
+        if (n.length() > PSE_NAME_MAX) {
+            n = n.substring(0, PSE_NAME_MAX);
+        }
+        return n;
+    }
+
     YeastarReads.SystemInfo systemInformation();
 
     YeastarReads.Capacity systemCapacity();

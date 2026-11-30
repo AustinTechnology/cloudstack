@@ -139,8 +139,8 @@ public class PbxSetupFlowTest {
         assertEquals(Arrays.asList("203.0.113.10/32"), spec.getValue().ipAuth);
         assertEquals(7L, spec.getValue().offeringId);
         assertEquals("otw-secret-pw", pse.lastTrunkPassword);
-        assertEquals(Arrays.asList("trunk NetSIP 76778", "extension 101", "extension 102", "inbound CloudStack DIDs [61862884915] ext=" + pse.extensions.get(0).id,
-                "outbound CloudStack outbound 2"), pse.writes);
+        assertEquals(Arrays.asList("trunk NetSIP_76778", "extension 101", "extension 102", "inbound NetSIP_Inbound [61862884915] ext=" + pse.extensions.get(0).id,
+                "outbound NetSIP_Outbound 2"), pse.writes);
         verify(numbers).route(eq("61862884915"), anyList(), eq(9L));
         assertEquals(Long.valueOf(5), pbx.trunkId);
         // the activation code, the admin password and the OTW password never reach the job, History or the saved spec
@@ -241,6 +241,24 @@ public class PbxSetupFlowTest {
     }
 
     @Test
+    public void pseNamesHaveNoSpacesAndAreBounded() {
+        assertEquals("NetSIP_76778", PseApi.pseName("NetSIP 76778"));
+        assertEquals("a_b-c", PseApi.pseName("  a  /  b-c "));
+        assertEquals("NetSIP_Inbound", PseApi.pseName("NetSIP_Inbound"));
+        assertEquals(63, PseApi.pseName("x".repeat(100)).length());
+        assertEquals("", PseApi.pseName(null));
+    }
+
+    @Test
+    public void aResumeWithoutAnAddressFallsBackToTheStoredPbxAddress() {
+        pbx = repo.add("Resumed PBX", null, PbxRow.PENDING);
+        pbx.baseUrl = "https://203.0.113.10:8088";
+        PbxSetupFlow.Outcome o = flow.setup(pbx.uuid, CODE, fullSpec(), DOMAIN, "job-1", 9L, null);
+        assertTrue(o.message, o.ok);
+        assertEquals("https://203.0.113.10:8088", pbx.baseUrl);
+    }
+
+    @Test
     public void configureTwiceCreatesNothingTheSecondTime() {
         pbx.hasApiCredentials = true;
         pbx.baseUrl = "https://203.0.113.10:8088";
@@ -262,7 +280,7 @@ public class PbxSetupFlowTest {
         pbx.hasApiCredentials = true;
         pbx.baseUrl = "https://203.0.113.10:8088";
         pbx.setupState = PbxRow.COMPLETED;
-        pse.createRegisterTrunk("NetSIP 76778", "other.example.com", 5060, "someone", "pw", "someone", "ulaw");
+        pse.createRegisterTrunk("NetSIP_76778", "other.example.com", 5060, "someone", "pw", "someone", "ulaw");
         pse.writes.clear();
         PbxSpec s = fullSpec();
         s.offeringId = null;
