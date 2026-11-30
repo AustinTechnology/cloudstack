@@ -62,12 +62,12 @@ public class AssignmentServiceImpl implements AssignmentService {
     @Override
     public AssignmentRow assign(SubjectType type, Long providerId, String subjectKey, long domainId, boolean shared, Instant from, Long actorUserId) {
         String uuid = UUID.randomUUID().toString();
-        // one atomic statement: no overlapping window per (type, provider, key), so two writers cannot both pass
+        // one atomic statement: no overlapping window per (type, key) across providers (same rule as owner(): NULL matches any), so two writers cannot both pass
         int n = VoiceDb.update("INSERT INTO cloud.voice_assignment (uuid, subject_type, provider_id, subject_key, shared, domain_id, valid_from, created_by, created) "
-                + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cloud.voice_assignment WHERE subject_type = ? AND provider_id <=> ? "
+                + "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cloud.voice_assignment WHERE subject_type = ? AND (? IS NULL OR provider_id IS NULL OR provider_id = ?) "
                 + "AND subject_key = ? AND voided IS NULL AND (valid_to IS NULL OR valid_to > ?))",
                 uuid, type.db(), providerId, subjectKey, shared, domainId, from, actorUserId, Instant.now(),
-                type.db(), providerId, subjectKey, from);
+                type.db(), providerId, providerId, subjectKey, from);
         if (n == 0) {
             throw new CloudRuntimeException(type.db() + " " + subjectKey + " is already assigned from or after " + from + "; end the current assignment first");
         }

@@ -45,7 +45,10 @@ public final class DestinationRules {
     private static final Pattern DIGITS = Pattern.compile("^[0-9]{1,20}$");
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s,;<>\"]+@[^@\\s,;<>\"]+\\.[^@\\s,;<>\"]+$");
     private static final Pattern SIP_URI = Pattern.compile("^[A-Za-z0-9_.!~*'()%+${}#-]+@[A-Za-z0-9_.:\\[\\]-]+$");
-    private static final Pattern FORMAT = Pattern.compile("^[A-Za-z0-9_-]{1,32}$");
+    /** The portal's format values (E164, 0NSN, +E164, 8 Digit, SIP Trunk ID); a leading plus and single inner spaces are tolerated for values not yet listed. */
+    static final Set<String> KNOWN_FORMATS = Collections.unmodifiableSet(new LinkedHashSet<>(
+            java.util.Arrays.asList("E164", "0NSN", "+E164", "8 Digit", "SIP Trunk ID")));
+    private static final Pattern FORMAT = Pattern.compile("^(?=.{1,32}$)\\+?[A-Za-z0-9_-]+( [A-Za-z0-9_-]+)*$");
 
     private DestinationRules() {
     }
@@ -215,7 +218,7 @@ public final class DestinationRules {
             throw refuse(where + "progress timeout must be 1 to 60 seconds");
         }
         for (String f : new String[] {d.cidFormat, d.destinationFormat, d.cidHeader}) {
-            if (f == null || !FORMAT.matcher(f).matches()) {
+            if (f == null || !(KNOWN_FORMATS.contains(f) || FORMAT.matcher(f).matches())) {
                 throw refuse(where + "a caller ID or destination format is malformed");
             }
         }

@@ -58,6 +58,20 @@ public class DestinationRulesTest {
     }
 
     @Test
+    public void portalDestinationFormatsReadBackFromTheCarrierAreAccepted() {
+        for (String f : new String[] {"E164", "0NSN", "+E164", "8 Digit", "SIP Trunk ID", "+0NSN"}) {
+            Destination d = new Destination(Destination.Type.PSTN, "61412345678");
+            d.destinationFormat = f;
+            DestinationRules.validate(Collections.singletonList(d), admin());
+        }
+        for (String f : new String[] {"", "E164;drop", "+", "8  Digit", " E164", "E164 ", "a+b"}) {
+            Destination d = new Destination(Destination.Type.PSTN, "61412345678");
+            d.destinationFormat = f;
+            refused(Collections.singletonList(d), admin(), "format is malformed");
+        }
+    }
+
+    @Test
     public void freeFormSipUrisAreAdminOnly() {
         refused(one(Destination.Type.SIP_URI, "100@203.0.113.5"), customer(), "only be set by an administrator");
         DestinationRules.validate(one(Destination.Type.SIP_URI, "100@203.0.113.5"), admin());
