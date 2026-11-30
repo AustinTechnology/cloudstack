@@ -25,9 +25,16 @@ function component () {
 
 test('wizard sends picks, not reported tiers, credentials or caller endpoints; create carries the receipt', () => {
   const vm = component()
-  vm.form = { sourceId: 'source', sourceGuid: 'vm', nodeAccessId: 'access', targetNode: 'host',
+  vm.form = {
+    sourceId: 'source',
+    sourceGuid: 'vm',
+    nodeAccessId: 'access',
+    targetNode: 'host',
     disks: [{ sourceDiskId: 'SCSI:0:0', storageTier: 'spoof', choice: 'pool/offering' }],
-    nics: [{ mac: '00155d010203', networkUuid: 'network' }], hosts: ['bad.test'], password: 'fixture-only-secret' }
+    nics: [{ mac: '00155d010203', networkUuid: 'network' }],
+    hosts: ['bad.test'],
+    password: 'fixture-only-secret'
+  }
   vm.planResult = { digest: 'reviewed' }
   expect(vm.stepLabels).toHaveLength(9)
   expect(vm.planParams(true)).not.toHaveProperty('digest')
@@ -41,8 +48,11 @@ test('decision defaults to No and is hidden when the revision changes', async ()
   let revision = 4
   vm.jobOpen = true
   vm.activeJob = { id: 'job' }
-  vm.api = async name => ({ listHyperVMigrationJobs: { job: [{ id: 'job', revision, pendingDecision: 'prepare' }] },
-    listHyperVMigrationJobEvents: { event: [] }, getHyperVMigrationDecision: { decision: { name: 'prepare', revision: 4, choices: ['no', 'yes'], guardReady: false } } }[name])
+  vm.api = async name => ({
+    listHyperVMigrationJobs: { job: [{ id: 'job', revision, pendingDecision: 'prepare' }] },
+    listHyperVMigrationJobEvents: { event: [] },
+    getHyperVMigrationDecision: { decision: { name: 'prepare', revision: 4, choices: ['no', 'yes'], guardReady: false } }
+  }[name])
   await vm.loadJob()
   expect(vm.decisionAnswer).toBe('no')
   expect(vm.confirmed).toBe(false)
