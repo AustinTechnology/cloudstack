@@ -747,7 +747,7 @@ public class ApiServlet extends HttpServlet {
         return null;
     }
 
-    private String getCleanParamsString(Map<String, String[]> reqParams) {
+    String getCleanParamsString(Map<String, String[]> reqParams) {
         if (MapUtils.isEmpty(reqParams)) {
             return "";
         }
@@ -764,7 +764,7 @@ public class ApiServlet extends HttpServlet {
             if (reqParam.getKey().toLowerCase().contains("password")
                     || reqParam.getKey().toLowerCase().contains("privatekey")
                     || reqParam.getKey().toLowerCase().contains("accesskey")
-                    || reqParam.getKey().toLowerCase().contains("secretkey")) {
+                    || reqParam.getKey().toLowerCase().contains("secret")) {
                 cleanParamsString.append("\n");
                 continue;
             }

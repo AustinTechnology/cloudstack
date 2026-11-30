@@ -277,4 +277,18 @@ public class StringUtilsTest {
         assertEquals(key, output.first());
         assertEquals(value, output.second());
     }
+
+    @Test
+    public void testCleanClientsecretFromRequestString() {
+        final String input = "command=addHaloProvider&clientid=foo&clientsecret=bar&url=foobar";
+        final String expected = "command=addHaloProvider&clientid=foo&url=foobar";
+        assertEquals(expected, StringUtils.cleanString(input));
+    }
+
+    @Test
+    public void testCleanClientsecretFromJsonObject() {
+        final String input = "{\"clientid\":\"foo\",\"clientsecret\":\"bar\",\"url\":\"foobar\"}";
+        final String expected = "{\"clientid\":\"foo\",\"url\":\"foobar\"}";
+        assertEquals(expected, StringUtils.cleanString(input));
+    }
 }
