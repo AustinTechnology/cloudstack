@@ -1,0 +1,14 @@
+PAYG	payg	national,mobile	national	rate	0	0	0.07	-
+PAYG	payg	national,mobile	mobile	rate	0	0	0.07	-
+PAYG	payg	national,mobile	13	rate	0	0.07	0.07	-
+PAYG	payg	national,mobile	1300	rate	0	0.07	0.07	-
+PAYG	payg	national,mobile	1800	rate	0	0.07	0	-
+PAYG	payg	national,mobile	operator	markup	0	0	0	1
+PAYG	payg	national,mobile	international	markup	0	0	0	2
+Unlimited	unlimited	national,mobile,13,1300,1800	national	rate	0	0	0	-
+Unlimited	unlimited	national,mobile,13,1300,1800	mobile	rate	0	0	0	-
+Unlimited	unlimited	national,mobile,13,1300,1800	13	rate	0	0.07	0	-
+Unlimited	unlimited	national,mobile,13,1300,1800	1300	rate	0	0.07	0	-
+Unlimited	unlimited	national,mobile,13,1300,1800	1800	rate	0	0.07	0	-
+Unlimited	unlimited	national,mobile,13,1300,1800	operator	markup	0	0	0	1
+Unlimited	unlimited	national,mobile,13,1300,1800	international	markup	0	0	0	2

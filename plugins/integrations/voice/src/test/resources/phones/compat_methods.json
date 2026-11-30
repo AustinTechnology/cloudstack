@@ -1,0 +1,14 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "data": [
+  {
+   "text": "https://pbx.example.com/api/autoprovision/TOKEN",
+   "value": "pnp"
+  },
+  {
+   "text": "https://pbx.example.com/api/autoprovision/TOKEN",
+   "value": "dhcp"
+  }
+ ]
+}

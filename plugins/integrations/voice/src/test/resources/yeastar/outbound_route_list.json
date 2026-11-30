@@ -1,0 +1,16 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "total_number": 1,
+ "last_pos": 0,
+ "data": [
+  {
+   "id": 0,
+   "name": "<str>",
+   "dial_pattern": [
+    "<str>"
+   ],
+   "pos": 0
+  }
+ ]
+}

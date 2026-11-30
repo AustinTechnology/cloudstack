@@ -1,0 +1,82 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "total_number": 5,
+ "data": [
+  {
+   "id": 0,
+   "online_status": {
+    "fxs_phone": {
+     "status": 0
+    },
+    "sip_phone": {
+     "status": 0
+    },
+    "linkus_desktop": {
+     "status": 0
+    },
+    "linkus_mobile": {
+     "status": 0
+    },
+    "linkus_web": {
+     "status": 0
+    }
+   },
+   "presence_status": "available",
+   "number": "<str>",
+   "caller_id_name": "<str>",
+   "timezone": "<str>",
+   "custom_presence_status": "<str>"
+  },
+  {
+   "id": 0,
+   "online_status": {
+    "fxs_phone": {
+     "status": 0
+    },
+    "sip_phone": {
+     "status": 0
+    },
+    "linkus_desktop": {
+     "status": 0
+    },
+    "linkus_mobile": {
+     "status": 0
+    },
+    "linkus_web": {
+     "status": 0
+    }
+   },
+   "presence_status": "available",
+   "number": "<str>",
+   "caller_id_name": "<str>",
+   "timezone": "<str>",
+   "custom_presence_status": "<str>"
+  },
+  {
+   "id": 0,
+   "online_status": {
+    "fxs_phone": {
+     "status": 0
+    },
+    "sip_phone": {
+     "status": 0
+    },
+    "linkus_desktop": {
+     "status": 0
+    },
+    "linkus_mobile": {
+     "status": 0
+    },
+    "linkus_web": {
+     "status": 0
+    }
+   },
+   "presence_status": "available",
+   "number": "<str>",
+   "caller_id_name": "<str>",
+   "timezone": "<str>",
+   "custom_presence_status": "<str>"
+  }
+ ]
+}

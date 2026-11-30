@@ -1,0 +1,34 @@
+-- Stand-ins for the CloudStack table and the lane tables the core SQL touches (columns from DESIGN 1.3), then a functional smoke of the core statements.
+-- Run on a disposable MariaDB 10.11 whose database is literally named `cloud`, after the voice-*.sql files were applied (twice).
+CREATE TABLE IF NOT EXISTS `cloud`.`domain` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `uuid` varchar(40), `name` varchar(255), `parent` bigint unsigned, `path` varchar(255), `removed` datetime DEFAULT NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_trunk` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `type` varchar(16), `carrier_id` varchar(64), `sip_user` varchar(32) NULL, `channel_limit` int NULL, `state` varchar(16) DEFAULT 'Active', `removed` datetime NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_did` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `number` varchar(20), `range_size` int NULL, `removed` datetime NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_phone` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `pbx_id` bigint NULL, `state` varchar(16) DEFAULT 'Active', `removed` datetime NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_bill_snapshot` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `domain_id` bigint, `state` varchar(16), `period_from` datetime, `period_to` datetime, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS `cloud`.`voice_offering` (`id` bigint unsigned NOT NULL AUTO_INCREMENT, `uuid` varchar(40), `name` varchar(128), `removed` datetime NULL, PRIMARY KEY (`id`)) ENGINE=InnoDB;
+TRUNCATE `cloud`.`domain`;
+INSERT INTO `cloud`.`domain` (id, uuid, name, parent, path) VALUES (1,'d-root','ROOT',NULL,'/'),(7,'d-acme','Acme',1,'/Acme/'),(8,'d-acme-sub','Sub',7,'/Acme/Sub/'),(9,'d-other','Other',1,'/Other/');
+TRUNCATE `cloud`.`voice_assignment`; TRUNCATE `cloud`.`voice_trunk`; TRUNCATE `cloud`.`voice_did`; TRUNCATE `cloud`.`voice_pbx`; TRUNCATE `cloud`.`voice_phone`;
+-- assignment: the guarded insert is atomic, a second insert for an open subject affects 0 rows
+INSERT INTO cloud.voice_assignment (uuid, subject_type, provider_id, subject_key, shared, domain_id, valid_from, created_by, created) SELECT 'a1', 'trunk', NULL, '76778', 0, 7, '2026-11-27 14:00:00', 2, NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cloud.voice_assignment WHERE subject_type = 'trunk' AND provider_id <=> NULL AND subject_key = '76778' AND voided IS NULL AND (valid_to IS NULL OR valid_to > '2026-11-27 14:00:00'));
+SELECT ROW_COUNT() AS first_insert_rows;
+INSERT INTO cloud.voice_assignment (uuid, subject_type, provider_id, subject_key, shared, domain_id, valid_from, created_by, created) SELECT 'a2', 'trunk', NULL, '76778', 0, 9, '2026-11-28 14:00:00', 2, NOW() FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cloud.voice_assignment WHERE subject_type = 'trunk' AND provider_id <=> NULL AND subject_key = '76778' AND voided IS NULL AND (valid_to IS NULL OR valid_to > '2026-11-28 14:00:00'));
+SELECT ROW_COUNT() AS overlapping_insert_rows_expect_0;
+-- numbers: exact beats range; longest prefix wins; range matched by digits before '#'
+INSERT INTO cloud.voice_assignment (uuid, subject_type, subject_key, shared, domain_id, valid_from, created) VALUES ('r1','did','6186170507#',0,7,'2026-11-01 00:00:00',NOW()),('r2','did','618617050#',0,9,'2026-11-01 00:00:00',NOW()),('e1','did','61861705075',0,8,'2026-11-01 00:00:00',NOW());
+SELECT 'exact_expect_8' AS what, domain_id FROM cloud.voice_assignment WHERE subject_type = 'did' AND subject_key = '61861705075' AND voided IS NULL AND valid_from <= '2026-12-01' AND (valid_to IS NULL OR valid_to > '2026-12-01') ORDER BY valid_from DESC LIMIT 1;
+SELECT 'range_longest_expect_7' AS what, domain_id FROM cloud.voice_assignment WHERE subject_type = 'did' AND subject_key LIKE '%#' AND '61861705071' LIKE CONCAT(TRIM(TRAILING '#' FROM subject_key), '%') AND voided IS NULL AND valid_from <= '2026-12-01' AND (valid_to IS NULL OR valid_to > '2026-12-01') ORDER BY LENGTH(subject_key) DESC, valid_from DESC LIMIT 1;
+SELECT 'no_match_expect_none' AS what, domain_id FROM cloud.voice_assignment WHERE subject_type = 'did' AND subject_key LIKE '%#' AND '61700000000' LIKE CONCAT(TRIM(TRAILING '#' FROM subject_key), '%') AND voided IS NULL LIMIT 1;
+-- limits: counts over the domain and its children
+INSERT INTO cloud.voice_trunk (type, carrier_id, sip_user, channel_limit) VALUES ('sip','75778','76778',4),('teams_dr','P956916P',NULL,4),('teams_oc','T1',NULL,NULL);
+INSERT INTO cloud.voice_assignment (uuid, subject_type, subject_key, shared, domain_id, valid_from, created) VALUES ('a3','trunk','P956916P',0,8,'2026-11-01 00:00:00',NOW()),('a4','trunk','T1',0,9,'2026-11-01 00:00:00',NOW());
+INSERT INTO cloud.voice_did (number, range_size) VALUES ('61861705075',NULL),('6186170507#',10);
+
+SET @now = '2026-12-01 00:00:00';
+SELECT 'trunks_acme_tree_expect_2' AS what, COUNT(*) AS n FROM cloud.voice_assignment a JOIN cloud.voice_trunk t ON a.subject_key = COALESCE(t.sip_user, t.carrier_id) WHERE a.subject_type = 'trunk' AND t.removed IS NULL AND t.state <> 'Removed' AND a.voided IS NULL AND a.valid_from <= @now AND (a.valid_to IS NULL OR a.valid_to > @now) AND a.domain_id IN (SELECT dm.id FROM cloud.domain dm WHERE dm.removed IS NULL AND dm.path LIKE CONCAT((SELECT pm.path FROM cloud.domain pm WHERE pm.id = 7), '%'));
+SELECT 'channels_acme_tree_expect_8' AS what, COALESCE(SUM(t.channel_limit), 0) AS n FROM cloud.voice_assignment a JOIN cloud.voice_trunk t ON a.subject_key = COALESCE(t.sip_user, t.carrier_id) WHERE a.subject_type = 'trunk' AND t.type IN ('sip', 'teams_dr') AND t.removed IS NULL AND t.state <> 'Removed' AND a.voided IS NULL AND a.valid_from <= @now AND (a.valid_to IS NULL OR a.valid_to > @now) AND a.domain_id IN (SELECT dm.id FROM cloud.domain dm WHERE dm.removed IS NULL AND dm.path LIKE CONCAT((SELECT pm.path FROM cloud.domain pm WHERE pm.id = 7), '%'));
+SELECT 'dids_acme_tree_expect_11_range_counts_its_size' AS what, COALESCE(SUM(COALESCE(d.range_size, 1)), 0) AS n FROM cloud.voice_assignment a JOIN cloud.voice_did d ON a.subject_key = d.number WHERE a.subject_type = 'did' AND d.removed IS NULL AND a.voided IS NULL AND a.valid_from <= @now AND (a.valid_to IS NULL OR a.valid_to > @now) AND a.domain_id IN (SELECT dm.id FROM cloud.domain dm WHERE dm.removed IS NULL AND dm.path LIKE CONCAT((SELECT pm.path FROM cloud.domain pm WHERE pm.id = 7), '%'));
+-- sync cursor upsert (primary key stream + target)
+INSERT INTO cloud.voice_sync_cursor (stream, target_id) VALUES ('registrations', 1) ON DUPLICATE KEY UPDATE stream = stream;
+INSERT INTO cloud.voice_sync_cursor (stream, target_id) VALUES ('registrations', 1) ON DUPLICATE KEY UPDATE stream = stream;
+SELECT 'cursor_rows_expect_1' AS what, COUNT(*) AS n FROM cloud.voice_sync_cursor;

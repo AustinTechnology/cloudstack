@@ -105,8 +105,8 @@ export default [
         listView: true,
         args: ['name', 'haloitemid', 'model', 'source', 'basis', 'rounding', 'minpervm', 'filter', 'validfrom', 'enabled'],
         mapping: {
-          model: { options: ['subscription', 'metered'] },
-          source: { options: ['VCPU', 'RAM_GB', 'VOLUME_GB', 'SPLA_VCPU', 'PUBLIC_IP', 'VPC', 'BACKUP_GB', 'VM_SNAPSHOT_GB', 'VOLUME_SNAPSHOT_GB', 'BANDWIDTH_GB', 'VM_COUNT'] },
+          model: { options: ['subscription', 'metered', 'priced'] },
+          source: { options: ['VCPU', 'RAM_GB', 'VOLUME_GB', 'SPLA_VCPU', 'PUBLIC_IP', 'VPC', 'BACKUP_GB', 'VM_SNAPSHOT_GB', 'VOLUME_SNAPSHOT_GB', 'BANDWIDTH_GB', 'VM_COUNT', 'EXTERNAL'] },
           basis: { options: ['allocated', 'running'] },
           rounding: { options: ['ceil', 'round2'] }
         },

@@ -1,0 +1,35 @@
+<!--
+  Licensed to the Apache Software Foundation (ASF) under one
+  or more contributor license agreements.  See the NOTICE file
+  distributed with this work for additional information
+  regarding copyright ownership.  The ASF licenses this file
+  to you under the Apache License, Version 2.0 (the
+  "License"); you may not use this file except in compliance
+  with the License.  You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing,
+  software distributed under the License is distributed on an
+  "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+  KIND, either express or implied.  See the License for the
+  specific language governing permissions and limitations
+  under the License.
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                      http://www.springframework.org/schema/beans/spring-beans.xsd"
+                      >
+
+    <!-- CDR lane: the OTW CDR facet, import, rating pass, reconciliation, billing and the HaloPSA meter source (DESIGN 6). Loads into the single voice context. -->
+    <bean id="voiceOtwCdrFactory" class="org.apache.cloudstack.voice.carrier.otw.OtwCdr$Factory" />
+    <bean id="voiceCdrImporter" class="org.apache.cloudstack.voice.cdr.CdrImporter" />
+    <bean id="voiceCdrOfferings" class="org.apache.cloudstack.voice.cdr.CdrOfferings" />
+    <bean id="voiceCdrRating" class="org.apache.cloudstack.voice.cdr.CdrRating" />
+    <bean id="voiceCdrIngest" class="org.apache.cloudstack.voice.cdr.CdrIngest" />
+    <bean id="voiceCdrReconciler" class="org.apache.cloudstack.voice.cdr.CdrReconciler" />
+    <bean id="voiceCdrBilling" class="org.apache.cloudstack.voice.cdr.CdrBilling" />
+    <bean id="voiceMeterSource" class="org.apache.cloudstack.voice.cdr.VoiceMeterSource" />
+    <bean id="voiceCdrManagerImpl" class="org.apache.cloudstack.voice.cdr.VoiceCdrManagerImpl" />
+</beans>

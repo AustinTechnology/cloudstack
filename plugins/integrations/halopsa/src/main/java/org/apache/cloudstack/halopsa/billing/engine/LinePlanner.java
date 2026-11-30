@@ -52,6 +52,28 @@ public final class LinePlanner {
         private Map<Long, BigDecimal> lastWrittenByClaim = new HashMap<>();
         private Map<Long, Sku> skusById = new HashMap<>();
         private Map<Long, String> clientNames = new HashMap<>();
+        private List<ExternalQty> externals = new ArrayList<>();
+        private Map<Long, BigDecimal> lastWrittenPriceByClaim = new HashMap<>();
+
+        /** Proposals of external sources for {@code EXTERNAL/PRICED} SKUs (quantity, unit price, description, or blocked). */
+        public Input externals(List<ExternalQty> v) {
+            this.externals = v;
+            return this;
+        }
+
+        /** Unit price the plugin last wrote for a claim of a PRICED SKU, keyed by claim id. */
+        public Input lastWrittenPriceByClaim(Map<Long, BigDecimal> v) {
+            this.lastWrittenPriceByClaim = v;
+            return this;
+        }
+
+        List<Claim> claims() {
+            return claims;
+        }
+
+        Map<Long, String> clientNames() {
+            return clientNames;
+        }
 
         public Input now(Instant v) {
             this.now = v;
@@ -104,6 +126,10 @@ public final class LinePlanner {
         for (ClientSkuQty q : in.quantities) {
             byKey.put(q.getHaloClientId() + ":" + q.getSku().getId(), q);
         }
+        Map<String, ExternalQty> ext = new LinkedHashMap<>();
+        for (ExternalQty e : in.externals) {
+            ext.put(e.getHaloClientId() + ":" + e.getSku().getId(), e);
+        }
         Set<String> handled = new HashSet<>();
         // claimed lines first: also clients that now have no usage get an explicit zero
         for (Claim c : in.claims) {
@@ -112,6 +138,11 @@ public final class LinePlanner {
                 continue;
             }
             String k = c.getHaloClientId() + ":" + sku.getId();
+            if (sku.getModel() == Sku.Model.PRICED) {
+                handled.add(k);
+                out.add(claimedPriced(in, c, sku, ext.get(k)));
+                continue;
+            }
             ClientSkuQty q = byKey.get(k);
             BigDecimal proposed = q == null ? Meters.round(sku, BigDecimal.ZERO) : q.getProposedQty();
             BigDecimal raw = q == null ? BigDecimal.ZERO : q.getRawQty();
@@ -129,7 +160,92 @@ public final class LinePlanner {
             }
             unclaimed(in, q, out);
         }
+        for (Map.Entry<String, ExternalQty> e : ext.entrySet()) {
+            if (!handled.contains(e.getKey())) {
+                unclaimedPriced(in, e.getValue(), out);
+            }
+        }
         return out;
+    }
+
+    private static PlannedLine pricedBase(ExternalQty e, long clientId, String name, Sku sku) {
+        PlannedLine p = new PlannedLine().setHaloClientId(clientId).setHaloClientName(name).setItemId(sku.getHaloItemId()).setSkuMapId(sku.getId()).setKind(Kind.PRICED)
+                .setSourceKey(e == null ? null : e.getSourceKey()).setSnapshotKey(e == null ? null : e.getSnapshotKey());
+        if (e != null) {
+            p.setDomainIds(e.getDomainIds());
+        }
+        if (e == null || !e.isBlocked()) {
+            BigDecimal q = e == null ? BigDecimal.ZERO : e.getQty();
+            p.setRawQty(q).setProposedQty(q).setProposedPrice(e == null ? BigDecimal.ZERO : e.getUnitPrice()).setDescription(e == null ? "no charges this period" : e.getDescription());
+        }
+        return p;
+    }
+
+    private static String blockedNote(ExternalQty e) {
+        return "blocked, not written: " + String.join("; ", e.getBlockedReasons());
+    }
+
+    /** A claimed PRICED line: the source's quantity and price, with the conflict rule extended to the price (Halo edits are never overwritten). */
+    private static PlannedLine claimedPriced(Input in, Claim c, Sku sku, ExternalQty e) {
+        String name = e != null ? e.getHaloClientName() : in.clientNames.get(c.getHaloClientId());
+        PlannedLine p = pricedBase(e, c.getHaloClientId(), name, sku).setClaimId(c.getId()).setRecurringInvoiceId(c.getRecurringInvoiceId()).setLineId(c.getLineId());
+        RiSnapshot ri = invoice(in, c.getHaloClientId(), c.getRecurringInvoiceId());
+        RiSnapshot.Line line = ri == null ? null : ri.line(c.getLineId());
+        if (ri == null || line == null || ri.isDisabled()) {
+            return p.setState(State.MISSING_LINE).setNote(ri == null ? "the claimed recurring invoice was not found for this client" : ri.isDisabled()
+                    ? "the claimed recurring invoice is disabled" : "the claimed line is no longer on the recurring invoice");
+        }
+        p.setHaloQty(line.getQty()).setUnitPrice(line.getUnitPrice()).setItemDecimals(line.getDecimals()).setRiNextCreation(ri.getNextCreation());
+        BigDecimal lastQty = in.lastWrittenByClaim.get(c.getId());
+        BigDecimal lastPrice = in.lastWrittenPriceByClaim.get(c.getId());
+        p.setLastWrittenQty(lastQty).setLastWrittenPrice(lastPrice);
+        if (e != null && e.isBlocked()) {
+            return p.setState(State.BLOCKED).setNote(blockedNote(e));
+        }
+        if (lastQty != null && lastQty.compareTo(line.getQty()) != 0) {
+            return p.setState(State.CONFLICT).setNote("Halo quantity " + plain(line.getQty()) + " is not the " + plain(lastQty) + " this plugin last wrote: edited in Halo, not overwritten");
+        }
+        if (lastPrice != null && lastPrice.compareTo(line.getUnitPrice()) != 0) {
+            return p.setState(State.CONFLICT).setNote("Halo unit price " + plain(line.getUnitPrice()) + " is not the " + plain(lastPrice) + " this plugin last wrote: edited in Halo, not overwritten");
+        }
+        if (p.getProposedQty().compareTo(line.getQty()) == 0 && p.getProposedPrice().compareTo(line.getUnitPrice()) == 0) {
+            return p.setState(State.NO_CHANGE);
+        }
+        if (isLate(in.now, ri)) {
+            return p.setState(State.LATE).setNote(lateReason(in.now, ri));
+        }
+        return p.setState(State.PLANNED);
+    }
+
+    /** A PRICED proposal for a client with no claimed line: candidate lines on its recurring invoices, or a blocked or missing-line row. */
+    private static void unclaimedPriced(Input in, ExternalQty e, List<PlannedLine> out) {
+        Sku sku = e.getSku();
+        if (e.isBlocked()) {
+            out.add(pricedBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setState(State.BLOCKED).setNote(blockedNote(e)));
+            return;
+        }
+        List<PlannedLine> cands = new ArrayList<>();
+        for (RiSnapshot ri : in.invoicesByClient.getOrDefault(e.getHaloClientId(), new ArrayList<>())) {
+            if (!ri.isLive(in.now)) {
+                continue;
+            }
+            for (RiSnapshot.Line l : ri.getLines()) {
+                if (l.getItemId() == sku.getHaloItemId() && !l.isInactive()) {
+                    cands.add(pricedBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setRecurringInvoiceId(ri.getId()).setLineId(l.getId()).setHaloQty(l.getQty())
+                            .setUnitPrice(l.getUnitPrice()).setItemDecimals(l.getDecimals()).setRiNextCreation(ri.getNextCreation()).setState(State.UNCLAIMED));
+                }
+            }
+        }
+        if (cands.isEmpty()) {
+            if (e.getQty().signum() > 0 || e.getUnitPrice().signum() > 0) {
+                out.add(pricedBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setState(State.MISSING_LINE)
+                        .setNote("no recurring-invoice line for item " + sku.getHaloItemId() + ": a person adds the priced line in Halo, then it is claimed"));
+            }
+            return;
+        }
+        for (PlannedLine p : cands) {
+            out.add(p.setNote(cands.size() > 1 ? cands.size() + " candidate lines for this item: claim the right one" : "candidate line, not claimed"));
+        }
     }
 
     private static PlannedLine base(ClientSkuQty q, Sku sku, long clientId, String name, BigDecimal raw, BigDecimal proposed) {

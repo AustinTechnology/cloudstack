@@ -51,6 +51,7 @@ public class BillingWiringTest {
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(ctx);
         reader.loadBeanDefinitions(new ClassPathResource("META-INF/cloudstack/halopsa/spring-halopsa-core-context.xml"));
         reader.loadBeanDefinitions(new ClassPathResource("META-INF/cloudstack/halopsa/spring-halopsa-billing-context.xml"));
+        reader.loadBeanDefinitions(new ClassPathResource("META-INF/cloudstack/core/spring-halopsa-meter-registry-context.xml"));
         ctx.registerBean(ConfigurationDao.class, () -> mock(ConfigurationDao.class));
         ctx.registerBean(DomainDao.class, () -> mock(DomainDao.class));
         ctx.registerBean(DomainDetailsDao.class, () -> mock(DomainDetailsDao.class));

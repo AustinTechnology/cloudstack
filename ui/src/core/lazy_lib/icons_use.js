@@ -186,7 +186,12 @@ import {
   VerticalAlignMiddleOutlined,
   WarningOutlined,
   WifiOutlined,
-  SolutionOutlined
+  SolutionOutlined,
+  ExportOutlined,
+  HolderOutlined,
+  PhoneOutlined,
+  StepForwardOutlined,
+  SwapRightOutlined
 } from '@ant-design/icons-vue'
 import renderIcon from '@/utils/renderIcon'
 
@@ -364,5 +369,10 @@ export default {
     app.component('WifiOutlined', WifiOutlined)
     app.component('renderIcon', renderIcon)
     app.component('SolutionOutlined', SolutionOutlined)
+    app.component('ExportOutlined', ExportOutlined)
+    app.component('HolderOutlined', HolderOutlined)
+    app.component('PhoneOutlined', PhoneOutlined)
+    app.component('StepForwardOutlined', StepForwardOutlined)
+    app.component('SwapRightOutlined', SwapRightOutlined)
   }
 }
