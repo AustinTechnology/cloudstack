@@ -62,6 +62,7 @@ public class ExternalRefreshWorker extends ManagerBase implements Configurable {
     @Inject ExtensionsManager extensions;
     @Inject ExtensionHelper extensionHelper;
     @Inject ExternalVmRefreshManager refresh;
+    @Inject com.cloud.vm.MigrationHoldService migrationHoldService;
     private ScheduledExecutorService executor;
     private long cursor;
     private long lastRun;
@@ -206,6 +207,8 @@ public class ExternalRefreshWorker extends ManagerBase implements Configurable {
         if (vm == null || vm.getRemoved() != null || vm.getType() != VirtualMachine.Type.User || vm.getHypervisorType() != HypervisorType.External
                 || (vm.getState() != VirtualMachine.State.Running && vm.getState() != VirtualMachine.State.Stopped)) return false;
         if (!UUID.fromString(vm.getUuid()).toString().equals(vm.getUuid())) return false;
+        // A VM under a migration hold is not refreshed.
+        if (migrationHoldService != null && migrationHoldService.isHeld(vm.getId())) return false;
         if (vm.getInstanceName() == null || vm.getInstanceName().isEmpty()) return false;
         Long hostId = vm.getHostId() != null ? vm.getHostId() : vm.getLastHostId();
         HostVO host = hostId == null ? null : hostDao.findById(hostId);

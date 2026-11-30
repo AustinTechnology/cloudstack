@@ -408,6 +408,8 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     @Inject
     private VMInstanceDetailsDao vmInstanceDetailsDao;
     @Inject
+    private MigrationHoldService migrationHoldService;
+    @Inject
     private VolumeOrchestrationService volumeMgr;
     @Inject
     private GpuService gpuService;
@@ -2691,7 +2693,12 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
         _stateMachine = VirtualMachine.State.getStateMachine();
     }
 
+    private void rejectIfMigrationHeld(VMInstanceVO vm) {
+        MigrationHoldGuard.require(migrationHoldService, vm);
+    }
+
     protected boolean stateTransitTo(final VMInstanceVO vm, final VirtualMachine.Event e, final Long hostId, final String reservationId) throws NoTransitionException {
+        rejectIfMigrationHeld(vm);
         vm.setReservationId(reservationId);
         return _stateMachine.transitTo(vm, e, new Pair<>(vm.getHostId(), hostId), _vmDao);
     }
@@ -2699,6 +2706,7 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     @Override
     public boolean stateTransitTo(final VirtualMachine vm1, final VirtualMachine.Event e, final Long hostId) throws NoTransitionException {
         final VMInstanceVO vm = (VMInstanceVO)vm1;
+        rejectIfMigrationHeld(vm);
 
         final State oldState = vm.getState();
         if (oldState == State.Starting) {
@@ -5460,6 +5468,11 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
                 VirtualMachine.Type.Instance, vmId);
         if (CollectionUtils.isEmpty(pendingWorkJobs) && !_haMgr.hasPendingHaWork(vmId)) {
             final VMInstanceVO vm = _vmDao.findById(vmId);
+            if (vm != null && MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+                logger.info("VM {} is under a migration hold; its power report is ignored.", vm);
+                _vmDao.resetVmPowerStateTracking(vmId);
+                return;
+            }
             if (vm != null) {
                 switch (vm.getPowerState()) {
                 case PowerOn:
@@ -5497,6 +5510,9 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     }
 
     private void handlePowerOnReportWithNoPendingJobsOnVM(final VMInstanceVO vm) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            return;
+        }
         Host host = _hostDao.findById(vm.getHostId());
         Host poweredHost = _hostDao.findById(vm.getPowerHostId());
 
@@ -5570,6 +5586,9 @@ public class VirtualMachineManagerImpl extends ManagerBase implements VirtualMac
     }
 
     private void handlePowerOffReportWithNoPendingJobsOnVM(final VMInstanceVO vm) {
+        if (MigrationHoldGuard.isHeld(migrationHoldService, vm)) {
+            return;
+        }
         switch (vm.getState()) {
         case Starting:
         case Stopping:

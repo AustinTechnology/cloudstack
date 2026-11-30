@@ -73,6 +73,7 @@ import com.cloud.storage.dao.GuestOSDao;
 import com.cloud.storage.dao.VolumeDao;
 import com.cloud.storage.secondary.SecondaryStorageVmManager;
 import com.cloud.user.AccountManager;
+import com.cloud.vm.MigrationHoldService;
 import com.cloud.vm.UserVmManager;
 import com.cloud.vm.VMInstanceVO;
 import com.cloud.vm.VirtualMachine;
@@ -136,6 +137,8 @@ public class HighAvailabilityManagerImplTest {
     VpcVirtualNetworkApplianceService routerService;
     @Mock
     UserVmManager userVmManager;
+    @Mock
+    MigrationHoldService migrationHoldService;
 
     @Mock
     private HaWorkVO mockWork;
@@ -502,5 +505,55 @@ public class HighAvailabilityManagerImplTest {
         boolean result = highAvailabilityManagerSpy.checkAndCancelWorkIfNeeded(mockWork);
         assertFalse(result);
         Mockito.verify(mockWork, Mockito.never()).setStep(Mockito.any());
+    }
+
+    private VMInstanceVO heldExternalVm() {
+        VMInstanceVO vm = Mockito.mock(VMInstanceVO.class);
+        Mockito.when(vm.getId()).thenReturn(1L);
+        Mockito.when(vm.getHypervisorType()).thenReturn(HypervisorType.External);
+        Mockito.when(migrationHoldService.isHeld(1L)).thenReturn(true);
+        return vm;
+    }
+
+    @Test
+    public void vmUnderMigrationHoldGetsNoHaWorkOfAnyKind() {
+        VMInstanceVO vm = heldExternalVm();
+
+        highAvailabilityManager.scheduleRestart(vm, true);
+        assertFalse(highAvailabilityManager.scheduleStop(vm, 1L, WorkType.Stop));
+        assertFalse(highAvailabilityManager.scheduleMigration(vm, HighAvailabilityManager.ReasonType.HostDown));
+        assertFalse(highAvailabilityManager.scheduleDestroy(vm, 1L, HighAvailabilityManager.ReasonType.HostDown));
+
+        Mockito.verify(_haDao, Mockito.never()).persist(Mockito.any());
+    }
+
+    @Test
+    public void queuedHaWorkOfAHeldVmIsCancelledNotRun() throws Exception {
+        VMInstanceVO held = heldExternalVm();
+        Mockito.when(_instanceDao.findById(1L)).thenReturn(held);
+        for (WorkType type : new WorkType[] {WorkType.HA, WorkType.Migration, WorkType.Stop, WorkType.Destroy}) {
+            HaWorkVO work = new HaWorkVO(1L, VirtualMachine.Type.User, type, Step.Scheduled, 1L, VirtualMachine.State.Running, 0, 12345678L, null);
+            org.springframework.test.util.ReflectionTestUtils.setField(work, "id", 100L + type.ordinal());
+            processWorkMethod.invoke(highAvailabilityManagerSpy, work);
+            assertTrue(type + " ran", work.getStep() == Step.Done);
+        }
+        Mockito.verify(highAvailabilityManagerSpy, Mockito.never()).migrate(Mockito.any());
+        Mockito.verifyNoInteractions(_itMgr);
+        Mockito.verify(_haDao, Mockito.times(4)).update(Mockito.anyLong(), Mockito.any(HaWorkVO.class));
+    }
+
+    @Test
+    public void aVmOfAnotherHypervisorIsNeverHeld() throws Exception {
+        VMInstanceVO kvm = Mockito.mock(VMInstanceVO.class);
+        Mockito.when(kvm.getHypervisorType()).thenReturn(HypervisorType.KVM);
+        Mockito.when(kvm.getDataCenterId()).thenReturn(1L);
+        Mockito.when(kvm.getId()).thenReturn(2L);
+        Mockito.when(_haDao.hasBeenScheduled(2L, WorkType.Stop)).thenReturn(false);
+        Mockito.when(_haDao.persist((HaWorkVO) Mockito.any())).thenReturn(Mockito.mock(HaWorkVO.class));
+        ConfigKey<Boolean> haEnabled = Mockito.mock(ConfigKey.class);
+        highAvailabilityManager.VmHaEnabled = haEnabled;
+        Mockito.when(highAvailabilityManager.VmHaEnabled.valueIn(1L)).thenReturn(true);
+        assertTrue(highAvailabilityManager.scheduleStop(kvm, 1L, WorkType.Stop));
+        Mockito.verifyNoInteractions(migrationHoldService);
     }
 }

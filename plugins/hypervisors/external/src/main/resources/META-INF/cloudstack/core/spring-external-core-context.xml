@@ -32,6 +32,7 @@
     <bean id="ExternalStorageInventory" class="org.apache.cloudstack.hypervisor.external.storage.ExternalStorageInventory" />
     <bean id="ExternalVolumeSync" class="org.apache.cloudstack.hypervisor.external.storage.ExternalVolumeSync" />
     <bean id="ExternalVolumeOperations" class="org.apache.cloudstack.hypervisor.external.storage.ExternalVolumeOperations" />
+    <bean id="ExternalMigrationHoldService" class="org.apache.cloudstack.hypervisor.external.adoption.ExternalMigrationHoldService" />
     <bean id="ExternalInstanceLock" class="org.apache.cloudstack.hypervisor.external.storage.ExternalInstanceLock" />
     <bean id="ExternalIsoLibrary" class="org.apache.cloudstack.hypervisor.external.storage.ExternalIsoLibrary" />
     <bean id="ExternalVolumeSnapshots" class="org.apache.cloudstack.hypervisor.external.storage.ExternalVolumeSnapshots" />

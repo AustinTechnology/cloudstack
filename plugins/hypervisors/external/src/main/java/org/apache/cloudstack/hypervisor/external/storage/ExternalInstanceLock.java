@@ -17,9 +17,11 @@
 package org.apache.cloudstack.hypervisor.external.storage;
 
 import java.util.function.Supplier;
+import javax.inject.Inject;
 
 import com.cloud.exception.InvalidParameterValueException;
 import com.cloud.utils.db.GlobalLock;
+import com.cloud.vm.MigrationHoldService;
 
 /**
  * One disk change or refresh of an External instance at a time, across management servers. A disk change is
@@ -27,7 +29,18 @@ import com.cloud.utils.db.GlobalLock;
  * the disk without its record.
  */
 public class ExternalInstanceLock {
+    @Inject
+    private MigrationHoldService migrationHoldService;
+
+    private void requireNotHeld(long vmId) {
+        // Spring always injects the service; a null only happens in unit tests that do not exercise holds.
+        if (migrationHoldService != null && migrationHoldService.isHeld(vmId)) {
+            throw new InvalidParameterValueException("External VM operation rejected: VM is under a migration hold");
+        }
+    }
+
     public <T> T hold(long vmId, int waitSeconds, Supplier<T> work) {
+        requireNotHeld(vmId); // before waiting for the lock at all
         GlobalLock lock = GlobalLock.getInternLock("external.instance." + vmId);
         try {
             // Never 0: a lock held by another thread of this server would then be waited for without end.
@@ -35,6 +48,7 @@ public class ExternalInstanceLock {
                 throw new InvalidParameterValueException("A disk change or a refresh of the instance is in progress; try again when it has finished");
             }
             try {
+                requireNotHeld(vmId); // and again under the lock: a hold taken while waiting still wins
                 return work.get();
             } finally {
                 lock.unlock();

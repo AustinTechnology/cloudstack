@@ -48,6 +48,7 @@ public class VirtualMachinePowerStateSyncImpl implements VirtualMachinePowerStat
     @Inject VMInstanceDao _instanceDao;
     @Inject HostDao hostDao;
     @Inject ManagementServiceConfiguration mgmtServiceConf;
+    @Inject MigrationHoldService migrationHoldService;
 
     private LazyCache<Long, VMInstanceVO> vmCache;
     private LazyCache<Long, HostVO> hostCache;
@@ -124,6 +125,13 @@ public class VirtualMachinePowerStateSyncImpl implements VirtualMachinePowerStat
         if (vmsThatAreMissingReport.isEmpty()) {
             return;
         }
+        Set<Long> heldMissing = held(vmsThatAreMissingReport.stream().map(VMInstanceVO::getId).collect(Collectors.toList()));
+        if (!heldMissing.isEmpty()) {
+            vmsThatAreMissingReport = vmsThatAreMissingReport.stream().filter(v -> !heldMissing.contains(v.getId())).collect(Collectors.toList());
+            if (vmsThatAreMissingReport.isEmpty()) {
+                return;
+            }
+        }
         Date currentTime = DateUtil.currentGMTTime();
         logger.debug("Run missing VM report. current time: {}", currentTime.getTime());
         if (!force) {
@@ -165,7 +173,18 @@ public class VirtualMachinePowerStateSyncImpl implements VirtualMachinePowerStat
         updateAndPublishVmPowerStates(hostId, instancePowerStates, startTime);
     }
 
-    private void processReport(long hostId, Map<Long, VirtualMachine.PowerState> translatedInfo, boolean force) {
+    /** A VM under a migration hold is not touched by the sync at all: no power state written, no "missing" verdict. */
+    private Set<Long> held(java.util.Collection<Long> vmIds) {
+        return migrationHoldService == null ? java.util.Collections.<Long>emptySet() : migrationHoldService.heldAmong(vmIds);
+    }
+
+    private void processReport(long hostId, Map<Long, VirtualMachine.PowerState> reported, boolean force) {
+        Map<Long, VirtualMachine.PowerState> translatedInfo = new HashMap<>(reported);
+        Set<Long> heldReported = held(translatedInfo.keySet());
+        if (!heldReported.isEmpty()) {
+            logger.debug("Ignoring power state reports of VMs under a migration hold: {}", heldReported);
+            translatedInfo.keySet().removeAll(heldReported);
+        }
         logger.debug("Process VM state report. {}, number of records in report: {}. VMs: [{}]",
                 () -> hostCache.get(hostId),
                 translatedInfo::size,
