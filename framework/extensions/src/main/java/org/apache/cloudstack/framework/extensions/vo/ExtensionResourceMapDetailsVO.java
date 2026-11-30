@@ -17,6 +17,7 @@
 package org.apache.cloudstack.framework.extensions.vo;
 
 import org.apache.cloudstack.api.ResourceDetail;
+import org.apache.cloudstack.api.response.ExtensionDetailMasker;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -50,12 +51,14 @@ public class ExtensionResourceMapDetailsVO implements ResourceDetail {
     }
 
     public ExtensionResourceMapDetailsVO(long resourceId, String name, String value) {
+        ExtensionDetailMasker.validateForStorage(name, value);
         this.resourceId = resourceId;
         this.name = name;
         this.value = value;
     }
 
     public ExtensionResourceMapDetailsVO(long id, String name, String value, boolean display) {
+        ExtensionDetailMasker.validateForStorage(name, value);
         this.resourceId = id;
         this.name = name;
         this.value = value;
@@ -73,6 +76,7 @@ public class ExtensionResourceMapDetailsVO implements ResourceDetail {
     }
 
     public void setName(String name) {
+        ExtensionDetailMasker.validateForStorage(name, value);
         this.name = name;
     }
 
@@ -87,6 +91,7 @@ public class ExtensionResourceMapDetailsVO implements ResourceDetail {
     }
 
     public void setValue(String value) {
+        ExtensionDetailMasker.validateForStorage(name, value);
         this.value = value;
     }
 

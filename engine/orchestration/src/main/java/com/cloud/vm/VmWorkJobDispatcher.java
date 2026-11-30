@@ -38,6 +38,7 @@ public class VmWorkJobDispatcher extends AdapterBase implements AsyncJobDispatch
     @Inject
     private AsyncJobManager _asyncJobMgr;
     @Inject private VMInstanceDao _instanceDao;
+    @Inject private MigrationHoldService migrationHoldService;
 
     private Map<String, VmWorkJobHandler> _handlers;
 
@@ -83,6 +84,9 @@ public class VmWorkJobDispatcher extends AdapterBase implements AsyncJobDispatch
                     _asyncJobMgr.completeAsyncJob(job.getId(), JobInfo.Status.FAILED, 0, "Invalid startup configuration. no job handler is found");
                     return;
                 }
+
+                // A job queued or replayed while the VM is under a migration hold must not run.
+                MigrationHoldGuard.require(migrationHoldService, _instanceDao.findById(work.getVmId()));
 
                 VmWorkJobHandler handler = _handlers.get(work.getHandlerName());
 

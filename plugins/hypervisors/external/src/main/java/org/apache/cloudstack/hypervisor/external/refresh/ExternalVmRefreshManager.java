@@ -60,6 +60,7 @@ import com.cloud.utils.component.PluggableService;
 import com.cloud.utils.db.Transaction;
 import com.cloud.utils.db.TransactionLegacy;
 import com.cloud.utils.exception.CloudRuntimeException;
+import com.cloud.vm.MigrationHoldService;
 import com.cloud.vm.NicVO;
 import com.cloud.vm.VMInstanceDetailVO;
 import com.cloud.vm.VMInstanceVO;
@@ -88,6 +89,7 @@ public class ExternalVmRefreshManager extends ManagerBase implements PluggableSe
     @Inject DataCenterDao dataCenterDao;
     @Inject ExternalVolumeSync volumeSync;
     @Inject org.apache.cloudstack.hypervisor.external.storage.ExternalInstanceLock instanceLock;
+    @Inject MigrationHoldService migrationHoldService;
 
     @Override public List<Class<?>> getCommands() { return List.of(RefreshExternalVirtualMachineCmd.class); }
 
@@ -177,9 +179,16 @@ public class ExternalVmRefreshManager extends ManagerBase implements PluggableSe
         return false;
     }
 
+    private void rejectIfMigrationHeld(VMInstanceVO vm) {
+        if (vm != null && migrationHoldService != null && migrationHoldService.isHeld(vm.getId())) {
+            throw new InvalidParameterValueException("External refresh rejected: VM is under a migration hold");
+        }
+    }
+
     public ExternalVmRefreshResponse refresh(Long vmId, boolean dryRun) {
         VMInstanceVO vm = vmId == null ? null : vmDao.findById(vmId);
         if (vm == null) throw new InvalidParameterValueException("Instance not found");
+        rejectIfMigrationHeld(vm);
         accountService.checkAccess(CallContext.current().getCallingAccount(), null, true, vm);
         // Not while a disk of the instance is being changed: the change is at the provider before it is recorded.
         return instanceLock.hold(vmId, 1, () -> refreshLocked(vm, vmId, dryRun));
@@ -202,6 +211,7 @@ public class ExternalVmRefreshManager extends ManagerBase implements PluggableSe
             return Transaction.execute((com.cloud.utils.db.TransactionCallback<ExternalVmRefreshResponse>) status -> {
             VMInstanceVO locked = vmDao.lockRow(vmId, true);
             if (locked == null) throw new InvalidParameterValueException("Instance no longer exists");
+            rejectIfMigrationHeld(locked);
             accountService.checkAccess(CallContext.current().getCallingAccount(), null, true, locked);
             Binding current = binding(locked);
             if (!before.same(current) || vm.getAccountId() != locked.getAccountId()

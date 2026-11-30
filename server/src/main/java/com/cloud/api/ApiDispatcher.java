@@ -47,6 +47,7 @@ import com.cloud.user.Account;
 import com.cloud.user.AccountManager;
 import com.cloud.utils.db.EntityManager;
 import com.cloud.utils.exception.CloudRuntimeException;
+import com.cloud.vm.MigrationHoldService;
 
 public class ApiDispatcher {
     protected Logger logger = LogManager.getLogger(getClass());
@@ -68,6 +69,9 @@ public class ApiDispatcher {
 
     @Inject
     AsyncJobManagerImpl asyncJobManager;
+
+    @Inject
+    MigrationHoldService migrationHoldService;
 
     protected DispatchChain standardDispatchChain;
 
@@ -118,6 +122,8 @@ public class ApiDispatcher {
     public void dispatch(final BaseCmd cmd, final Map<String, String> params, final boolean execute) throws Exception {
         // Let the chain of responsibility dispatch gradually
         standardDispatchChain.dispatch(new DispatchTask(cmd, params));
+        // At submit and again when a queued or replayed job runs.
+        MigrationHoldApiGate.check(migrationHoldService, _entityMgr, cmd);
 
         final CallContext ctx = CallContext.current();
         ctx.setEventDisplayEnabled(cmd.isDisplay());
