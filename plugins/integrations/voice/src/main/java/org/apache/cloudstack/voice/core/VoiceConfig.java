@@ -74,6 +74,8 @@ public final class VoiceConfig {
             "Ordering area write mode: off, dryrun or live. Orders are billable.", true);
     public static final ConfigKey<String> PbxMode = new ConfigKey<>(CATEGORY, String.class, "voice.pbx.mode", "dryrun",
             "PBX area write mode: off, dryrun or live. Also governs the setup-wizard watchdog's VM stop.", true);
+    public static final ConfigKey<String> PbxTimezone = new ConfigKey<>(CATEGORY, String.class, "voice.pbx.timezone", "UTC+8 Australia/Perth",
+            "Timezone label sent to a new PBX at initial setup, in the PSE's own format (offset, space, Area/City).", true);
     public static final ConfigKey<String> PhonesMode = new ConfigKey<>(CATEGORY, String.class, "voice.phones.mode", "dryrun",
             "Deskphone area write mode: off, dryrun or live.", true);
     public static final ConfigKey<String> WriteAllowlist = new ConfigKey<>(CATEGORY, String.class, "voice.write.allowlist", "",
@@ -96,7 +98,7 @@ public final class VoiceConfig {
     public static ConfigKey<?>[] all() {
         return new ConfigKey<?>[] {Enabled, SelfServiceDestinations, SelfServicePstnCountries, SelfServiceTrunkEdit, SelfServiceTrunkCredentials,
             SelfServicePhoneExtension, SelfServiceIpndEdit, LimitTrunks, LimitDids, LimitChannels, LimitPbxs, LimitPhones, InternationalAlertAmount, NotificationEmails,
-            NumbersMode, OrderingMode, PbxMode, PhonesMode, WriteAllowlist, OtwBudgetPerMinute, OtwLoginMaxPerHour, JobTimeoutSeconds,
+            NumbersMode, OrderingMode, PbxMode, PbxTimezone, PhonesMode, WriteAllowlist, OtwBudgetPerMinute, OtwLoginMaxPerHour, JobTimeoutSeconds,
             YeastarPollInterval};
     }
 }

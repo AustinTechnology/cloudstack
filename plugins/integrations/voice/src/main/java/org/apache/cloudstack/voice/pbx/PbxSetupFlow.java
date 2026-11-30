@@ -27,6 +27,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
+import org.apache.cloudstack.voice.core.VoiceConfig;
 import org.apache.cloudstack.voice.spi.Area;
 import org.apache.cloudstack.voice.spi.Destination;
 import org.apache.cloudstack.voice.spi.HistoryService;
@@ -66,6 +67,8 @@ public class PbxSetupFlow {
         public long apiRetryGap = 30_000L;
         public long trunkWait = 2 * 60_000L;
         public long poll = 10_000L;
+        /** The PSE's own timezone label (voice.pbx.timezone); read when the setup runs. */
+        public java.util.function.Supplier<String> timezone = VoiceConfig.PbxTimezone::value;
     }
 
     public static class Outcome {
@@ -75,7 +78,6 @@ public class PbxSetupFlow {
     }
 
     static final String MIN_FIRMWARE = "83.24.0.30";
-    static final String TIMEZONE = "UTC+8 Asia/Perth";
     static final String CARRIER_HOST = "sip.netsip.net.au";
     static final int CARRIER_PORT = 5060;
     static final String CODECS = "ulaw,alaw";
@@ -95,6 +97,10 @@ public class PbxSetupFlow {
     private final LongSupplier clock;
     private final Sleeper sleeper;
     private final Timing timing;
+
+    String timezone() {
+        return timing.timezone.get();
+    }
 
     public PbxSetupFlow(PbxRepo repo, PseGateway pse, VmGateway vms, JobService jobs, WriteGuard guard, HistoryService history, VoiceTrunkService trunks,
             VoiceNumberService numbers, Supplier<Long> providerId, LongSupplier clock, Sleeper sleeper, Timing timing) {
@@ -303,7 +309,7 @@ public class PbxSetupFlow {
             throw new Stop("The PBX administrator's e-mail address is required by the Yeastar setup wizard");
         }
         if (run.dry) {
-            run.step("initial-setup", "dryrun: would POST wizard/initial_setup (activation.code=***, administrator admin, timezone " + TIMEZONE + ", reboot, no network block)");
+            run.step("initial-setup", "dryrun: would POST wizard/initial_setup (activation.code=***, administrator admin, timezone " + timezone() + ", reboot, no network block)");
             return;
         }
         String password = repo.adminPassword(run.pbx.uuid);
@@ -315,7 +321,7 @@ public class PbxSetupFlow {
         run.step("initial-setup", "running");
         PseGateway.InitialSetup r;
         try {
-            r = pse.initialSetup(run.pbx.baseUrl, run.pbx.tlsSha256, spec.adminEmail, password, activationCode, TIMEZONE);
+            r = pse.initialSetup(run.pbx.baseUrl, run.pbx.tlsSha256, spec.adminEmail, password, activationCode, timezone());
         } catch (YeastarException e) {
             if (e.errcode() != 0) {
                 if (fresh) {

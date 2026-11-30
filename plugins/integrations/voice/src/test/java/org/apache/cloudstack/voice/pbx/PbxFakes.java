@@ -306,6 +306,7 @@ final class PbxFakes {
         boolean portUp = true;
         boolean initialised;
         int initialSetupCalls;
+        String lastTimezone;
         int tokenAttempts;
         YeastarException initialSetupFailure;
         YeastarException apiFailure;
@@ -342,6 +343,7 @@ final class PbxFakes {
             initialSetupCalls++;
             lastAdminPassword = adminPassword;
             lastActivationCode = activationCode;
+            lastTimezone = timezone;
             if (initialSetupFailure != null) {
                 throw initialSetupFailure;
             }

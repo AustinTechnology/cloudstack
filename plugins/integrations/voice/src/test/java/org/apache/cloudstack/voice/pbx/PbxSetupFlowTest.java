@@ -129,6 +129,7 @@ public class PbxSetupFlowTest {
         // activation: the code reached the PBX once, the generated password was stored and sent
         assertEquals(1, pse.initialSetupCalls);
         assertEquals(CODE, pse.lastActivationCode);
+        assertEquals("the PSE's own timezone label, not Asia/Perth", "UTC+8 Australia/Perth", pse.lastTimezone);
         assertEquals(pse.lastAdminPassword, repo.adminPassword(pbx.uuid));
         assertTrue(pse.lastAdminPassword.matches("(?=.*[A-Z])(?=.*[a-z])(?=.*\\d).{10,}"));
         assertEquals("client-id", repo.credentials.get(pbx.uuid)[0]);
