@@ -103,7 +103,7 @@ final class PinnedMigrationTransport implements MigrationNodeTransport {
 
     /** Inventory and plan probe the Hyper-V host; a job readback of a completed job runs the engine's cleanup preview (25 s in the lab). */
     static long timeoutMillis(Object op) {
-        if ("inventory".equals(op) || "plan".equals(op)) { return 150000L; }
+        if ("inventory".equals(op) || "plan".equals(op)) { return 200000L; }
         return "job".equals(op) ? 60000L : 20000L;
     }
 

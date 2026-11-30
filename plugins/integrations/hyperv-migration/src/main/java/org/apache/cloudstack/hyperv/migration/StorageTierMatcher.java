@@ -32,7 +32,8 @@ final class StorageTierMatcher {
     static StorageTier tier(Collection<Long> tagIds, Map<Long, StorageTier> catalog) {
         EnumSet<StorageTier> mapped = EnumSet.noneOf(StorageTier.class);
         tagIds.stream().map(catalog::get).filter(Objects::nonNull).forEach(mapped::add);
-        if (mapped.size() != 1) { throw new IllegalArgumentException("Storage tier missing or conflicting"); }
+        if (mapped.isEmpty()) { throw new IllegalArgumentException("The pool's storage tags are not mapped to a tier (hvmig_tier_catalog)"); }
+        if (mapped.size() != 1) { throw new IllegalArgumentException("The pool's storage tags map to conflicting tiers"); }
         return mapped.iterator().next();
     }
 
