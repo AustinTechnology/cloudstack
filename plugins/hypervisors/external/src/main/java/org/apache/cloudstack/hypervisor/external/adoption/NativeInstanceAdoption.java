@@ -184,14 +184,21 @@ public class NativeInstanceAdoption {
 
     /** No CloudStack instance of this provider cluster may already hold the VMID or the provider name. */
     void requireUnmapped(String cluster, int vmid, String providerName) {
+        requireUnmapped(cluster, vmid, providerName, null);
+    }
+
+    /** As above, but an in-place rehome may find the guest already carrying the rehomed instance's own name (or VMID). */
+    void requireUnmapped(String cluster, int vmid, String providerName, Long self) {
         if (migrationHoldService != null && migrationHoldService.isSourceGuarded(cluster, Integer.toString(vmid))) {
             throw reject("provider instance " + vmid + " is guarded by a migration job");
         }
         VMInstanceVO named = vmDao.findVMByInstanceName(providerName);
-        if (named != null && named.getRemoved() == null) throw reject("the provider name " + providerName + " is the name of a CloudStack instance");
+        if (named != null && named.getRemoved() == null && (self == null || named.getId() != self)) {
+            throw reject("the provider name " + providerName + " is the name of a CloudStack instance");
+        }
         for (String key : new String[] {"proxmox_vmid", "External:proxmox_vmid", "external.proxmox_vmid"}) {
             for (VMInstanceDetailVO row : detailsDao.findDetails(key)) {
-                if (!Integer.toString(vmid).equals(row.getValue())) continue;
+                if (!Integer.toString(vmid).equals(row.getValue()) || self != null && self == row.getResourceId()) continue;
                 VMInstanceVO vm = vmDao.findById(row.getResourceId());
                 if (vm == null || vm.getRemoved() != null || vm.getHypervisorType() != HypervisorType.External) continue;
                 Pair<Long, Long> place = vmManager.findClusterAndHostIdForVm(vm, false);

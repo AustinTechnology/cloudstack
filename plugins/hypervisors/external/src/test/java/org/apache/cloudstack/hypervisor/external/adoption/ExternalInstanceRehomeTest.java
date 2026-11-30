@@ -325,6 +325,8 @@ public class ExternalInstanceRehomeTest {
         assertFalse(result.alreadyRehomed);
         assertEquals(1, transactions);
         assertTrue(placed);
+        // The target is named after the instance itself, so the unmapped check must exclude this VM.
+        verify(adoption).requireUnmapped("pve-lab", 101, ExternalVmConfiguration.parse(targetSnapshot).name, 7L);
         // The provider identity now names the Proxmox VM; the Hyper-V one is gone.
         assertEquals("101", details.get("proxmox_vmid"));
         assertEquals("101", details.get("External:proxmox_vmid"));

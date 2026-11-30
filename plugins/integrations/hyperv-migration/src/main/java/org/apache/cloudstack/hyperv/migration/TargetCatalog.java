@@ -103,18 +103,18 @@ public class TargetCatalog implements PluggableService {
 
     static StorageTier sourceTier(Connection c, long pool, String offeringTags) throws SQLException {
         StorageTier expected=poolTier(c,pool);
-        if (offeringTags==null || offeringTags.isBlank()) { throw new IllegalArgumentException("Missing source offering tier"); }
+        if (offeringTags==null || offeringTags.isBlank()) { throw new IllegalArgumentException("The disk offering has no storage tag"); }
         Map<Long,StorageTier> mapped=new HashMap<>();
         try(var q=c.prepareStatement("SELECT t.id,m.tier FROM storage_pool_tags t LEFT JOIN hvmig_tier_catalog m ON m.tag_id=t.id WHERE t.pool_id=? AND BINARY t.tag=BINARY ? AND t.is_tag_a_rule=0")) {
             for(String tag:offeringTags.split(",",-1)) {
                 q.setLong(1,pool); q.setString(2,tag.trim()); try(var r=q.executeQuery()) {
-                    if(!r.next()) { throw new IllegalArgumentException("Source offering and pool tags differ"); }
+                    if(!r.next()) { throw new IllegalArgumentException("The disk offering's storage tag is not a tag of the pool"); }
                     if(r.getString(2)!=null) { mapped.put(r.getLong(1),StorageTier.valueOf(r.getString(2))); }
-                    if(r.next()) { throw new IllegalArgumentException("Ambiguous source offering tag"); }
+                    if(r.next()) { throw new IllegalArgumentException("The disk offering's storage tag is ambiguous in the pool"); }
                 }
             }
         }
-        if(StorageTierMatcher.tier(mapped.keySet(),mapped)!=expected) { throw new IllegalArgumentException("Source tier conflict"); }
+        if(StorageTierMatcher.tier(mapped.keySet(),mapped)!=expected) { throw new IllegalArgumentException("The disk offering's tier differs from the pool's tier"); }
         return expected;
     }
 

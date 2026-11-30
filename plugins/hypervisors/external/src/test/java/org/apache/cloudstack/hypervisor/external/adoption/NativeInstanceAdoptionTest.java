@@ -226,6 +226,21 @@ public class NativeInstanceAdoptionTest {
         rejected(500, "is the name of a CloudStack instance");
     }
 
+    @Test public void anInPlaceRehomeMayFindTheGuestCarryingItsOwnNameAndVmid() {
+        VMInstanceDetailVO row = mock(VMInstanceDetailVO.class); when(row.getValue()).thenReturn("105"); when(row.getResourceId()).thenReturn(7L);
+        when(a.detailsDao.findDetails("proxmox_vmid")).thenReturn(List.of(row));
+        VMInstanceVO self = mock(VMInstanceVO.class); when(self.getId()).thenReturn(7L);
+        when(self.getHypervisorType()).thenReturn(HypervisorType.External); when(self.getUuid()).thenReturn("self-uuid");
+        when(a.vmDao.findById(7L)).thenReturn(self); when(a.vmDao.findVMByInstanceName("i-2-7-VM")).thenReturn(self);
+        a.requireUnmapped("lab", 105, "i-2-7-VM", 7L);
+        // Any other instance still conflicts, by name and by VMID.
+        try { a.requireUnmapped("lab", 105, "i-2-7-VM", 8L); fail(); }
+        catch (IllegalArgumentException e) { assertTrue(e.getMessage(), e.getMessage().contains("is the name of a CloudStack instance")); }
+        when(a.vmDao.findVMByInstanceName("i-2-7-VM")).thenReturn(null);
+        try { a.requireUnmapped("lab", 105, "i-2-7-VM", 8L); fail(); }
+        catch (IllegalArgumentException e) { assertTrue(e.getMessage(), e.getMessage().contains("already belongs to CloudStack instance self-uuid")); }
+    }
+
     @Test public void manifestIsCanonicalAndAcceptedByTheRegistryAndTheVerifier() throws Exception {
         ExternalVmConfiguration snapshot = ExternalVmConfiguration.parse(SNAP);
         Map<ExternalVmConfiguration.Nic, NetworkVO> nics = new LinkedHashMap<>();
