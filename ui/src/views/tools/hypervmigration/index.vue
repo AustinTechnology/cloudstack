@@ -223,7 +223,6 @@ const IdName = {
   }
 }
 
-
 export default {
   name: 'HyperVMigration',
   components: { IdName },
