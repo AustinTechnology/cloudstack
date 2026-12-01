@@ -302,6 +302,9 @@ def choose_category(fn):
     # Voice plugin commands (all contain 'Voice'); without this, e.g. createVoiceAtaConfig has no category.
     if 'Voice' in fn:
         return 'Voice'
+    # listCephCapacity would otherwise match the generic 'Capacity' category.
+    if 'CephCapacity' in fn:
+        return 'Ceph Capacity'
     possible_known_categories = []
     for k, v in known_categories.items():
         if k in fn:

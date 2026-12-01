@@ -1,0 +1,122 @@
+[
+ {
+  "crush-device-class": "",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "d": "4",
+  "k": 3,
+  "m": 2,
+  "plugin": "clay",
+  "name": "clay-k3m2d4"
+ },
+ {
+  "crush-device-class": "hdd",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "d": "8",
+  "k": 7,
+  "m": 2,
+  "plugin": "clay",
+  "name": "clay-k7m2d8"
+ },
+ {
+  "crush-device-class": "",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "d": "9",
+  "k": 7,
+  "m": 3,
+  "plugin": "clay",
+  "name": "clay-k7m3d9"
+ },
+ {
+  "crush-device-class": "",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "d": "9",
+  "k": 8,
+  "m": 2,
+  "plugin": "clay",
+  "name": "clay-k8m2d9"
+ },
+ {
+  "k": 2,
+  "m": 2,
+  "plugin": "jerasure",
+  "technique": "reed_sol_van",
+  "name": "default"
+ },
+ {
+  "crush-device-class": "",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "k": 4,
+  "m": 2,
+  "plugin": "isa",
+  "stripe_unit": "16384",
+  "technique": "reed_sol_van",
+  "name": "ec-4-2-fast"
+ },
+ {
+  "crush-device-class": "10K",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "k": 4,
+  "m": 2,
+  "plugin": "isa",
+  "stripe_unit": "16384",
+  "technique": "reed_sol_van",
+  "name": "ec-4-2-fast-10k"
+ },
+ {
+  "crush-device-class": "10K",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "k": 4,
+  "m": 2,
+  "plugin": "isa",
+  "stripe_unit": "16384",
+  "technique": "reed_sol_van",
+  "name": "ec-4-2-fast-10k-v2"
+ },
+ {
+  "crush-device-class": "hdd",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "default",
+  "k": 4,
+  "m": 2,
+  "plugin": "isa",
+  "stripe_unit": "16384",
+  "technique": "reed_sol_van",
+  "name": "p0-hdd-fastec42-profile"
+ },
+ {
+  "crush-device-class": "ssd",
+  "crush-failure-domain": "host",
+  "crush-num-failure-domains": "0",
+  "crush-osds-per-failure-domain": "0",
+  "crush-root": "vocus-p3",
+  "k": 2,
+  "m": 2,
+  "plugin": "isa",
+  "stripe_unit": "16384",
+  "technique": "reed_sol_van",
+  "name": "p3-ssd-fastec22"
+ }
+]

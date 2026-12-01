@@ -566,4 +566,22 @@ public class ApiServletTest {
         Assert.assertTrue(result, result.contains("visible-id"));
         Assert.assertTrue(result, result.contains("clientsecret="));
     }
+
+    @Test
+    public void getCleanParamsStringBlanksSecretConfigurationValue() {
+        Map<String, String[]> params = new HashMap<>();
+        params.put("command", new String[] {"updateConfiguration"});
+        params.put("name", new String[] {"ceph.capacity.dashboard.password"});
+        params.put("value", new String[] {"hidden-value"});
+        params.put("zoneid", new String[] {"visible-zone"});
+        String result = servlet.getCleanParamsString(params);
+        Assert.assertFalse(result, result.contains("hidden-value"));
+        Assert.assertTrue(result, result.contains("ceph.capacity.dashboard.password"));
+        Assert.assertTrue(result, result.contains("visible-zone"));
+
+        params.put("name", new String[] {"ceph.capacity.dashboard.urls"});
+        params.put("value", new String[] {"https://10.0.0.1:8443"});
+        result = servlet.getCleanParamsString(params);
+        Assert.assertTrue(result, result.contains("https://10.0.0.1:8443"));
+    }
 }

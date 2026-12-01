@@ -1,0 +1,145 @@
+[
+ {
+  "name": "rbd.p3.ssd.ec22",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "rbd.p3.ssd.ec22.meta",
+  "rbd_default_data_pool": "rbd.p3.ssd.ec22",
+  "externalBacking": null,
+  "capacitybytes": 832871732346880,
+  "usedbytes": 110834727133,
+  "allocatedbytes": 186269040640
+ },
+ {
+  "name": "rbd.cloudstack.p0.10k.ec42.v2",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "rbd.cloudstack.p0.10k.ec42.v2.meta",
+  "rbd_default_data_pool": "rbd.cloudstack.p0.10k.ec42.v2",
+  "externalBacking": null,
+  "capacitybytes": 832871732346880,
+  "usedbytes": 3770112202,
+  "allocatedbytes": 10485760000
+ },
+ {
+  "name": "rbd.cloudstack.p0.ssd-10k.replicated",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "rbd.cloudstack.p0.ssd-10k.replicated",
+  "rbd_default_data_pool": null,
+  "externalBacking": null,
+  "capacitybytes": 832871732346880,
+  "usedbytes": 46793890404,
+  "allocatedbytes": 15728640000
+ },
+ {
+  "name": "rbd.cloudstack.p3.ssd.replicated",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "rbd.cloudstack.p3.ssd.replicated",
+  "rbd_default_data_pool": null,
+  "externalBacking": null,
+  "capacitybytes": 832871732346880,
+  "usedbytes": 167223848590,
+  "allocatedbytes": 0
+ },
+ {
+  "name": "rbd.p0.hdd.ec42.data",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "rbd.p0.hdd.ec42.meta",
+  "rbd_default_data_pool": "rbd.p0.hdd.ec42.data",
+  "externalBacking": null,
+  "capacitybytes": 832871732346880,
+  "usedbytes": 11652010,
+  "allocatedbytes": 0
+ },
+ {
+  "name": "ext-p3.ssd.ec22",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "p3.ssd.ec22",
+  "rbd_default_data_pool": null,
+  "externalBacking": "rbd/rbd.p3.ssd.ec22.meta/rbd.p3.ssd.ec22/",
+  "capacitybytes": 44209560093868,
+  "usedbytes": 20150992503980,
+  "allocatedbytes": 36235699552256
+ },
+ {
+  "name": "ext-p0.10k.ec42.v2",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "p0.10k.ec42.v2",
+  "rbd_default_data_pool": null,
+  "externalBacking": "rbd/rbd.cloudstack.p0.10k.ec42.v2.meta/rbd.cloudstack.p0.10k.ec42.v2/",
+  "capacitybytes": 81420693410805,
+  "usedbytes": 43330872415221,
+  "allocatedbytes": 49634790604800
+ },
+ {
+  "name": "ext-p0.hdd.ec42",
+  "type": "RBD",
+  "scope": "ZONE",
+  "path": "p0.hdd.ec42",
+  "rbd_default_data_pool": null,
+  "externalBacking": "rbd/rbd.p0.hdd.ec42.meta/rbd.p0.hdd.ec42.data/",
+  "capacitybytes": 140987829637716,
+  "usedbytes": 57341017903700,
+  "allocatedbytes": 60999273021440
+ },
+ {
+  "name": "ext-hv-vDisk1",
+  "type": "PreSetup",
+  "scope": "ZONE",
+  "path": "vDisk1",
+  "rbd_default_data_pool": null,
+  "externalBacking": "csv/@atclu01/vdisk1",
+  "capacitybytes": 15062383198208,
+  "usedbytes": 11328172654592,
+  "allocatedbytes": 13249961525248
+ },
+ {
+  "name": "ext-hv-vDisk2",
+  "type": "PreSetup",
+  "scope": "ZONE",
+  "path": "vDisk2",
+  "rbd_default_data_pool": null,
+  "externalBacking": "csv/@atclu02/vdisk2",
+  "capacitybytes": 18386687885312,
+  "usedbytes": 16722288160768,
+  "allocatedbytes": 23450516227072
+ },
+ {
+  "name": "ext-hv-vDisk3",
+  "type": "PreSetup",
+  "scope": "ZONE",
+  "path": "vDisk3",
+  "rbd_default_data_pool": null,
+  "externalBacking": "csv/@atclu02/vdisk3",
+  "capacitybytes": 23995915173888,
+  "usedbytes": 8886351413248,
+  "allocatedbytes": 1782411427840
+ },
+ {
+  "name": "ext-hv-vDisk4",
+  "type": "PreSetup",
+  "scope": "ZONE",
+  "path": "vDisk4",
+  "rbd_default_data_pool": null,
+  "externalBacking": "csv/@atclu02/vdisk4",
+  "capacitybytes": 71987879739392,
+  "usedbytes": 63060073316352,
+  "allocatedbytes": 17845589114880
+ },
+ {
+  "name": "ext-qnap-nfs",
+  "type": "NetworkFilesystem",
+  "scope": "ZONE",
+  "path": "qnap-nfs",
+  "rbd_default_data_pool": null,
+  "externalBacking": "nfs/192.168.64.20/proxmox",
+  "capacitybytes": 268435456000,
+  "usedbytes": 166432079872,
+  "allocatedbytes": 0
+ }
+]
