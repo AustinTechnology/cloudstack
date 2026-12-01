@@ -84,6 +84,8 @@ public class CdrWiringTest {
             assertTrue(mgr.start());
             SyncScheduler s = ctx.getBean(SyncScheduler.class);
             assertTrue(s.streams().containsAll(Arrays.asList("cdr", "cdr_reconcile")));
+            assertTrue("the history import is registered and runs on request only", s.streams().contains(VoiceCdrManagerImpl.HISTORY_STREAM)
+                    && SyncScheduler.ON_REQUEST.contains(VoiceCdrManagerImpl.HISTORY_STREAM));
 
             BillingMeterRegistry reg = ctx.getBean(BillingMeterRegistry.class);
             assertEquals(1, reg.sources().size());

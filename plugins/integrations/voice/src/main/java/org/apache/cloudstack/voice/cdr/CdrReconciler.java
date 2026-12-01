@@ -142,10 +142,45 @@ public class CdrReconciler {
             BigDecimal recurring = recurringTotal(cdr);
             for (String[] t : todo.subList(0, Math.min(MAX_PER_RUN, todo.size()))) {
                 BigDecimal debit = money(t[2]);
-                done.add(reconcileInvoice(providerId, cdr, t[0], t[1] == null ? null : LocalDate.parse(t[1]), debit == null ? null : debit.abs().subtract(recurring), z, lookups, now));
+                done.add(reconcileInvoice(providerId, cdr, t[0], t[1] == null ? null : LocalDate.parse(t[1]), debit == null ? null : debit.abs().subtract(recurring), z, lookups, now,
+                        false));
             }
         }
         return done;
+    }
+
+    /**
+     * The invoice history older than the reconcile window ({@code cdr_history}, run on request only): every statement invoice dated before the window
+     * that has no reconcile row yet is fetched and imported like a reconciliation, oldest first. It is recorded as {@code fetched}, with no usage
+     * comparison and no alert: an old debit includes that month's recurring charges, which the portal no longer lists. These calls lie before
+     * {@code voice.billing.start}, and every billing selection starts there, so they are history only. A fetched invoice is skipped next time, and
+     * the import upserts on {@code (Call ID, Date Time)}, so a run can be repeated or resumed.
+     */
+    public List<Outcome> importHistory(long providerId, CarrierCdr cdr, ZoneId z, CdrAttributor.Lookups lookups, Instant now) {
+        LocalDate since = CdrConfig.billingStart().atZone(z).toLocalDate().minusDays(LOOKBACK_DAYS);
+        Set<String> known = new HashSet<>();
+        for (VoiceDb.Row r : VoiceDb.query("SELECT invoice_number FROM cloud.voice_cdr_reconcile WHERE provider_id = ?", providerId)) {
+            known.add(r.str("invoice_number"));
+        }
+        List<Outcome> done = new ArrayList<>();
+        for (String[] t : historyInvoices(cdr.statement(), since, known)) {
+            done.add(reconcileInvoice(providerId, cdr, t[1], LocalDate.parse(t[0]), null, z, lookups, now, true));
+        }
+        return done;
+    }
+
+    /** The statement's invoices dated before {@code since} that are not {@code known}, oldest first, as {@code [date, number]}. */
+    static List<String[]> historyInvoices(List<Map<String, String>> statement, LocalDate since, Set<String> known) {
+        List<String[]> todo = new ArrayList<>();
+        for (Map<String, String> row : statement) {
+            LocalDate date = parseDate(row.get("date"));
+            String number = row.get("reference");
+            if ("invoice".equalsIgnoreCase(row.get("type")) && number != null && !number.isEmpty() && date != null && date.isBefore(since) && !known.contains(number)) {
+                todo.add(new String[] {date.toString(), number});
+            }
+        }
+        todo.sort((a, b) -> a[0].equals(b[0]) ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
+        return todo;
     }
 
     private static BigDecimal recurringTotal(CarrierCdr cdr) {
@@ -183,7 +218,8 @@ public class CdrReconciler {
      * Reconciles one invoice: fetches its CDR CSV, inserts the rows the import missed, stamps the invoice number on every matched row, counts the rows
      * the invoice lacks, and compares the invoice's usage total with the CDR prices.
      */
-    Outcome reconcileInvoice(long providerId, CarrierCdr cdr, String number, LocalDate date, BigDecimal invoiceUsage, ZoneId z, CdrAttributor.Lookups lookups, Instant now) {
+    Outcome reconcileInvoice(long providerId, CarrierCdr cdr, String number, LocalDate date, BigDecimal invoiceUsage, ZoneId z, CdrAttributor.Lookups lookups, Instant now,
+            boolean history) {
         List<CdrRow> rows = cdr.invoiceCdrs(number);
         for (CdrRow r : rows) {
             r.invoiceNumber = number;
@@ -214,8 +250,9 @@ public class CdrReconciler {
             o.extra = (int) Math.max(0, (inWindow == null ? 0 : inWindow.lng("n", 0)) - o.invoiceRows);
         }
         boolean ok = withinTolerance(invoiceUsage, total);
-        o.state = ok ? "reconciled" : "mismatch";
-        String detail = ok ? null : "invoice usage " + (invoiceUsage == null ? "unknown" : invoiceUsage.setScale(2, java.math.RoundingMode.HALF_UP)) + " against CDR prices "
+        o.state = history ? "fetched" : ok ? "reconciled" : "mismatch";
+        String detail = history ? "history import: CDR prices " + total.setScale(2, java.math.RoundingMode.HALF_UP) + " inc GST; before voice.billing.start, not billed"
+                : ok ? null : "invoice usage " + (invoiceUsage == null ? "unknown" : invoiceUsage.setScale(2, java.math.RoundingMode.HALF_UP)) + " against CDR prices "
                 + total.setScale(2, java.math.RoundingMode.HALF_UP);
         VoiceDb.update("INSERT INTO cloud.voice_cdr_reconcile (uuid, provider_id, invoice_number, invoice_date, period_from, period_to, invoice_rows, present_rows, inserted_rows, "
                 + "inserted_in_closed_periods, extra_rows, invoice_total, cdr_total, state, detail, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE "
@@ -224,7 +261,7 @@ public class CdrReconciler {
                 + "cdr_total = VALUES(cdr_total), state = IF(state = 'accepted', state, VALUES(state)), detail = VALUES(detail)",
                 UUID.randomUUID().toString(), providerId, number, date == null ? null : java.sql.Date.valueOf(date), min, max, o.invoiceRows, o.present, o.inserted,
                 o.insertedInClosedPeriods, o.extra, invoiceUsage, total, o.state, detail, now);
-        if (!ok) {
+        if (!ok && !history) {
             alerts.raise("OTW invoice " + number + " does not reconcile", "Voice: invoice " + number + ": " + detail + ". Billing is not blocked; an admin may accept it with a reason.");
         }
         LOG.info("Voice CDR reconcile {}: {} rows, {} missing (inserted, {} in closed periods), {} extra, {}", number, o.invoiceRows, o.inserted, o.insertedInClosedPeriods, o.extra, o.state);
