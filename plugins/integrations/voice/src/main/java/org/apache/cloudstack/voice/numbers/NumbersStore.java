@@ -103,6 +103,21 @@ public class NumbersStore {
         public String name;
         public String address;
         public String missingFields;
+        /** CloudStack-only nbn LocID (DESIGN 21.2); never sent to OTW. */
+        public String locId;
+        public String locSource;
+        public Instant locMatchedAt;
+        /** The structured service address from OTW's record, as JSON (prefix {@code service_} removed). */
+        public String addressJson;
+        public String contactName;
+        public String contactNumber;
+        public String listCode;
+        public Instant carrierUpdated;
+        public String uploadErrors;
+        public Instant lastDetail;
+        /** Bulk match: {@code auto}, {@code pick} or {@code none}, with the candidates as JSON. */
+        public String matchState;
+        public String matchJson;
     }
 
     public static class CallFlowRow {
@@ -182,6 +197,18 @@ public class NumbersStore {
         l.name = r.str("name");
         l.address = r.str("formatted_address");
         l.missingFields = r.str("missing_fields");
+        l.locId = r.str("loc_id");
+        l.locSource = r.str("loc_source");
+        l.locMatchedAt = r.instant("loc_matched_at");
+        l.addressJson = r.str("address_json");
+        l.contactName = r.str("contact_name");
+        l.contactNumber = r.str("contact_number");
+        l.listCode = r.str("list_code");
+        l.carrierUpdated = r.instant("carrier_updated");
+        l.uploadErrors = r.str("upload_errors");
+        l.lastDetail = r.instant("last_detail");
+        l.matchState = r.str("match_state");
+        l.matchJson = r.str("match_json");
         return l;
     }
 
@@ -475,6 +502,42 @@ public class NumbersStore {
                 UUID.randomUUID().toString(), providerId, carrierId, trim(name, 255), trim(address, 512), trim(missing, 255), now, now);
         Row r = VoiceDb.queryOne("SELECT * FROM cloud.voice_ipnd_location WHERE provider_id = ? AND carrier_id = ?", providerId, carrierId);
         return r == null ? null : ipnd(r);
+    }
+
+    public void saveIpndDetail(long id, String addressJson, String contactName, String contactNumber, String listCode, Instant carrierUpdated, String uploadErrors) {
+        VoiceDb.update("UPDATE cloud.voice_ipnd_location SET address_json = ?, contact_name = ?, contact_number = ?, list_code = ?, carrier_updated = ?, upload_errors = ?, "
+                + "last_detail = ? WHERE id = ?", addressJson, trim(contactName, 80), trim(contactNumber, 20), trim(listCode, 2), carrierUpdated, uploadErrors, Instant.now(), id);
+    }
+
+    public void setIpndLocId(long id, String locId, String source, Long userId) {
+        VoiceDb.update("UPDATE cloud.voice_ipnd_location SET loc_id = ?, loc_source = ?, loc_matched_at = ?, loc_matched_by = ?, match_state = NULL, match_json = NULL WHERE id = ?",
+                locId, locId == null ? null : source, locId == null ? null : Instant.now(), locId == null ? null : userId, id);
+    }
+
+    public void setIpndMatch(long id, String state, String json) {
+        VoiceDb.update("UPDATE cloud.voice_ipnd_location SET match_state = ?, match_json = ? WHERE id = ?", state, json, id);
+    }
+
+    public void removeIpnd(long id) {
+        VoiceDb.update("UPDATE cloud.voice_ipnd_location SET removed = ? WHERE id = ?", Instant.now(), id);
+    }
+
+    public List<DidRow> didsAtIpnd(String carrierId) {
+        List<DidRow> out = new ArrayList<>();
+        for (Row r : VoiceDb.query("SELECT * FROM cloud.voice_did WHERE ipnd_location_id = ? AND removed IS NULL ORDER BY number", carrierId)) {
+            out.add(did(r));
+        }
+        return out;
+    }
+
+    /** Geographic numbers (not 13/1300/1800, which need no IPND address) with no emergency location. */
+    public List<DidRow> didsWithoutIpnd() {
+        List<DidRow> out = new ArrayList<>();
+        for (Row r : VoiceDb.query("SELECT * FROM cloud.voice_did WHERE (ipnd_location_id IS NULL OR ipnd_location_id = '') AND removed IS NULL "
+                + "AND (kind IS NULL OR kind NOT IN ('13','1300','1800')) ORDER BY number")) {
+            out.add(did(r));
+        }
+        return out;
     }
 
     public boolean missIpnd(long id) {

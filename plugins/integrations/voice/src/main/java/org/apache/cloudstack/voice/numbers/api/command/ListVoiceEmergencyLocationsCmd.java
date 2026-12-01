@@ -32,11 +32,20 @@ public class ListVoiceEmergencyLocationsCmd extends VoiceListCmd {
     @Inject
     private VoiceNumbersService service;
 
+    @Parameter(name = "id", type = CommandType.STRING, required = false, description = "Only this location")
+    private String id;
+
     @Parameter(name = "domainid", type = CommandType.STRING, required = false, description = "Only this domain's locations")
     private String domainId;
 
+    @Parameter(name = "unmatched", type = CommandType.BOOLEAN, required = false, description = "Only locations without a LocID")
+    private Boolean unmatched;
+
+    @Parameter(name = "unused", type = CommandType.BOOLEAN, required = false, description = "Only locations no number uses")
+    private Boolean unused;
+
     @Override
     public void execute() {
-        respond(service.listEmergencyLocations(domainId));
+        respond(service.listEmergencyLocations(id, domainId, unmatched, unused));
     }
 }

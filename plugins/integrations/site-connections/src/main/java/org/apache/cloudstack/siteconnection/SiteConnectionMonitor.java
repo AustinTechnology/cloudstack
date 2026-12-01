@@ -125,9 +125,8 @@ public class SiteConnectionMonitor {
             store.addSamples(e.getKey(), now, sample);
         }
 
-        // 2. carrier session, outages, usage; then state. Outage and usage reads share a per-pass budget so a first pass
-        // (or a restart) does not burst the carrier API; session checks always run.
-        int budget = mgr.carrierCallsPerPass();
+        // 2. carrier session, outages, usage; then state. Every carrier call takes a slot from the provider's per-minute budget, which
+        // address lookups (Voice emergency locations) share and take first; what does not fit waits for the next pass.
         List<SiteConnectionVO> ordered = new ArrayList<>(conns);
         ordered.sort(java.util.Comparator.comparing((SiteConnectionVO c) -> {
             State s = states.get(c.getId());
@@ -146,9 +145,9 @@ public class SiteConnectionMonitor {
             } else if (active) {
                 long every = (st.preferPing && Boolean.TRUE.equals(st.pingOk) ? mgr.sessionIntervalPreferPingSeconds() : mgr.sessionIntervalSeconds()) * 1000L;
                 boolean suspicious = st.pingFailures > 0 && (st.lastSessionCheck == null || now.getTime() - st.lastSessionCheck.getTime() > 60_000);
-                if (budget > 0 && every > 0 && (st.lastSessionCheck == null || now.getTime() - st.lastSessionCheck.getTime() >= every - 5000 || suspicious)) {
+                if (every > 0 && (st.lastSessionCheck == null || now.getTime() - st.lastSessionCheck.getTime() >= every - 5000 || suspicious)
+                        && mgr.tryCarrierCall(p.getId(), false)) {
                     try {
-                        budget--;
                         Boolean up = d.checkSession(p, c);
                         st.lastSessionCheck = now;
                         if (up != null) {
@@ -162,9 +161,9 @@ public class SiteConnectionMonitor {
                     }
                 }
             }
-            if (budget > 0 && (st.lastOutageCheck == null || now.getTime() - st.lastOutageCheck.getTime() >= mgr.outageIntervalSeconds() * 1000L)) {
+            if ((st.lastOutageCheck == null || now.getTime() - st.lastOutageCheck.getTime() >= mgr.outageIntervalSeconds() * 1000L)
+                    && mgr.tryCarrierCall(p.getId(), false)) {
                 try {
-                    budget--;
                     syncOutages(c, d.listOutages(p, c), now);
                     st.lastOutageCheck = now;
                     List<Maintenance> fresh = new ArrayList<>();
@@ -176,9 +175,8 @@ public class SiteConnectionMonitor {
                     LOG.debug("Outage check of {} failed: {}", c, ex.getMessage());
                 }
             }
-            if (budget > 0 && (st.lastUsageCheck == null || now.getTime() - st.lastUsageCheck.getTime() >= 6 * 3600_000L)) {
+            if ((st.lastUsageCheck == null || now.getTime() - st.lastUsageCheck.getTime() >= 6 * 3600_000L) && mgr.tryCarrierCall(p.getId(), false)) {
                 try {
-                    budget--;
                     syncUsage(c, d, p, now);
                     st.lastUsageCheck = now;
                 } catch (RuntimeException ex) {

@@ -33,6 +33,8 @@
     <bean id="voiceNumbersOps" class="org.apache.cloudstack.voice.numbers.NumbersOps" />
     <bean id="voiceNumbersRouting" class="org.apache.cloudstack.voice.numbers.NumbersRouting" />
     <bean id="voiceNumbersSync" class="org.apache.cloudstack.voice.numbers.NumbersSync" />
+    <!-- Emergency (IPND) locations (DESIGN 21); its LocID search uses Site Connections' core-context AddressLookupRegistry when present. -->
+    <bean id="voiceNumbersIpnd" class="org.apache.cloudstack.voice.numbers.NumbersIpnd" />
     <bean id="voiceTrunkService" class="org.apache.cloudstack.voice.numbers.VoiceTrunkServiceImpl" />
     <bean id="voiceNumberService" class="org.apache.cloudstack.voice.numbers.VoiceNumberServiceImpl" />
     <bean id="voiceNumbersOwnerResolver" class="org.apache.cloudstack.voice.numbers.NumbersOwnerResolver" />

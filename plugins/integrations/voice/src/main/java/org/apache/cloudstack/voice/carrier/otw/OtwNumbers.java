@@ -33,6 +33,9 @@ import org.apache.cloudstack.voice.carrier.CarrierCallFlow;
 import org.apache.cloudstack.voice.carrier.CarrierDialplan;
 import org.apache.cloudstack.voice.carrier.CarrierDid;
 import org.apache.cloudstack.voice.carrier.CarrierDidDetail;
+import org.apache.cloudstack.voice.carrier.CarrierIpndCreate;
+import org.apache.cloudstack.voice.carrier.CarrierIpndCreated;
+import org.apache.cloudstack.voice.carrier.CarrierIpndDetail;
 import org.apache.cloudstack.voice.carrier.CarrierIpndLocation;
 import org.apache.cloudstack.voice.carrier.CarrierNumbers;
 import org.apache.cloudstack.voice.carrier.CarrierTrunk;
@@ -621,10 +624,14 @@ public class OtwNumbers implements CarrierNumbers {
 
     @Override
     public List<CarrierIpndLocation> listIpndLocations() {
+        return listIpnd(listPrio);
+    }
+
+    private List<CarrierIpndLocation> listIpnd(CallPriority prio) {
         List<CarrierIpndLocation> out = new ArrayList<>();
         int start = 0;
         while (true) {
-            JsonNode json = session.getJson(IPND_LIST, OtwDataTables.simple(start, IPND_PAGE, ""), listPrio);
+            JsonNode json = session.getJson(IPND_LIST, OtwDataTables.simple(start, IPND_PAGE, ""), prio);
             List<CarrierIpndLocation> page = parseIpnd(json);
             out.addAll(page);
             int total = json.path("count").asInt(out.size());
@@ -651,6 +658,277 @@ public class OtwNumbers implements CarrierNumbers {
             }
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- IPND detail, create, assign, delete (DESIGN 21.3)
+
+    static final String IPND_STEP1 = "/voice/ipnd/add/step1";
+    private static final Pattern IPND_LOCATION_PATH = Pattern.compile("/voice/ipnd/location/(\\d+)");
+    /** Lab diagnostic only: when this directory exists, each create-wizard page is written there with its CSRF tokens removed (Q26 fixtures). */
+    static final java.nio.file.Path CAPTURE_DIR = java.nio.file.Paths.get("/var/log/cloudstack/management/voice-capture");
+    private static final Pattern HEX40 = Pattern.compile("\\b[0-9a-fA-F]{40}\\b");
+    private static final Pattern CSRF_VALUE = Pattern.compile("(csrf_token[\"']?\\s*(?:value=|:\\s*)[\"'])[0-9a-fA-F]+");
+
+    @Override
+    public CarrierIpndDetail ipndDetail(String carrierId) {
+        return parseIpndDetail(carrierId, session.getJson("/voice/ipnd/location/" + carrierId + "/json", null, readPrio));
+    }
+
+    static CarrierIpndDetail parseIpndDetail(String carrierId, JsonNode j) {
+        JsonNode r = j.isArray() && j.size() > 0 ? j.get(0) : (j.has("data") && j.get("data").isObject() ? j.get("data") : j);
+        CarrierIpndDetail d = new CarrierIpndDetail();
+        d.carrierId = carrierId;
+        d.name = firstText(r, "location", "ipnd_location_name");
+        d.contactName = join(firstText(r, "customer_contact_name_1"), firstText(r, "customer_contact_name_2"));
+        d.contactNumber = firstText(r, "customer_contact_nr");
+        d.listCode = firstText(r, "list_code");
+        d.usageCode = firstText(r, "usage_code");
+        d.updated = firstText(r, "update_date");
+        Iterator<Map.Entry<String, JsonNode>> it = r.fields();
+        while (it.hasNext()) {
+            Map.Entry<String, JsonNode> e = it.next();
+            String k = e.getKey();
+            if (!k.startsWith("service_") || "service_address".equals(k)) {
+                continue;
+            }
+            String v = e.getValue() == null || e.getValue().isNull() ? "" : e.getValue().asText().trim();
+            String twin = firstText(r, "directory_" + k.substring("service_".length()));
+            if (!v.equals(twin == null ? "" : twin.trim())) {
+                d.directoryDiffers = true;
+            }
+            if (!v.isEmpty()) {
+                d.service.put(k.substring("service_".length()), v);
+            }
+        }
+        return d;
+    }
+
+    private static String join(String a, String b) {
+        String x = a == null ? "" : a.trim();
+        String y = b == null ? "" : b.trim();
+        String s = (x + " " + y).trim();
+        return s.isEmpty() ? null : s;
+    }
+
+    @Override
+    public List<String> ipndNumbers(String carrierId) {
+        List<String[]> q = OtwDataTables.simple(0, 1000, "");
+        q.add(new String[] {"ipnd_id", carrierId});
+        List<String> out = new ArrayList<>();
+        for (CarrierDid d : parseDidList(session.getJson("/voice/ipnd/json_indials_using_emergency_location", q, readPrio))) {
+            out.add(d.number);
+        }
+        return out;
+    }
+
+    @Override
+    public List<String> ipndUploadErrors(String carrierId) {
+        List<String> out = new ArrayList<>();
+        JsonNode j = session.getJson("/voice/ipnd/json_ipnd_upload_errors/" + carrierId, null, readPrio);
+        JsonNode rows = j.isArray() ? j : j.path("results");
+        for (JsonNode r : rows) {
+            String t = r.isObject() ? firstText(r, "error", "message", "description", "error_description") : r.asText();
+            out.add(t == null ? r.toString() : t);
+        }
+        return out;
+    }
+
+    /** The step-1 form changes: the contact, then either the free-text address or the components (the mode checkboxes switched to match). */
+    public static Map<String, Object> step1Changes(CarrierIpndCreate c) {
+        Map<String, Object> ch = new LinkedHashMap<>();
+        ch.put("customer_contact_name_1", c.contactName1);
+        ch.put("customer_contact_name_2", nz(c.contactName2));
+        ch.put("finding_name_1", nz(c.findingName));
+        ch.put("contact_phone", c.contactPhone);
+        if (c.components()) {
+            ch.put("address-free-text--mode", null);
+            ch.put("address-overseas-mode", null);
+            ch.put("address-components-mode", "on");
+            ch.put("level_number", nz(c.levelNumber));
+            ch.put("flat_number", nz(c.flatNumber));
+            ch.put("number", nz(c.number));
+            ch.put("building_name", nz(c.buildingName));
+            ch.put("street", nz(c.street));
+            ch.put("street_suffix", nz(c.streetSuffix));
+            ch.put("street_type", nz(c.streetType));
+            ch.put("locality", nz(c.locality));
+            ch.put("postcode", nz(c.postcode));
+            ch.put("state", nz(c.state));
+        } else {
+            ch.put("address-free-text--mode", "on");
+            ch.put("address-components-mode", null);
+            ch.put("address-overseas-mode", null);
+            ch.put("raw_address", c.rawAddress.trim());
+        }
+        return ch;
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    /** Field names and types of a form, for the job trace (values are never listed). */
+    static String shape(OtwForms.Form f) {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (OtwForms.Field x : f.fields) {
+            if (!"csrf_token".equals(x.name)) {
+                seen.putIfAbsent(x.name, x.type);
+            }
+        }
+        StringBuilder sb = new StringBuilder(String.valueOf(f.action)).append(" {");
+        for (Map.Entry<String, String> e : seen.entrySet()) {
+            sb.append(e.getKey()).append(':').append(e.getValue()).append(' ');
+        }
+        return sb.toString().trim() + "}";
+    }
+
+    static String normaliseAddress(String s) {
+        return s == null ? "" : s.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", " ").replaceAll("\\bSTREET\\b", "ST").replaceAll("\\bROAD\\b", "RD")
+                .replaceAll("\\bPARADE\\b", "PDE").replaceAll("\\bLEVEL\\b", "L").replaceAll("\\bUNIT\\b", "U").trim();
+    }
+
+    /**
+     * The value to post for the step-2 address choice: the caller's explicit choice, an option already checked, the only option, or the option
+     * whose text equals the expected address. Anything else is refused with the candidates, so the user can pick one and run the create again.
+     */
+    static String chooseAddress(Map<String, String> options, String checked, CarrierIpndCreate c) {
+        if (c.addressChoice != null && options.containsKey(c.addressChoice)) {
+            return c.addressChoice;
+        }
+        if (checked != null) {
+            return checked;
+        }
+        if (options.size() == 1) {
+            return options.keySet().iterator().next();
+        }
+        String want = normaliseAddress(c.expectedAddress != null ? c.expectedAddress : c.rawAddress);
+        for (Map.Entry<String, String> e : options.entrySet()) {
+            if (!want.isEmpty() && normaliseAddress(e.getValue()).equals(want)) {
+                return e.getKey();
+            }
+        }
+        StringBuilder sb = new StringBuilder("OTW validated the address to more than one candidate; pick one and create again (otwaddress=<value>): ");
+        for (Map.Entry<String, String> e : options.entrySet()) {
+            sb.append('[').append(e.getKey()).append("] ").append(e.getValue()).append("; ");
+        }
+        throw new OtwException(options.isEmpty() ? "OTW offered no validated address for this input" : sb.toString().trim());
+    }
+
+    private static boolean nameField(String n) {
+        String l = n.toLowerCase(Locale.ROOT);
+        return l.contains("name") && !l.startsWith("customer_contact") && !l.startsWith("finding") && !l.equals("building_name") && !l.contains("override");
+    }
+
+    private void capture(String step, String page) {
+        try {
+            if (java.nio.file.Files.isDirectory(CAPTURE_DIR)) {
+                String clean = HEX40.matcher(CSRF_VALUE.matcher(page).replaceAll("$1REDACTED")).replaceAll("REDACTED");
+                java.nio.file.Files.write(CAPTURE_DIR.resolve("ipnd-" + System.currentTimeMillis() + "-" + step + ".html"), clean.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            // a diagnostic must never fail the write
+        }
+    }
+
+    private static void note(CarrierIpndCreate c, CarrierIpndCreated out, String line) {
+        out.trace.add(line);
+        if (c.onStep != null) {
+            c.onStep.accept(line);
+        }
+    }
+
+    @Override
+    public CarrierIpndCreated createIpnd(CarrierIpndCreate c) {
+        Set<String> before = new LinkedHashSet<>();
+        for (CarrierIpndLocation l : listIpnd(CallPriority.USER_WRITE)) {
+            before.add(l.carrierId);
+        }
+        CarrierIpndCreated out = new CarrierIpndCreated();
+        String page1 = session.page(IPND_STEP1, CallPriority.USER_WRITE);
+        OtwForms.Form f1 = OtwForms.find(page1, "/voice/ipnd/add/step2$");
+        note(c, out, "step 1 " + shape(f1) + (c.components() ? " (components)" : " (free text)"));
+        OtwSession.Submitted cur = session.post(f1, step1Changes(c), null, null, CallPriority.USER_WRITE);
+        capture("step2", cur.page);
+        for (int step = 2; step <= 4 && cur.finalPath != null && cur.finalPath.contains("/voice/ipnd/add"); step++) {
+            OtwForms.Form f = null;
+            for (OtwForms.Form x : OtwForms.parse(cur.page)) {
+                if (x.action != null && x.action.contains("/voice/ipnd/add") && "post".equals(x.method)) {
+                    f = x;
+                    break;
+                }
+            }
+            if (f != null && f.first("raw_address") != null && f.first("customer_contact_name_1") != null) {
+                List<String> notes = new ArrayList<>(cur.flash.warning);
+                notes.addAll(cur.flash.error);
+                throw new OtwException("OTW returned the first step again" + (notes.isEmpty() ? "" : ": " + String.join("; ", notes)) + "; nothing was created");
+            }
+            if (f == null) {
+                String why = OtwForms.pageError(cur.page);
+                throw new OtwException("OTW IPND wizard step " + step + " at " + cur.finalPath + " has no form" + (why == null ? "" : " (" + why + ")") + "; nothing was named");
+            }
+            note(c, out, "step " + step + " at " + cur.finalPath + " " + shape(f) + (cur.flash.warning.isEmpty() ? "" : " notes=" + cur.flash.warning));
+            Map<String, Object> ch = new LinkedHashMap<>();
+            Set<String> radios = new LinkedHashSet<>();
+            for (OtwForms.Field x : f.fields) {
+                if ("radio".equals(x.type)) {
+                    radios.add(x.name);
+                }
+            }
+            for (String r : radios) {
+                Map<String, String> labels = OtwForms.radioLabels(cur.page, r);
+                if (!r.toLowerCase(Locale.ROOT).contains("address") && f.first(r) == null) {
+                    throw new OtwException("OTW IPND wizard step " + step + " asks an unknown question (" + r + ": " + labels.values() + ")");
+                }
+                if (r.toLowerCase(Locale.ROOT).contains("address")) {
+                    String pick = chooseAddress(labels, f.first(r), c);
+                    ch.put(r, pick);
+                    out.confirmedAddress = labels.get(pick);
+                    note(c, out, "step " + step + " offered " + labels.size() + " address candidate(s); confirmed: " + labels.get(pick));
+                }
+            }
+            for (OtwForms.Field x : f.fields) {
+                if (("text".equals(x.type) || "textarea".equals(x.type)) && nameField(x.name) && (x.value == null || x.value.trim().isEmpty())) {
+                    ch.put(x.name, c.locationName);
+                }
+            }
+            cur = session.post(f, ch, null, null, CallPriority.USER_WRITE);
+            capture("step" + (step + 1), cur.page);
+        }
+        if (cur.finalPath != null && cur.finalPath.contains("/voice/ipnd/add")) {
+            throw new OtwException("OTW IPND wizard did not finish (still at " + cur.finalPath + ")");
+        }
+        note(c, out, "finished at " + cur.finalPath + (cur.flash.success.isEmpty() ? "" : " success=" + cur.flash.success));
+        Matcher m = cur.finalPath == null ? null : IPND_LOCATION_PATH.matcher(cur.finalPath);
+        String fromPath = m != null && m.find() ? m.group(1) : null;
+        for (CarrierIpndLocation l : listIpnd(CallPriority.USER_WRITE)) {
+            if (!before.contains(l.carrierId) && (fromPath == null || fromPath.equals(l.carrierId))) {
+                out.carrierId = l.carrierId;
+                out.name = l.name;
+                break;
+            }
+        }
+        if (out.carrierId == null) {
+            throw new OtwException("OTW accepted the new emergency location but it is not in the location list yet; run the ipnd sync and check the portal");
+        }
+        return out;
+    }
+
+    @Override
+    public void assignIpnd(String carrierId, List<String> numbers) {
+        Map<String, Object> ch = new LinkedHashMap<>();
+        ch.put("id", carrierId);
+        ch.put("assign-indial[]", numbers);
+        session.submit("/voice/ipnd/location/" + carrierId, "/voice/ipnd/assign_indials$", ch, null, null, null, CallPriority.USER_WRITE);
+    }
+
+    @Override
+    public void deleteIpnd(String carrierId) {
+        session.submit("/voice/ipnd/location/" + carrierId, "/voice/ipnd/delete_location/" + carrierId + "$", null, null, null, null, CallPriority.USER_WRITE);
+        for (CarrierIpndLocation l : listIpnd(CallPriority.USER_WRITE)) {
+            if (carrierId.equals(l.carrierId)) {
+                throw new OtwException("Emergency location " + carrierId + " is still present after the delete");
+            }
+        }
     }
 
     @Override

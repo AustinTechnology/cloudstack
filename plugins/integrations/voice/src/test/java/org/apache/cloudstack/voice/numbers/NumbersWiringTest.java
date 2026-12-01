@@ -43,9 +43,11 @@ import com.cloud.serializer.Param;
 public class NumbersWiringTest {
     private static final Set<String> READS = new HashSet<>(Arrays.asList("listVoiceTrunks", "listVoiceNumbers", "listVoiceDialplans", "listVoiceEmergencyLocations", "listVoiceCallFlows"));
     private static final Set<String> EDITS = new HashSet<>(Arrays.asList("updateVoiceTrunk", "rotateVoiceTrunkPassword", "revealVoiceTrunkPassword", "updateVoiceNumberRouting",
-            "updateVoiceNumber", "setVoiceNumberEmergencyLocation", "createVoiceDialplan", "updateVoiceDialplan", "deleteVoiceDialplan", "assignVoiceDialplanNumbers"));
+            "updateVoiceNumber", "setVoiceNumberEmergencyLocation", "createVoiceDialplan", "updateVoiceDialplan", "deleteVoiceDialplan", "assignVoiceDialplanNumbers",
+            "searchVoiceEmergencyAddress", "createVoiceEmergencyLocation", "replaceVoiceEmergencyLocation", "assignVoiceEmergencyLocationNumbers"));
     private static final Set<String> ADMIN = new HashSet<>(Arrays.asList("addVoiceTrunk", "deleteVoiceTrunk", "addVoiceTeamsDirectRouting", "updateVoiceTeamsChannels",
-            "cancelVoiceTeamsDirectRouting", "addVoiceTeamsOperatorConnect", "cancelVoiceNumber"));
+            "cancelVoiceTeamsDirectRouting", "addVoiceTeamsOperatorConnect", "cancelVoiceNumber", "deleteVoiceEmergencyLocation", "setVoiceEmergencyLocationLocId",
+            "matchVoiceEmergencyLocations"));
 
     private static GenericApplicationContext context() {
         GenericApplicationContext ctx = new GenericApplicationContext();
@@ -95,7 +97,7 @@ public class NumbersWiringTest {
         try {
             VoiceNumbersManagerImpl mgr = ctx.getBean(VoiceNumbersManagerImpl.class);
             List<Class<?>> cmds = mgr.getCommands();
-            assertEquals(22, cmds.size());
+            assertEquals(29, cmds.size());
             Set<String> core = new HashSet<>();
             for (Class<?> c : ctx.getBean(VoiceCoreManagerImpl.class).getCommands()) {
                 core.add(api(c).name());
@@ -119,7 +121,9 @@ public class NumbersWiringTest {
                     "listVoiceTrunks", "addVoiceTrunk", "updateVoiceTrunk", "rotateVoiceTrunkPassword", "revealVoiceTrunkPassword", "deleteVoiceTrunk", "addVoiceTeamsDirectRouting",
                     "updateVoiceTeamsChannels", "cancelVoiceTeamsDirectRouting", "addVoiceTeamsOperatorConnect", "listVoiceNumbers", "updateVoiceNumberRouting", "updateVoiceNumber",
                     "setVoiceNumberEmergencyLocation", "cancelVoiceNumber", "listVoiceDialplans", "createVoiceDialplan", "updateVoiceDialplan", "deleteVoiceDialplan",
-                    "assignVoiceDialplanNumbers", "listVoiceEmergencyLocations", "listVoiceCallFlows")), names);
+                    "assignVoiceDialplanNumbers", "listVoiceEmergencyLocations", "listVoiceCallFlows", "searchVoiceEmergencyAddress", "createVoiceEmergencyLocation",
+                    "replaceVoiceEmergencyLocation", "deleteVoiceEmergencyLocation", "setVoiceEmergencyLocationLocId", "assignVoiceEmergencyLocationNumbers",
+                    "matchVoiceEmergencyLocations")), names);
         } finally {
             ctx.close();
         }
@@ -160,10 +164,10 @@ public class NumbersWiringTest {
                 seen.add(k.key());
             }
             ConfigKey<?>[] mine = ctx.getBean(VoiceNumbersManagerImpl.class).getConfigKeys();
-            assertEquals(8, mine.length);
+            assertEquals(9, mine.length);
             for (ConfigKey<?> k : mine) {
                 assertTrue("duplicate key " + k.key(), seen.add(k.key()));
-                assertTrue(k.key().startsWith("voice.sync."));
+                assertTrue(k.key(), k.key().startsWith("voice.sync.") || k.key().equals("voice.ipnd.locid.provider"));
             }
             assertEquals("300", NumbersConfig.RegistrationsInterval.defaultValue());
             assertEquals("86400", NumbersConfig.DidRoutingInterval.defaultValue());
