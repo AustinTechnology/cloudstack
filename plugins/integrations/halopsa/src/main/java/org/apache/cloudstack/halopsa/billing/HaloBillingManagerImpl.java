@@ -278,10 +278,16 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
         return toResponse(skuRow(uuid));
     }
 
-    /** EXTERNAL and PRICED go together, and the SKU must name its meter: a typo would otherwise bill nothing and show nothing. */
-    private static void checkExternalPairing(Sku.Model m, Sku.Source src, String normalisedFilter) {
-        if ((m == Sku.Model.PRICED) != (src == Sku.Source.EXTERNAL)) {
+    /**
+     * PRICED needs EXTERNAL (the source supplies quantity and unit price); EXTERNAL takes PRICED or SUBSCRIPTION (a quantity-only meter: Halo keeps the price).
+     * The SKU must name its meter: a typo would otherwise bill nothing and show nothing.
+     */
+    static void checkExternalPairing(Sku.Model m, Sku.Source src, String normalisedFilter) {
+        if (m == Sku.Model.PRICED && src != Sku.Source.EXTERNAL) {
             throw new InvalidParameterValueException("model priced and source EXTERNAL go together: an external meter supplies quantity and unit price, usage-based sources do not");
+        }
+        if (src == Sku.Source.EXTERNAL && m != Sku.Model.PRICED && m != Sku.Model.SUBSCRIPTION) {
+            throw new InvalidParameterValueException("an EXTERNAL SKU is model priced (quantity and unit price from the source) or subscription (quantity only from the source)");
         }
         if (src == Sku.Source.EXTERNAL) {
             Sku probe = new Sku();
@@ -312,7 +318,7 @@ public class HaloBillingManagerImpl extends ManagerBase implements HaloBillingSe
             throw new InvalidParameterValueException("The Halo item cannot change while the SKU has open line claims: release them first");
         }
         if (filter != null && "EXTERNAL".equals(cur.str("source"))) {
-            checkExternalPairing(Sku.Model.PRICED, Sku.Source.EXTERNAL, normalise(filter));
+            checkExternalPairing(parseEnum(Sku.Model.class, cur.str("model"), "model"), Sku.Source.EXTERNAL, normalise(filter));
         }
         Instant to = validTo == null ? cur.instant("valid_to") : parseInstant(validTo, "validto");
         if (to != null && !to.isAfter(cur.instant("valid_from"))) {

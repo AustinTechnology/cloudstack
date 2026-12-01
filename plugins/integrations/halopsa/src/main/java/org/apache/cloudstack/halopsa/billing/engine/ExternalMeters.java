@@ -106,8 +106,10 @@ public final class ExternalMeters {
         for (BillingMeterSource src : sources) {
             List<Sku> mine = new ArrayList<>();
             Set<String> keys = new LinkedHashSet<>();
+            Map<String, MeterDef.Kind> kinds = new LinkedHashMap<>();
             for (MeterDef m : src.meters()) {
                 keys.add(m.meterKey());
+                kinds.put(m.meterKey(), m.kind());
             }
             for (Sku s : ext) {
                 if (keys.contains(s.getMeterKey())) {
@@ -116,7 +118,7 @@ public final class ExternalMeters {
                 }
             }
             if (!mine.isEmpty()) {
-                collectSource(out, bp, at, src, mine, claims, da, clientNames);
+                collectSource(out, bp, at, src, mine, kinds, claims, da, clientNames);
             }
         }
         for (Sku s : ext) {
@@ -132,7 +134,7 @@ public final class ExternalMeters {
         return out;
     }
 
-    private static void collectSource(Result out, BillingPeriod bp, Instant at, BillingMeterSource src, List<Sku> mine, List<Claim> claims, DomainAttribution da, Map<Long, String> names) {
+    private static void collectSource(Result out, BillingPeriod bp, Instant at, BillingMeterSource src, List<Sku> mine, Map<String, MeterDef.Kind> kinds, List<Claim> claims, DomainAttribution da, Map<Long, String> names) {
         Map<Long, Sku> skuById = new LinkedHashMap<>();
         for (Sku s : mine) {
             skuById.put(s.getId(), s);
@@ -215,8 +217,23 @@ public final class ExternalMeters {
                 if (!has && !claimed.contains(s.getId())) {
                     continue;
                 }
-                if (!reasons.isEmpty()) {
-                    out.quantities.add(ExternalQty.blocked(client, name, s, src.key(), snapshotKey, domains, new ArrayList<>(new LinkedHashSet<>(reasons))));
+                boolean quantityOnly = s.getModel() != Sku.Model.PRICED;
+                MeterDef.Kind kind = kinds.get(s.getMeterKey());
+                List<String> mine1 = new ArrayList<>(reasons);
+                if (quantityOnly != (kind == MeterDef.Kind.QUANTITY)) {
+                    mine1.add("meter " + s.getMeterKey() + " of source " + src.key() + " is " + kind + ": it needs an EXTERNAL SKU of model " + (kind == MeterDef.Kind.QUANTITY ? "subscription" : "priced"));
+                } else if (has && !quantityOnly) {
+                    for (Row r : rows) {
+                        if (r.unitPriceEx() == null) {
+                            mine1.add("source " + src.key() + " returned a row of PRICED meter " + s.getMeterKey() + " without a unit price");
+                            break;
+                        }
+                    }
+                }
+                if (!mine1.isEmpty()) {
+                    out.quantities.add(ExternalQty.blocked(client, name, s, src.key(), snapshotKey, domains, new ArrayList<>(new LinkedHashSet<>(mine1))));
+                } else if (quantityOnly) {
+                    out.quantities.add(ExternalQty.readyQuantity(client, name, s, src.key(), snapshotKey, domains, has ? sumQuantity(rows) : BigDecimal.ZERO));
                 } else if (!has) {
                     out.quantities.add(ExternalQty.ready(client, name, s, src.key(), snapshotKey, domains, BigDecimal.ZERO, BigDecimal.ZERO, "no charges this period"));
                 } else {
@@ -224,6 +241,15 @@ public final class ExternalMeters {
                 }
             }
         }
+    }
+
+    /** A QUANTITY meter's rows of one client, summed; prices and descriptions are ignored. */
+    static BigDecimal sumQuantity(List<Row> rows) {
+        BigDecimal qty = BigDecimal.ZERO;
+        for (Row r : rows) {
+            qty = qty.add(r.quantity());
+        }
+        return qty;
     }
 
     /**
