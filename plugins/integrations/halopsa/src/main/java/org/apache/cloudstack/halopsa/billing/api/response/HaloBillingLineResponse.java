@@ -88,6 +88,18 @@ public class HaloBillingLineResponse extends BaseResponse {
     @Param(description = "Unit price seen on the Halo line (display only)")
     private String unitPrice;
 
+    @SerializedName("proposedunitprice")
+    @Param(description = "PRICED lines: the unit price the source proposes (ex GST); the Halo line's price after apply")
+    private String proposedUnitPrice;
+
+    @SerializedName("description")
+    @Param(description = "PRICED lines: the description proposed for the Halo line")
+    private String description;
+
+    @SerializedName("source")
+    @Param(description = "PRICED lines: the external meter source")
+    private String source;
+
     @SerializedName("estimatedvalue")
     @Param(description = "Proposed quantity times the price seen (display only)")
     private String estimatedValue;
@@ -230,6 +242,30 @@ public class HaloBillingLineResponse extends BaseResponse {
 
     public void setDifference(String v) {
         this.difference = v;
+    }
+
+    public String getProposedUnitPrice() {
+        return proposedUnitPrice;
+    }
+
+    public void setProposedUnitPrice(String v) {
+        this.proposedUnitPrice = v;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String v) {
+        this.description = v;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String v) {
+        this.source = v;
     }
 
     public String getUnitPrice() {

@@ -98,6 +98,7 @@
         <module>integrations/site-connections</module>
         <module>integrations/halopsa</module>
         <module>integrations/hyperv-migration</module>
+        <module>integrations/voice</module>
         <module>integrations/veeam-control-service</module>
 
         <module>kms</module>

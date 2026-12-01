@@ -25,9 +25,10 @@ import java.util.Set;
 
 /** One row of {@code halo_sku_map}: a CloudStack meter mapped to a Halo catalogue item. */
 public class Sku {
-    public enum Model { SUBSCRIPTION, METERED }
+    /** PRICED: an external source supplies quantity and unit price (EXTERNAL source only). */
+    public enum Model { SUBSCRIPTION, METERED, PRICED }
 
-    public enum Source { VCPU, RAM_GB, VOLUME_GB, SPLA_VCPU, PUBLIC_IP, VPC, BACKUP_GB, VM_SNAPSHOT_GB, VOLUME_SNAPSHOT_GB, BANDWIDTH_GB, VM_COUNT }
+    public enum Source { VCPU, RAM_GB, VOLUME_GB, SPLA_VCPU, PUBLIC_IP, VPC, BACKUP_GB, VM_SNAPSHOT_GB, VOLUME_SNAPSHOT_GB, BANDWIDTH_GB, VM_COUNT, EXTERNAL }
 
     public enum Basis { ALLOCATED, RUNNING }
 
@@ -48,6 +49,7 @@ public class Sku {
     private Set<String> offeringUuids = new HashSet<>();
     private Set<String> hypervisors = new HashSet<>();
     private boolean excludeSourceNat;
+    private String meterKey;
 
     public long getId() {
         return id;
@@ -184,6 +186,21 @@ public class Sku {
     public Sku setExcludeSourceNat(boolean excludeSourceNat) {
         this.excludeSourceNat = excludeSourceNat;
         return this;
+    }
+
+    /** The external meter of an {@code EXTERNAL/PRICED} SKU (filter {@code {"meter":"voice.calls"}}), else {@code null}. */
+    public String getMeterKey() {
+        return meterKey;
+    }
+
+    public Sku setMeterKey(String meterKey) {
+        this.meterKey = meterKey;
+        return this;
+    }
+
+    /** True for SKUs whose quantity and price come from a {@code BillingMeterSource}, not from CloudStack usage. */
+    public boolean isExternal() {
+        return source == Source.EXTERNAL;
     }
 
     /** True when the SKU applies on the GMT usage day {@code day} (the window is evaluated at 00:00 GMT of the day). */

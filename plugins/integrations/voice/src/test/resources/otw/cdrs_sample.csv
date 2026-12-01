@@ -1,0 +1,13 @@
+Call ID,Date Time,Source,Destination,Duration,State,Direction,Rateplan,Price,InvoiceNumber,SipAuthUser,DivertReason
+cd9179fe-redacted,2026-11-27 08:30:19,********094,********550,7,ANSWERED,inbound,,0.00,,,
+pur9GgNM-redacted,2026-11-27 09:11:37,********550,********785,163,ANSWERED,outbound,Mobile,0.054,,58352,
+bdbf0c4f-redacted,2026-11-27 10:02:56,********727,********525,11,ANSWERED,inbound,,0.00,,,<sip:********483@216.239.32.1>;reason=deflection
+bd541764-redacted,2026-11-27 10:02:55,********273,*********273,74,ANSWERED,inbound,1800 Inbound (mob),0.028,,,
+569de37e-redacted,2026-11-27 10:21:32,********956,*********429,58,ANSWERED,inbound,1300 Inbound,0.022,,,
+51a7ea7e-redacted,2026-11-27 10:42:35,********243,********000,154,ANSWERED,outbound,National,0.04,,74629,
+lwVBd7Nb-redacted,2026-11-27 11:12:18,********525,*********134,77,ANSWERED,outbound,13/1300 Number,0.22,,56291,
+7b8b58ca-redacted,2026-11-27 11:34:09,********851,********200,0,UNANSWERED,inbound,,0.00,,,
+c816ef7f-redacted,2026-11-27 11:52:59,********243,********269,0,UNANSWERED,outbound,Mobile,0.00,,74629,
+a1772d11-redacted,2026-11-27 13:29:44,********298,********146,348,ANSWERED,outbound,Mobile,0.115,,,<sip:*********363@192.168.150.14:5060;networkdivert=true>
+a1752f23-redacted,2026-11-27 13:29:44,********298,*********363,348,ANSWERED,inbound,1300 Inbound,0.128,,,<sip:*********363@192.168.150.14:5060;networkdivert=true>
+251d3c0b-redacted,2026-11-27 16:27:39,********200,********000,0,UNANSWERED,outbound,National,0.00,,78401,

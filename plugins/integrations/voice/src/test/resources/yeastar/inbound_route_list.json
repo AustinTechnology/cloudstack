@@ -1,0 +1,32 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "total_number": 1,
+ "last_pos": 0,
+ "data": [
+  {
+   "id": 0,
+   "pos": 0,
+   "name": "<str>",
+   "default_destination": "<str>",
+   "current_destination": "<str>",
+   "time_condition": "<str>",
+   "default_desination_value": "<str>",
+   "current_desination_value": "<str>",
+   "timezone_id": 0,
+   "enb_holiday_dest_ignore": 0,
+   "enb_play_holiday_prompt_global": 0,
+   "prefix_code": "",
+   "reset_code": "",
+   "holiday_code": "",
+   "office_code": "",
+   "timezone_options": {
+    "name": "<str>",
+    "utc_offset": "<str>",
+    "timezone_info": "<str>",
+    "value": "<str>",
+    "type": "global"
+   }
+  }
+ ]
+}

@@ -28,6 +28,8 @@ import org.apache.cloudstack.halopsa.billing.engine.PlannedLine.State;
 import org.apache.cloudstack.halopsa.billing.engine.RiSnapshot;
 import org.apache.cloudstack.halopsa.core.HaloDb;
 import org.apache.cloudstack.halopsa.core.HaloDb.Row;
+import org.apache.cloudstack.halopsa.spi.BillingMeterRegistry;
+import org.apache.cloudstack.halopsa.spi.BillingMeterSource;
 import org.apache.cloudstack.halopsa.spi.CallClass;
 import org.apache.cloudstack.halopsa.spi.Feature;
 import org.apache.cloudstack.halopsa.spi.HaloClient;
@@ -57,12 +59,14 @@ public class ApplyRunner {
     private final HaloWriter writer;
     private final HistoryService history;
     private final HaloMetrics metrics;
+    private final BillingMeterRegistry registry;
 
-    public ApplyRunner(HaloClient halo, HaloWriter writer, HistoryService history, HaloMetrics metrics) {
+    public ApplyRunner(HaloClient halo, HaloWriter writer, HistoryService history, HaloMetrics metrics, BillingMeterRegistry registry) {
         this.halo = halo;
         this.writer = writer;
         this.history = history;
         this.metrics = metrics;
+        this.registry = registry;
     }
 
     private JsonNode readInvoice(long id) {
@@ -77,7 +81,7 @@ public class ApplyRunner {
         Row run = BillingStore.run(runId);
         String uuid = run.str("uuid");
         Period period = Period.of(run.str("period"));
-        List<Row> open = HaloDb.query("SELECT * FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind IN ('quantity','metered') AND state IN ('planned','dry_run','unknown') "
+        List<Row> open = HaloDb.query("SELECT * FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind IN ('quantity','metered','priced') AND state IN ('planned','dry_run','unknown') "
                 + "ORDER BY halo_recurring_invoice_id, id", runId);
         Map<Long, RiSnapshot> invoices = new LinkedHashMap<>();
         try {
@@ -95,8 +99,9 @@ public class ApplyRunner {
             history.record("BillingRun", uuid, Feature.BILLING, "Billing", "Dry-run apply recorded " + open.size() + " writes in the outbox; nothing was sent to Halo", userId, null);
             return "approved";
         }
-        long unresolved = HaloDb.queryOne("SELECT COUNT(*) AS n FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind IN ('quantity','metered') "
-                + "AND state IN ('planned','conflict','late','rejected','unknown','dry_run')", runId).lng("n", 0);
+        freezeExternal(runId, uuid, mode);
+        long unresolved = HaloDb.queryOne("SELECT COUNT(*) AS n FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind IN ('quantity','metered','priced') "
+                + "AND state IN ('planned','conflict','late','rejected','unknown','dry_run','blocked')", runId).lng("n", 0);
         String end = unresolved == 0 ? "applied" : "partially_applied";
         HaloDb.update("UPDATE cloud.halo_billing_run SET state = ?, applied_by = ?, applied = ?, error = NULL WHERE id = ?", end, userId, Instant.now(), runId);
         history.record("BillingRun", uuid, Feature.BILLING, "Billing", "Apply finished: " + end + (unresolved > 0 ? ", " + unresolved + " lines need attention" : ""), userId, null);
@@ -121,6 +126,10 @@ public class ApplyRunner {
         RiSnapshot.Line cur = snap == null ? null : snap.line(haloLine);
         if (cur == null) {
             setLine(lineRow, State.REJECTED, null, "the line is no longer on the recurring invoice");
+            return;
+        }
+        if ("priced".equals(l.str("line_kind"))) {
+            applyPriced(l, run, mode, userId, descriptionField, snap, cur);
             return;
         }
         if (cur.getQty().compareTo(atPreview) != 0) {
@@ -159,6 +168,164 @@ public class ApplyRunner {
         setLine(lineRow, s, r.getOutboxId() == 0 ? null : r.getOutboxId(), r.getMessage());
         if (s == State.APPLIED) {
             HaloDb.update("UPDATE cloud.halo_billing_line SET last_written_qty = proposed_qty WHERE id = ?", lineRow);
+        }
+    }
+
+    /** A PRICED line: quantity, unit price and description are written together and all three are read back. */
+    private void applyPriced(Row l, Row run, Mode mode, Long userId, String descriptionField, RiSnapshot snap, RiSnapshot.Line cur) {
+        long lineRow = l.lng("id", 0);
+        long ri = l.lng("halo_recurring_invoice_id", 0);
+        long haloLine = l.lng("halo_line_id", 0);
+        BigDecimal qtyAtPreview = (BigDecimal) l.get("halo_qty_at_preview");
+        BigDecimal priceAtPreview = (BigDecimal) l.get("unit_price_seen");
+        if (cur.getQty().compareTo(qtyAtPreview) != 0 || cur.getUnitPrice().compareTo(priceAtPreview) != 0) {
+            setLine(lineRow, State.CONFLICT, null, "Halo is now at quantity " + plain(cur.getQty()) + ", unit price " + plain(cur.getUnitPrice()) + ", not the " + plain(qtyAtPreview) + " at "
+                    + plain(priceAtPreview) + " seen at preview: edited in Halo, not overwritten");
+            return;
+        }
+        String why = liveRefusal(l.str("source_key"), mode);
+        if (why != null) {
+            setLine(lineRow, State.REJECTED, null, why);
+            return;
+        }
+        BigDecimal qty = (BigDecimal) l.get("proposed_qty");
+        BigDecimal price = (BigDecimal) l.get("proposed_price");
+        String desc = l.str("proposed_description");
+        HaloWriteIntent intent = pricedIntent(ri, haloLine, run.str("uuid"), qty, price, descriptionField, desc, cur, id -> readInvoice(id), userId);
+        HaloWriteResult r = writer.submit(intent);
+        State s = stateOf(r.getState());
+        setLine(lineRow, s, r.getOutboxId() == 0 ? null : r.getOutboxId(), r.getMessage());
+        if (s == State.APPLIED) {
+            HaloDb.update("UPDATE cloud.halo_billing_line SET last_written_qty = proposed_qty, last_written_price = proposed_price WHERE id = ?", lineRow);
+        }
+    }
+
+    /** Why a LIVE write of this source's line is refused, or {@code null}. Dry-run never refuses: it only records. */
+    String liveRefusal(String sourceKey, Mode mode) {
+        if (mode != Mode.LIVE) {
+            return null;
+        }
+        BillingMeterSource src = sourceOf(registry, sourceKey);
+        if (src == null) {
+            return "the source " + sourceKey + " is not registered: its lines are not written";
+        }
+        return src.liveAllowed() ? null : "the source " + sourceKey + " does not allow live billing yet (liveAllowed is false): its lines are not written";
+    }
+
+    static BillingMeterSource sourceOf(BillingMeterRegistry registry, String key) {
+        if (registry == null || key == null) {
+            return null;
+        }
+        for (BillingMeterSource s : registry.sources()) {
+            if (key.equals(s.key())) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    /** The Halo write of a PRICED line, with the pre-write read and the read-back of quantity, price and (when its field is configured and readable) description. */
+    static HaloWriteIntent pricedIntent(long ri, long haloLine, String runUuid, BigDecimal qty, BigDecimal price, String descriptionField, String description, RiSnapshot.Line before,
+            java.util.function.LongFunction<JsonNode> readInvoice, Long userId) {
+        String payload = BillingStore.linePayload(ri, haloLine, qty, price, descriptionField, description);
+        final String field = descriptionField == null || descriptionField.isEmpty() || description == null ? null : descriptionField;
+        return new HaloWriteIntent(Feature.BILLING, "RI_LINE_PRICED", "riline:" + haloLine + ":" + runUuid, "POST", "RecurringInvoice", payload, new Reconciler() {
+            @Override
+            public Before before(HaloClient c) {
+                if (before.getQty().compareTo(qty) == 0 && before.getUnitPrice().compareTo(price) == 0) {
+                    return new Before(Before.Action.NO_CHANGE, "quantity is already " + plain(qty) + " and unit price " + plain(price), null);
+                }
+                return new Before(Before.Action.UPDATE, "would change quantity " + plain(before.getQty()) + " to " + plain(qty) + " and unit price " + plain(before.getUnitPrice()) + " to " + plain(price), null);
+            }
+
+            @Override
+            public After after(HaloClient c, JsonNode response) {
+                JsonNode n = readInvoice.apply(ri);
+                RiSnapshot.Line now = n == null ? null : RiSnapshot.parse(n).line(haloLine);
+                if (now == null) {
+                    return new After(false, "the line cannot be read back", null);
+                }
+                if (now.getQty().compareTo(qty) != 0) {
+                    return new After(false, "read back quantity " + plain(now.getQty()) + ", expected " + plain(qty), null);
+                }
+                if (now.getUnitPrice().compareTo(price) != 0) {
+                    return new After(false, "read back unit price " + plain(now.getUnitPrice()) + ", expected " + plain(price), null);
+                }
+                String got = field == null ? null : now.text(field);
+                if (got != null && !got.equals(description)) {
+                    return new After(false, "read back description '" + got + "', expected '" + description + "'", null);
+                }
+                return new After(true, "", ri);
+            }
+        }, "RecurringInvoice", ri).byUser(userId);
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+
+    /** One client's lines of one source in one snapshot, as stored on the run. */
+    static final class ExternalGroup {
+        final long clientId;
+        final String sourceKey;
+        final String snapshotKey;
+        final java.util.Set<Long> domainIds = new java.util.TreeSet<>();
+        final List<Long> lineRows = new java.util.ArrayList<>();
+        boolean allVerified = true;
+
+        ExternalGroup(long clientId, String sourceKey, String snapshotKey) {
+            this.clientId = clientId;
+            this.sourceKey = sourceKey;
+            this.snapshotKey = snapshotKey;
+        }
+    }
+
+    /** What went wrong for the groups whose callback failed: group to reason. */
+    static Map<ExternalGroup, String> callApplied(java.util.Collection<ExternalGroup> groups, Mode mode, BillingMeterRegistry registry, String runUuid) {
+        Map<ExternalGroup, String> failed = new LinkedHashMap<>();
+        if (mode != Mode.LIVE) {
+            return failed;
+        }
+        for (ExternalGroup g : groups) {
+            if (!g.allVerified || g.snapshotKey == null) {
+                continue;
+            }
+            BillingMeterSource src = sourceOf(registry, g.sourceKey);
+            if (src == null) {
+                failed.put(g, "the source " + g.sourceKey + " is not registered: its snapshot " + g.snapshotKey + " was not frozen");
+                continue;
+            }
+            try {
+                src.applied(g.snapshotKey, runUuid, g.domainIds);
+            } catch (RuntimeException e) {
+                failed.put(g, "the source " + g.sourceKey + " refused to freeze snapshot " + g.snapshotKey + " (" + e.getMessage() + "): the lines are written; build a new preview");
+            }
+        }
+        return failed;
+    }
+
+    /** After a live apply: for each client whose lines of a source all verified, tell the source which snapshot and domains were billed. */
+    private void freezeExternal(long runId, String runUuid, Mode mode) {
+        Map<String, ExternalGroup> groups = new LinkedHashMap<>();
+        for (Row r : HaloDb.query("SELECT id, halo_client_id, source_key, snapshot_key, domain_ids, state FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind = 'priced' AND source_key IS NOT NULL ORDER BY id", runId)) {
+            ExternalGroup g = groups.computeIfAbsent(r.lng("halo_client_id", 0) + "|" + r.str("source_key") + "|" + r.str("snapshot_key"),
+                    k -> new ExternalGroup(r.lng("halo_client_id", 0), r.str("source_key"), r.str("snapshot_key")));
+            g.lineRows.add(r.lng("id", 0));
+            String ids = r.str("domain_ids");
+            if (ids != null) {
+                for (String d : ids.split(",")) {
+                    g.domainIds.add(Long.parseLong(d.trim()));
+                }
+            }
+            String st = r.str("state");
+            if (!"applied".equals(st) && !"no_change".equals(st)) {
+                g.allVerified = false;
+            }
+        }
+        for (Map.Entry<ExternalGroup, String> f : callApplied(groups.values(), mode, registry, runUuid).entrySet()) {
+            for (long line : f.getKey().lineRows) {
+                setLine(line, State.CONFLICT, null, f.getValue());
+            }
         }
     }
 

@@ -1,0 +1,5 @@
+<html><body><table id="trunks"></table>
+<script>
+var netsip_account = '10624';
+$('#trunks').DataTable({ ajax: { url: '/voice/sip_trunks/filter_json_trunks', data: { csrf_token: 'deadbeef0102' } } });
+</script></body></html>

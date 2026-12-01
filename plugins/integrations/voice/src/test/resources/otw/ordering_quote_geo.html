@@ -1,0 +1,14 @@
+<html><body>
+<h1>Order Indials</h1>
+<div class="alert alert-warning">Prices shown include GST.</div>
+<p>Suburb: PERTH WA 6000</p>
+<p>Price per month: <strong>$2.20</strong></p>
+<form action="/voice/ordering/indial_confirm" method="post">
+<input type="hidden" name="csrf_token" value="cafe0001">
+<input type="hidden" name="szu" value="PERTH-1">
+<input type="hidden" name="suburb" value="PERTH WA 6000">
+<input type="hidden" name="ipnd_location" value="101897">
+<input type="hidden" name="range_size" value="10">
+<button type="submit">Confirm order</button>
+</form>
+</body></html>

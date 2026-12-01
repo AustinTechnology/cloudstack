@@ -1,0 +1,13 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "data": {
+  "id": 8,
+  "mac": "805EC0AABBCC",
+  "vendor": "Yealink",
+  "model": "SIP-T46U",
+  "provisioning_method": "rps",
+  "rps_pin": "123456",
+  "extension_list": []
+ }
+}

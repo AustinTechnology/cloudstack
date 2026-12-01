@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS `cloud`.`halo_sku_map` (
   `uuid` varchar(40) NOT NULL,
   `name` varchar(255) NOT NULL,
   `halo_item_id` bigint NOT NULL,
-  `model` enum('subscription','metered') NOT NULL,
-  `source` enum('VCPU','RAM_GB','VOLUME_GB','SPLA_VCPU','PUBLIC_IP','VPC','BACKUP_GB','VM_SNAPSHOT_GB','VOLUME_SNAPSHOT_GB','BANDWIDTH_GB','VM_COUNT') NOT NULL,
+  `model` enum('subscription','metered','priced') NOT NULL,
+  `source` enum('VCPU','RAM_GB','VOLUME_GB','SPLA_VCPU','PUBLIC_IP','VPC','BACKUP_GB','VM_SNAPSHOT_GB','VOLUME_SNAPSHOT_GB','BANDWIDTH_GB','VM_COUNT','EXTERNAL') NOT NULL,
   `filter_json` varchar(2000) DEFAULT NULL,
   `basis` enum('allocated','running') NOT NULL DEFAULT 'allocated',
   `min_per_vm` decimal(10,2) DEFAULT NULL,
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS `cloud`.`halo_billing_line` (
   `halo_line_id` bigint DEFAULT NULL,
   `halo_item_id` bigint NOT NULL,
   `sku_map_id` bigint unsigned NOT NULL,
-  `line_kind` enum('quantity','metered','adjustment','correction') NOT NULL,
+  `line_kind` enum('quantity','metered','priced','adjustment','correction') NOT NULL,
   `raw_qty` decimal(18,6) DEFAULT NULL,
   `halo_qty_at_preview` decimal(18,6) DEFAULT NULL,
   `last_written_qty` decimal(18,6) DEFAULT NULL,
@@ -123,12 +123,28 @@ CREATE TABLE IF NOT EXISTS `cloud`.`halo_billing_line` (
   `unit_price_seen` decimal(18,4) DEFAULT NULL,
   `item_decimals` int DEFAULT NULL,
   `ri_next_creation` datetime DEFAULT NULL,
-  `state` enum('planned','no_change','conflict','unclaimed','missing_line','excluded','late','dry_run','applied','rejected','unknown','manual') NOT NULL,
+  `state` enum('planned','no_change','conflict','unclaimed','missing_line','excluded','late','dry_run','applied','rejected','unknown','manual','blocked') NOT NULL,
   `outbox_id` bigint unsigned DEFAULT NULL,
   `correction_of_line_id` bigint unsigned DEFAULT NULL,
   `note` varchar(1000) DEFAULT NULL,
+  `proposed_price` decimal(18,4) DEFAULT NULL,
+  `last_written_price` decimal(18,4) DEFAULT NULL,
+  `proposed_description` varchar(1000) DEFAULT NULL,
+  `source_key` varchar(40) DEFAULT NULL,
+  `snapshot_key` varchar(100) DEFAULT NULL,
+  `domain_ids` varchar(1000) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_halo_bline_uuid` (`uuid`),
   KEY `idx_halo_bline_run` (`run_id`, `halo_client_id`),
   KEY `idx_halo_bline_claim` (`claim_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- External priced meters (section 19): the enums of tables created by an earlier release gain the new values.
+-- A MODIFY to the full definition is idempotent: applied again it changes nothing. The new halo_billing_line columns are added by BillingStore.ensureColumns.
+ALTER TABLE `cloud`.`halo_sku_map` MODIFY `model` enum('subscription','metered','priced') NOT NULL;
+
+ALTER TABLE `cloud`.`halo_sku_map` MODIFY `source` enum('VCPU','RAM_GB','VOLUME_GB','SPLA_VCPU','PUBLIC_IP','VPC','BACKUP_GB','VM_SNAPSHOT_GB','VOLUME_SNAPSHOT_GB','BANDWIDTH_GB','VM_COUNT','EXTERNAL') NOT NULL;
+
+ALTER TABLE `cloud`.`halo_billing_line` MODIFY `line_kind` enum('quantity','metered','priced','adjustment','correction') NOT NULL;
+
+ALTER TABLE `cloud`.`halo_billing_line` MODIFY `state` enum('planned','no_change','conflict','unclaimed','missing_line','excluded','late','dry_run','applied','rejected','unknown','manual','blocked') NOT NULL;
