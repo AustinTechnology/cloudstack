@@ -35,6 +35,12 @@ public abstract class VoiceListCmd extends BaseListCmd {
         setResponseObject(r);
     }
 
+    /** A page built by a service: name it after this command, or it is serialised under the key "null". */
+    protected void respondPage(ListResponse<?> page) {
+        page.setResponseName(getCommandName());
+        setResponseObject(page);
+    }
+
     @Override
     public long getEntityOwnerId() {
         return CallContext.current().getCallingAccount().getId();

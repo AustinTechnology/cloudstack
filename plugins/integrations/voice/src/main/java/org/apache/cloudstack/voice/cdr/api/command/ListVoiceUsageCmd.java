@@ -47,6 +47,6 @@ public class ListVoiceUsageCmd extends VoiceListCmd {
 
     @Override
     public void execute() {
-        setResponseObject(service.listUsage(domainId, startDate, endDate, Boolean.TRUE.equals(byTrunk), getStartIndex(), getPageSizeVal()));
+        respondPage(service.listUsage(domainId, startDate, endDate, Boolean.TRUE.equals(byTrunk), getStartIndex(), getPageSizeVal()));
     }
 }

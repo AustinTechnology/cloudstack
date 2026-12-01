@@ -41,6 +41,6 @@ public class ListVoiceBillingPreviewCmd extends VoiceListCmd {
 
     @Override
     public void execute() {
-        setResponseObject(service.listBillingPreview(domainId, period));
+        respondPage(service.listBillingPreview(domainId, period));
     }
 }

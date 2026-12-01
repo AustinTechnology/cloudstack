@@ -41,6 +41,6 @@ public class ListVoiceUnattributedCallsCmd extends VoiceListCmd {
 
     @Override
     public void execute() {
-        setResponseObject(service.listUnattributed(startDate, endDate, getStartIndex(), getPageSizeVal()));
+        respondPage(service.listUnattributed(startDate, endDate, getStartIndex(), getPageSizeVal()));
     }
 }

@@ -26,7 +26,7 @@ import org.apache.cloudstack.context.CallContext;
 import org.apache.cloudstack.voice.core.VoiceCoreService;
 import org.apache.cloudstack.voice.core.api.response.VoiceAssignmentResponse;
 
-@APICommand(name = "createVoiceAssignment", description = "Assigns a trunk, number, dialplan, call flow, emergency location or PBX to a domain from a date. It never overlaps an existing window.", responseObject = VoiceAssignmentResponse.class,
+@APICommand(name = "createVoiceAssignment", description = "Assigns a trunk, number, dialplan, call flow, emergency location or PBX to a domain from a date. It never overlaps an existing window; replace=true changes the domain.", responseObject = VoiceAssignmentResponse.class,
         requestHasSensitiveInfo = false, responseHasSensitiveInfo = false, since = "4.23.0",
         authorized = {RoleType.Admin})
 public class CreateVoiceAssignmentCmd extends BaseCmd {
@@ -52,9 +52,13 @@ public class CreateVoiceAssignmentCmd extends BaseCmd {
     @Parameter(name = "validfrom", type = CommandType.DATE, required = false, description = "Start (default now)")
     private Date validFrom;
 
+    @Parameter(name = "replace", type = CommandType.BOOLEAN, required = false,
+            description = "Change domain: end the subject's current assignment at validfrom and start this one (the old row is kept as history)")
+    private Boolean replace;
+
     @Override
     public void execute() {
-        VoiceAssignmentResponse r = service.createAssignment(subjectType, subjectKey, providerId, domainId, shared, validFrom);
+        VoiceAssignmentResponse r = service.createAssignment(subjectType, subjectKey, providerId, domainId, shared, validFrom, replace);
         r.setResponseName(getCommandName());
         setResponseObject(r);
     }

@@ -53,6 +53,6 @@ public class ListVoiceCdrsCmd extends VoiceListCmd {
 
     @Override
     public void execute() {
-        setResponseObject(service.listCdrs(domainId, startDate, endDate, getKeyword(), direction, category, trunk, getStartIndex(), getPageSizeVal()));
+        respondPage(service.listCdrs(domainId, startDate, endDate, getKeyword(), direction, category, trunk, getStartIndex(), getPageSizeVal()));
     }
 }

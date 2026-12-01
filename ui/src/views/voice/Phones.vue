@@ -74,6 +74,7 @@ import VoiceFrame from './components/VoiceFrame.vue'
 import LimitNotice from './components/LimitNotice.vue'
 import { dateTime, listOf } from './util'
 import { hasApi } from './access'
+import { assignAction, tenantColumn, UNASSIGNED } from './tenant'
 import { formatMac, macComplete, modelOptions, extensionOptions, extensionWarning, defaultMethod, methodOptions, defaultTemplate, USABLE_METHODS } from './phoneForm'
 
 // Deskphones (DESIGN 7.5, 18; D9): Yealink phones from every registered PSE's phone list. CloudStack calls only the PBX's phone API; the PBX registers
@@ -101,7 +102,7 @@ export default {
         { title: this.$t('label.voice.phones.model'), dataIndex: 'model', sorter: (a, b) => (a.model || '').localeCompare(b.model || '') },
         { title: this.$t('label.voice.phones.extension'), dataIndex: 'extension' },
         { title: this.$t('label.voice.phones.pbx'), dataIndex: 'pbxname' },
-        { title: this.$t('label.voice.phones.customer'), dataIndex: 'domainname' },
+        tenantColumn('domainname'),
         { title: this.$t('label.voice.phones.status'), dataIndex: 'regstatus' },
         { title: this.$t('label.voice.phones.firmware'), dataIndex: 'firmware' },
         { title: this.$t('label.voice.phones.last.seen'), dataIndex: 'lastseen', sorter: (a, b) => String(a.lastseen || '').localeCompare(String(b.lastseen || '')) }
@@ -216,7 +217,16 @@ export default {
             okText: this.$t('label.voice.phones.remove'),
             typed: r => r.mac
           })
-        }
+        },
+        assignAction({
+          subjectType: 'pbx',
+          noun: 'PBX',
+          keyOf: r => r.pbxid,
+          nameOf: r => r.pbxname || r.pbxid,
+          domainNameOf: r => r.domainname,
+          show: r => !!r.pbxid,
+          note: r => 'A deskphone belongs to the tenant of its PBX, so this changes PBX ' + (r.pbxname || r.pbxid) + ' and every phone on it.'
+        })
       ]
     }
   },
@@ -386,7 +396,7 @@ export default {
         [this.$t('label.voice.phones.mac'), r.mac],
         [this.$t('label.voice.phones.model'), r.model || '—'],
         [this.$t('label.voice.phones.pbx'), r.pbxname || this.$t('label.voice.phones.no.pbx')],
-        [this.$t('label.voice.phones.customer'), r.domainname || '—'],
+        ['Tenant', r.domainname || (r.pbxid ? UNASSIGNED : UNASSIGNED + ' (on no PBX)')],
         [this.$t('label.voice.phones.extension'), r.extension ? r.extension + (r.extensionname ? ' — ' + r.extensionname : '') : '—'],
         [this.$t('label.voice.phones.status'), this.statusText(r)],
         [this.$t('label.voice.phones.method'), r.provisioningmethod || '—'],

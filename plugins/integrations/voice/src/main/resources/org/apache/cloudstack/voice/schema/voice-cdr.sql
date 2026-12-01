@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS `cloud`.`voice_cdr` (
   `charge_ex` decimal(14,6) DEFAULT NULL,
   `plan_seconds` int NOT NULL DEFAULT 0,
   `rate_error` varchar(64) DEFAULT NULL,
-  `origin` enum('export','uninvoiced','invoice') NOT NULL,
+  `origin` enum('export','uninvoiced','invoice','billingrecon') NOT NULL,
   `invoice_number` varchar(32) DEFAULT NULL,
   `exception` varchar(32) DEFAULT NULL,
   `imported` datetime(3) NOT NULL,

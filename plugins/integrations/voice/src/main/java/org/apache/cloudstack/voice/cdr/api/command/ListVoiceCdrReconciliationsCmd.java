@@ -34,6 +34,6 @@ public class ListVoiceCdrReconciliationsCmd extends VoiceListCmd {
 
     @Override
     public void execute() {
-        setResponseObject(service.listReconciliations(getStartIndex(), getPageSizeVal()));
+        respondPage(service.listReconciliations(getStartIndex(), getPageSizeVal()));
     }
 }

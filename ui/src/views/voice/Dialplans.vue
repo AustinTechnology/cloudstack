@@ -33,6 +33,7 @@ under the License.
       :tabs="tabs"
       history-type="dialplan"
       jobs-type="dialplan"
+      domain-filter
       @refresh="load">
       <template #cell="{ column, record, text }">
         <a v-if="column.dataIndex === 'name'" @click.stop="open(record)">{{ text || record.carrierid }}</a>
@@ -135,6 +136,7 @@ import store from '@/store'
 import VoiceFrame from './components/VoiceFrame.vue'
 import DestinationEditor from './DestinationEditor.vue'
 import { hasApi } from './access'
+import { assignAction, isVoiceAdmin, tenantColumn, UNASSIGNED } from './tenant'
 import { listOf } from './util'
 import { DEST_PREFIX, DEST_TYPES } from './constants'
 
@@ -247,13 +249,15 @@ export default {
             okText: 'Delete dialplan',
             warning: (split(r.numbers).length ? split(r.numbers).length + ' number(s) route to this dialplan first; route them elsewhere before deleting it, or their calls fail. ' : '') + 'This cannot be undone.'
           })
-        }
+        },
+        assignAction({ subjectType: 'dialplan', noun: 'dialplan', keyOf: r => r.carrierid })
       ]
     }
   },
   computed: {
     userDomain () { return (store.getters.userInfo || {}).domainid },
-    showDomain () { return this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
+    // admins always see the owner (blank = Unassigned); a tenant sees it only when its rows span several domains
+    showDomain () { return isVoiceAdmin() || this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
     columns () {
       const cols = [
         { title: 'Name', dataIndex: 'name', sorter: (a, b) => String(a.name || '').localeCompare(String(b.name || '')) },
@@ -261,7 +265,7 @@ export default {
         { title: 'Numbers', dataIndex: 'numbers' },
         { title: 'Status', dataIndex: 'active' }
       ]
-      if (this.showDomain) cols.push({ title: 'Domain', dataIndex: 'domain', sorter: (a, b) => String(a.domain).localeCompare(String(b.domain)) })
+      if (this.showDomain) cols.push(tenantColumn('domain'))
       return cols
     },
     routeId () { return this.$route.params.id ? decodeURIComponent(this.$route.params.id) : '' },
@@ -404,7 +408,7 @@ export default {
         ['Numbers routed here', split(r.numbers).length],
         ['Carrier id', r.carrierid || '—']
       ]
-      if (this.showDomain) rows.push(['Domain', r.domain])
+      if (this.showDomain) rows.push(['Tenant', r.domain || UNASSIGNED])
       return rows
     }
   }

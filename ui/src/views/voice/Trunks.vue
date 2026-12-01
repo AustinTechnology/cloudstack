@@ -259,6 +259,7 @@ import store from '@/store'
 import VoiceFrame from './components/VoiceFrame.vue'
 import LimitNotice from './components/LimitNotice.vue'
 import { hasApi } from './access'
+import { assignAction, isVoiceAdmin, tenantColumn, UNASSIGNED } from './tenant'
 import { listOf, dateTime } from './util'
 
 const split = (s) => String(s || '').split(',').map(x => x.trim()).filter(Boolean)
@@ -419,13 +420,15 @@ export default {
             warning: (split(r.numbers).length ? split(r.numbers).length + ' number(s) still route to this trunk and will stop working. ' : '') + 'This cannot be undone.',
             typed: r.sipuser || r.carrierid
           })
-        }
+        },
+        assignAction({ subjectType: 'trunk', noun: 'trunk', keyOf: r => r.sipuser || r.carrierid })
       ]
     }
   },
   computed: {
     userDomain () { return (store.getters.userInfo || {}).domainid },
-    showDomain () { return this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
+    // admins always see the owner (blank = Unassigned); a tenant sees it only when its rows span several domains
+    showDomain () { return isVoiceAdmin() || this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
     columns () {
       const cols = [
         { title: 'Alias', dataIndex: 'alias', sorter: (a, b) => String(a.alias || '').localeCompare(String(b.alias || '')) },
@@ -438,7 +441,7 @@ export default {
         { title: 'Registration', dataIndex: 'regstate' },
         { title: 'State', dataIndex: 'state' }
       ]
-      if (this.showDomain) cols.push({ title: 'Domain', dataIndex: 'domain', sorter: (a, b) => String(a.domain).localeCompare(String(b.domain)) })
+      if (this.showDomain) cols.push(tenantColumn('domain'))
       return cols
     },
     routeId () { return this.$route.params.id ? decodeURIComponent(this.$route.params.id) : '' },
@@ -692,7 +695,7 @@ export default {
         ['Numbers on this trunk', split(r.numbers).length],
         ['Carrier id', r.carrierid || '—']
       )
-      if (this.showDomain) rows.push(['Domain', r.domain])
+      if (this.showDomain) rows.push(['Tenant', r.domain || UNASSIGNED])
       return rows
     }
   }
