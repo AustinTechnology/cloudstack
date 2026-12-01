@@ -303,12 +303,19 @@ public class CdrLogicTest {
     // ---------------------------------------------------------------- ingest planning (6.2 items 1 and 2)
 
     @Test
-    public void theExportWindowIsThreeDaysOrFromTheLastCoveredDateAfterAnOutage() {
+    public void theExportBackFillsUncoveredDatesOfTheLast55DaysOtherwiseThreeDays() {
         LocalDate today = LocalDate.of(2026, 12, 1);
-        assertEquals(LocalDate.of(2026, 11, 29), CdrIngest.exportFrom(today, null));
-        assertEquals(LocalDate.of(2026, 11, 29), CdrIngest.exportFrom(today, LocalDate.of(2026, 12, 1)));
-        assertEquals("catch up every missed date", LocalDate.of(2026, 11, 20), CdrIngest.exportFrom(today, LocalDate.of(2026, 11, 20)));
-        assertEquals("never further back than 55 days", LocalDate.of(2026, 10, 7), CdrIngest.exportFrom(today, LocalDate.of(2026, 9, 1)));
+        java.util.Set<LocalDate> covered = new java.util.HashSet<>();
+        assertEquals("a first run back-fills 55 days", LocalDate.of(2026, 10, 7), CdrIngest.exportFrom(today, covered));
+        for (LocalDate d = LocalDate.of(2026, 10, 7); !d.isAfter(today); d = d.plusDays(1)) {
+            covered.add(d);
+        }
+        assertEquals("all covered: the last three days", LocalDate.of(2026, 11, 29), CdrIngest.exportFrom(today, covered));
+        covered.remove(LocalDate.of(2026, 11, 20));
+        assertEquals("catch up a missed date", LocalDate.of(2026, 11, 20), CdrIngest.exportFrom(today, covered));
+        covered.add(LocalDate.of(2026, 11, 20));
+        covered.removeIf(d -> d.isBefore(LocalDate.of(2026, 11, 29)));
+        assertEquals("only the last three days covered (production before the fix)", LocalDate.of(2026, 10, 7), CdrIngest.exportFrom(today, covered));
     }
 
     @Test

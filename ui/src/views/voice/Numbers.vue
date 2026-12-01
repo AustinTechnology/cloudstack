@@ -24,7 +24,7 @@ under the License.
       :loading="loading"
       row-key="id"
       :columns="columns"
-      :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'domain']"
+      :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'ipndaddress', 'domain']"
       :filters="filters"
       :actions="actions"
       :handler="handler"
@@ -58,7 +58,12 @@ under the License.
         </template>
         <a-badge v-else-if="column.dataIndex === 'status'" :status="statusBadge(text)" :text="text" />
         <template v-else-if="column.dataIndex === 'firstdestination'"><destination-text :record="record" /></template>
-        <template v-else-if="column.dataIndex === 'ipndname'">{{ text || '—' }}</template>
+        <template v-else-if="column.dataIndex === 'ipndname'">
+          <a-tooltip v-if="record.ipndaddress" :title="text"><span>{{ record.ipndaddress }}</span></a-tooltip>
+          <template v-else-if="text">{{ text }}</template>
+          <span v-else-if="['13', '1300', '1800'].includes(record.kind)" class="sub">not required (inbound only)</span>
+          <template v-else>—</template>
+        </template>
         <template v-else>{{ text }}</template>
       </template>
 
@@ -127,6 +132,7 @@ import LimitNotice from './components/LimitNotice.vue'
 import DestinationEditor from './DestinationEditor.vue'
 import OrderWizard from './Order.vue'
 import { hasApi } from './access'
+import { assignAction, isVoiceAdmin, tenantColumn, UNASSIGNED } from './tenant'
 import { listOf, dateTime } from './util'
 
 import DestinationText, { destinationLabel } from './components/DestinationText.vue'
@@ -222,13 +228,15 @@ export default {
             warning: 'The number is released to the carrier and cannot be recovered. Calls to it stop working.',
             typed: r.number
           })
-        }
+        },
+        assignAction({ subjectType: 'did', noun: 'number', keyOf: r => r.number })
       ]
     }
   },
   computed: {
     userDomain () { return (store.getters.userInfo || {}).domainid },
-    showDomain () { return this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
+    // admins always see the owner (blank = Unassigned); a tenant sees it only when its rows span several domains
+    showDomain () { return isVoiceAdmin() || this.rows.some(r => r.domainid && r.domainid !== this.userDomain) },
     columns () {
       const cols = [
         { title: 'Number', dataIndex: 'number', sorter: (a, b) => String(a.number).localeCompare(String(b.number)) },
@@ -238,7 +246,7 @@ export default {
         { title: 'Emergency address', dataIndex: 'ipndname' },
         { title: 'Status', dataIndex: 'status' }
       ]
-      if (this.showDomain) cols.push({ title: 'Domain', dataIndex: 'domain', sorter: (a, b) => String(a.domain).localeCompare(String(b.domain)) })
+      if (this.showDomain) cols.push(tenantColumn('domain'))
       return cols
     },
     canOrder () { return hasApi('quoteVoiceNumbers') && hasApi('orderVoiceNumbers') },
@@ -360,7 +368,7 @@ export default {
         ['Emergency address', [r.ipndname, r.ipndaddress].filter(Boolean).join(' — ') || '—'],
         ['Rating trunk', r.ratingtrunk || '—']
       )
-      if (this.showDomain) rows.push(['Domain', r.domain])
+      if (this.showDomain) rows.push(['Tenant', r.domain || UNASSIGNED])
       return rows
     }
   }

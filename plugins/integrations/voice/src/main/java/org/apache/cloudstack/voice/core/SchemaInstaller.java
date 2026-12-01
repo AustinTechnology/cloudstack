@@ -59,6 +59,32 @@ public final class SchemaInstaller {
             apply(area, sql);
         }
         migratePbxAdminUsername();
+        migrateCdrOrigin();
+    }
+
+    /**
+     * voice_cdr.origin gains 'billingrecon': call history imported from the retired billing-recon database (older than OTW's ~58 days) is tagged
+     * apart from OTW's own sources. Appending an enum value is an in-place change; it runs only while the value is missing.
+     */
+    static void migrateCdrOrigin() {
+        try (TransactionLegacy txn = TransactionLegacy.open(TransactionLegacy.CLOUD_DB)) {
+            Connection conn = txn.getConnection();
+            String type = null;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'cloud' AND TABLE_NAME = 'voice_cdr' AND COLUMN_NAME = 'origin'");
+                    ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    type = rs.getString(1);
+                }
+            }
+            if (type != null && !type.contains("'billingrecon'")) {
+                try (Statement s = conn.createStatement()) {
+                    s.execute("ALTER TABLE `cloud`.`voice_cdr` MODIFY `origin` enum('export','uninvoiced','invoice','billingrecon') NOT NULL");
+                }
+            }
+        } catch (Exception e) {
+            throw new CloudRuntimeException("Cannot extend voice_cdr.origin: " + e.getMessage(), e);
+        }
     }
 
     /** D19: voice_pbx.admin_username. Voice-provisioned PBXs (a generated admin password is stored) were set up as "admin"; registered PBXs stay null. */

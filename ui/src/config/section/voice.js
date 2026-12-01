@@ -38,7 +38,7 @@ export default {
     { name: 'voicedialplans', title: 'label.voice.dialplans', icon: 'branches-outlined', permission: ['listVoiceDialplans'], component: page('Dialplans') },
     { name: 'voiceporting', title: 'label.voice.porting', icon: 'import-outlined', permission: ['listVoicePorts'], component: page('Porting') },
     { name: 'voiceusage', title: 'label.voice.usage', icon: 'bar-chart-outlined', permission: ['listVoiceUsage'], component: page('Usage') },
-    { name: 'voiceofferings', title: 'label.voice.offerings', icon: 'tag-outlined', permission: ['createVoiceOffering'], component: page('Offerings') },
+    { name: 'voiceofferings', title: 'label.voice.offerings', icon: 'tag-outlined', permission: ['listVoiceOfferings', 'createVoiceOffering'], component: page('Offerings') },
     { name: 'voicepbxs', title: 'label.voice.pbxs', icon: 'cloud-server-outlined', permission: ['listVoicePbxs'], component: page('Pbxs') },
     { name: 'voicephones', title: 'label.voice.phones', icon: 'mobile-outlined', permission: ['listVoicePhones'], component: page('Phones') },
     { name: 'voicesettings', title: 'label.voice.settings', icon: 'setting-outlined', permission: ['listVoiceProviders'], component: shallowRef(defineAsyncComponent(() => import('@/views/voice/Settings.vue'))) }

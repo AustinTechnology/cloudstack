@@ -107,7 +107,7 @@ export default {
         { title: this.$t('label.voice.core.detail'), dataIndex: 'note' }
       ],
       filters: [
-        { key: 'state', label: this.$t('label.voice.ordering.port.list'), options: ['active', 'inactive', 'completed'], test: (r, v) => r.liststate === v }
+        { key: 'state', label: this.$t('label.voice.ordering.port.list'), options: ['active', 'inactive', 'completed'], default: 'active', test: (r, v) => r.liststate === v }
       ],
       actions: [
         {

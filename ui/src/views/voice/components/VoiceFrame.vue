@@ -47,7 +47,7 @@ under the License.
         <span class="spacer" />
         <a-button v-for="a in listActions" :key="a.key" :type="a.primary ? 'primary' : 'default'" :disabled="!!(a.disabled && a.disabled())" @click="runAction(a, null)">
           <template #icon><component :is="a.icon || 'plus-outlined'" /></template>
-          {{ a.label }}
+          {{ labelOf(a, null) }}
         </a-button>
       </div>
       <a-table
@@ -61,8 +61,9 @@ under the License.
         :custom-row="r => ({ onClick: () => open(r), style: 'cursor: pointer' })"
         :scroll="{ x: 'max-content' }">
         <template #bodyCell="{ column, record: r, text }">
-          <slot name="cell" :column="column" :record="r" :text="text">
+          <slot name="cell" :column="column" :record="r" :text="column.tenant && !text ? unassigned : text">
             <a v-if="column.link" @click.stop="open(r)">{{ text }}</a>
+            <span v-else-if="column.tenant && !text" class="vf-unassigned">{{ unassigned }}</span>
             <template v-else>{{ text }}</template>
           </slot>
         </template>
@@ -83,10 +84,10 @@ under the License.
           <div class="vf-actions">
             <a-button v-for="a in detailActions" :key="a.key" :danger="!!a.danger" @click="runAction(a, record)">
               <template #icon><component :is="a.icon || 'edit-outlined'" /></template>
-              {{ a.label }}
+              {{ labelOf(a, record) }}
             </a-button>
             <a-tooltip v-if="hiddenActions.length" title="Hidden: not allowed for your role, or not switched on for this domain">
-              <a-tag><lock-outlined /> {{ $t('label.voice.core.not.available') }}: {{ hiddenActions.map(a => a.label).join(', ') }}</a-tag>
+              <a-tag><lock-outlined /> {{ $t('label.voice.core.not.available') }}: {{ hiddenActions.map(a => labelOf(a, record)).join(', ') }}</a-tag>
             </a-tooltip>
           </div>
         </div>
@@ -177,8 +178,12 @@ import ActionModal from './ActionModal.vue'
 import { canUse } from '../access'
 import { listOf, dateTime } from '../util'
 
+// the Domain filter's value for rows that no domain owns
+const NONE = '-'
+
 // The shared list/detail frame of every Voice page. It is presentational: the page passes `rows` (from its own list API) and a `handler`
-// that runs the action's API call and returns a Promise of { message, secret, navigate, back } (or throws). Actions are offered by API
+// that runs the action's API call and returns a Promise of { message, secret, navigate, back } (or throws); an action may carry its own `run(record,
+// values)` instead (the shared Assign-to-domain action). `label` may be a function of the record. A filter may set a `default` value. Actions are offered by API
 // (`api`) and, for the per-domain switches, by `perm(record)`; the server enforces both again. Revealed secrets live only in this component and
 // are cleared when the dialog closes: they never reach the Vuex store.
 export default {
@@ -210,7 +215,8 @@ export default {
     return {
       search: '',
       domainValue: '',
-      filterValues: Object.fromEntries(this.filters.map(f => [f.key, ''])),
+      filterValues: Object.fromEntries(this.filters.map(f => [f.key, f.default || ''])),
+      unassigned: 'Unassigned',
       tab: 'details',
       modalSpec: null,
       modalRecord: null,
@@ -262,12 +268,14 @@ export default {
       if (!this.domainFilter) return []
       const seen = new Map()
       this.rows.forEach(r => { if (r.domainid && !seen.has(r.domainid)) seen.set(r.domainid, r.domain || r.domainname || r.domainid) })
-      return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)))
+      const opts = [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => String(a.label).localeCompare(String(b.label)))
+      if (opts.length && this.rows.some(r => !r.domainid)) opts.push({ value: NONE, label: this.unassigned })
+      return opts
     },
     filteredRows () {
       const q = this.search.trim().toLowerCase()
       return this.rows.filter(r => {
-        if (this.domainValue && r.domainid !== this.domainValue) return false
+        if (this.domainValue === NONE ? !!r.domainid : (this.domainValue && r.domainid !== this.domainValue)) return false
         if (q && !this.searchFields.some(f => String(typeof f === 'function' ? f(r) : r[f] || '').toLowerCase().includes(q))) return false
         return this.filters.every(f => {
           const v = this.filterValues[f.key]
@@ -278,7 +286,7 @@ export default {
   },
   watch: {
     routeId () { this.tab = 'details' },
-    domainValue (d) { this.$emit('domain', d || '') },
+    domainValue (d) { this.$emit('domain', d && d !== NONE ? d : '') },
     record (r, old) {
       if (r && (!old || r[this.rowKey] !== old[this.rowKey])) {
         this.loadHistory()
@@ -301,6 +309,7 @@ export default {
     this.secret = null
   },
   methods: {
+    labelOf (a, record) { return typeof a.label === 'function' ? a.label(record) : a.label },
     jobColor (s) { return { Running: 'blue', Completed: 'green', Failed: 'red', TimedOut: 'orange' }[s] },
     fmtTime: dateTime,
     loadHistory () {
@@ -342,7 +351,7 @@ export default {
     async finish (a, record, values, fromModal) {
       this.busy = true
       try {
-        const res = (await this.handler(a.key, record, values)) || {}
+        const res = (await (a.run ? a.run(record, values) : this.handler(a.key, record, values))) || {}
         if (fromModal) this.modalSpec = null
         if (res.secret) {
           this.secretTitle = res.secretTitle || 'SIP password'
@@ -351,7 +360,7 @@ export default {
           this.secretUrl = res.secretUrl || ''
           this.secret = res.secret
         }
-        this.$message.success(res.message || a.label)
+        this.$message.success(res.message || this.labelOf(a, record))
         this.$emit('refresh')
         this.loadHistory()
         this.loadJobs()
@@ -389,5 +398,6 @@ export default {
 .vf-toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
 .vf-toolbar .spacer { flex: 1; }
 .vf-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.vf-unassigned { color: rgba(0, 0, 0, 0.45); font-style: italic; }
 .vf-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 </style>

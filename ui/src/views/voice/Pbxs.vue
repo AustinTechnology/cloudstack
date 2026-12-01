@@ -219,6 +219,7 @@ import { callAPI, postAPI } from '@/api'
 import VoiceFrame from './components/VoiceFrame.vue'
 import LimitNotice from './components/LimitNotice.vue'
 import { hasApi } from './access'
+import { assignAction, tenantColumn, UNASSIGNED } from './tenant'
 import { listOf, dateTime } from './util'
 
 const rootOf = (json, cmd) => (json && json[cmd.toLowerCase() + 'response']) || {}
@@ -291,7 +292,7 @@ export default {
       columns: [
         { title: 'Name', dataIndex: 'name', sorter: (a, b) => String(a.name).localeCompare(String(b.name)) },
         { title: 'Platform', dataIndex: 'kind' },
-        { title: 'Customer', dataIndex: 'domain' },
+        tenantColumn('domain'),
         { title: 'Version', dataIndex: 'version' },
         { title: 'Trunk', dataIndex: 'trunksipuser' },
         { title: 'Extensions', dataIndex: 'extensions', align: 'right' },
@@ -422,7 +423,8 @@ export default {
             warning: 'The PBX record, its token and its assignment are removed. The PBX and its VM are not touched.',
             typed: r.name
           })
-        }
+        },
+        assignAction({ subjectType: 'pbx', noun: 'PBX', keyOf: r => r.id, nameOf: r => r.name })
       ]
     }
   },
@@ -512,7 +514,7 @@ export default {
       return null
     },
     detailRows (r) {
-      const rows = [['Name', r.name], ['Platform', this.kindLabel(r.kind)], ['Customer', r.domain || '—'], ['Version', r.version || '—'], ['SIP trunk', r.trunksipuser || '—'],
+      const rows = [['Name', r.name], ['Platform', this.kindLabel(r.kind)], ['Tenant', r.domain || UNASSIGNED], ['Version', r.version || '—'], ['SIP trunk', r.trunksipuser || '—'],
         ['Extensions', this.extText(r)], ['Deskphones', r.phones || 0], ['Health', r.health || 'unknown'], ['Last poll', r.lastsync ? dateTime(r.lastsync) : '—']]
       if (r.vmid) rows.push(['CloudStack VM', r.vmid + (r.vmstate ? ' (' + r.vmstate + ')' : '')])
       if (r.baseurl) rows.push(['API address', r.baseurl])

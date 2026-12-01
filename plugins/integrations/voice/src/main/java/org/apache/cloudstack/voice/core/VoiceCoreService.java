@@ -57,7 +57,7 @@ public interface VoiceCoreService extends PluggableService {
 
     List<VoiceAssignmentResponse> listAssignments(String subjectType, String domainId);
 
-    VoiceAssignmentResponse createAssignment(String subjectType, String subjectKey, String providerId, String domainId, Boolean shared, Date validFrom);
+    VoiceAssignmentResponse createAssignment(String subjectType, String subjectKey, String providerId, String domainId, Boolean shared, Date validFrom, Boolean replace);
 
     boolean endAssignment(String id, Date at);
 

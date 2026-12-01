@@ -281,6 +281,9 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
             ProviderStore.Provider p = providers.add(name, type, accountRef, netsipAccount, baseUrl, username, password, enabled == null || enabled);
             event(EVENT_PROVIDER_ADD, "Added Voice provider " + name + " (account " + accountRef + ")");
             history.record("provider", p.uuid, EVENT_PROVIDER_ADD, "Provider added", callerUserId());
+            if (enabled == null || enabled) {
+                runEveryStreamSoon();
+            }
             return toResponse(p);
         } catch (CloudRuntimeException e) {
             throw refuse(e.getMessage());
@@ -290,12 +293,29 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
     @Override
     public VoiceProviderResponse updateProvider(String id, String name, String accountRef, String netsipAccount, String baseUrl, String username, String password, Boolean enabled) {
         try {
+            ProviderStore.Provider before = providers.find(id);
             ProviderStore.Provider p = providers.update(id, name, accountRef, netsipAccount, baseUrl, username, password, enabled);
+            if (before != null && !before.enabled && Boolean.TRUE.equals(enabled)) {
+                runEveryStreamSoon();
+            }
             event(EVENT_PROVIDER_UPDATE, "Updated Voice provider " + p.name + (StringUtils.isEmpty(password) ? "" : " (credentials changed)"));
             history.record("provider", id, EVENT_PROVIDER_UPDATE, StringUtils.isEmpty(password) ? "Provider updated" : "Provider updated, credentials changed", callerUserId());
             return toResponse(p);
         } catch (CloudRuntimeException e) {
             throw refuse(e.getMessage());
+        }
+    }
+
+    /**
+     * A provider added (or enabled) after the management server started would otherwise wait one full interval per stream: 24 hours for
+     * did_routing, which is the only stream that reads each number's emergency location. Every stream runs once now; the call budget orders them.
+     */
+    private void runEveryStreamSoon() {
+        if (scheduler == null) {
+            return;
+        }
+        for (String stream : scheduler.streams()) {
+            scheduler.runNow(stream);
         }
     }
 
@@ -390,18 +410,51 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
     }
 
     @Override
-    public VoiceAssignmentResponse createAssignment(String subjectType, String subjectKey, String providerId, String domainId, Boolean shared, Date validFrom) {
+    public VoiceAssignmentResponse createAssignment(String subjectType, String subjectKey, String providerId, String domainId, Boolean shared, Date validFrom,
+            Boolean replace) {
         SubjectType t = subjectType(subjectType);
         DomainVO d = requireDomain(domainId);
         Instant from = validFrom == null ? Instant.now() : validFrom.toInstant();
+        Row ended = Boolean.TRUE.equals(replace) ? endForChange(t, subjectKey, d, from) : null;
         try {
             AssignmentRow a = assignments.assign(t, providerIdOf(providerId), subjectKey, d.getId(), Boolean.TRUE.equals(shared), from, callerUserId());
             event(EVENT_ASSIGN_CREATE, "Assigned " + t.db() + " " + subjectKey + " to domain " + d.getName() + " from " + from);
             history.record(t.db(), subjectKey, EVENT_ASSIGN_CREATE, "Assigned to domain " + d.getName() + " from " + from, callerUserId());
             return toResponse(a);
         } catch (CloudRuntimeException e) {
+            if (ended != null) {
+                // put the previous owner back: the change did not happen
+                VoiceDb.update("UPDATE cloud.voice_assignment SET valid_to = NULL WHERE uuid = ? AND valid_to = ?", ended.str("uuid"), from);
+            }
             throw refuse(e.getMessage());
         }
+    }
+
+    /**
+     * "Change domain": ends the subject's own open assignment at {@code from} so the new one can start there. Rows are never edited otherwise, so the
+     * previous owner stays in the history. Refused when the subject is already this domain's, or when a later assignment exists. A number owned only
+     * through a range pattern has no row of its own: the new exact row simply takes precedence. Returns the ended row, or null.
+     */
+    private Row endForChange(SubjectType t, String subjectKey, DomainVO d, Instant from) {
+        if (VoiceDb.queryOne("SELECT id FROM cloud.voice_assignment WHERE subject_type = ? AND subject_key = ? AND voided IS NULL AND valid_from > ? LIMIT 1",
+                t.db(), subjectKey, from) != null) {
+            throw refuse(t.db() + " " + subjectKey + " has an assignment starting after " + from + "; void it or choose a later date");
+        }
+        Row cur = VoiceDb.queryOne("SELECT uuid, provider_id, domain_id FROM cloud.voice_assignment WHERE subject_type = ? AND subject_key = ? AND voided IS NULL "
+                + "AND valid_from <= ? AND (valid_to IS NULL OR valid_to > ?) ORDER BY valid_from DESC LIMIT 1", t.db(), subjectKey, from, from);
+        if (cur == null) {
+            return null;
+        }
+        if (cur.lng("domain_id", 0) == d.getId()) {
+            throw refuse(t.db() + " " + subjectKey + " is already assigned to " + d.getName());
+        }
+        if (!assignments.end(t, cur.lng("provider_id"), subjectKey, from, callerUserId())) {
+            throw refuse("The current assignment of " + t.db() + " " + subjectKey + " has an end date already; end or void it first");
+        }
+        String was = domainName(cur.lng("domain_id", 0));
+        event(EVENT_ASSIGN_END, "Ended assignment of " + t.db() + " " + subjectKey + " to " + was + " at " + from + " (moved to " + d.getName() + ")");
+        history.record(t.db(), subjectKey, EVENT_ASSIGN_END, "Moved from domain " + was + " to " + d.getName() + " at " + from, callerUserId());
+        return cur;
     }
 
     @Override
