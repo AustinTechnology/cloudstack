@@ -42,6 +42,7 @@ import org.apache.cloudstack.siteconnection.driver.PlanOptions;
 import org.apache.cloudstack.siteconnection.driver.RemoteService;
 import org.apache.cloudstack.siteconnection.driver.SiteConnectionDriver;
 import org.apache.cloudstack.siteconnection.driver.UsageDay;
+import org.apache.cloudstack.siteconnection.spi.AddressCandidate;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -209,6 +210,51 @@ public class CarbonDriver extends AdapterBase implements SiteConnectionDriver {
     @Override
     public void validate(SiteConnectionProviderVO provider) {
         require(call(provider, "GET", "/carbon/services?page=1&per_page=1", null), "service list");
+    }
+
+    /**
+     * Address search for the nbn LocID (Voice emergency locations): {@code GET /carbon/addresses} with the JSON body {@code {address}} returns up to
+     * 10 premises {@code {location_id, formatted, raw_data}}. Read only. {@code raw_data} is an object (the spec says string; both are accepted).
+     */
+    public List<AddressCandidate> searchAddresses(SiteConnectionProviderVO provider, String query) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("address", query);
+        return parseAddresses(require(call(provider, "GET", "/carbon/addresses", body), "address search"), mapper);
+    }
+
+    static List<AddressCandidate> parseAddresses(JsonNode body, ObjectMapper mapper) {
+        List<AddressCandidate> out = new ArrayList<>();
+        JsonNode rows = body == null ? null : (body.isArray() ? body : body.path("data"));
+        if (rows == null || !rows.isArray()) {
+            return out;
+        }
+        for (JsonNode r : rows) {
+            String loc = text(r, "location_id");
+            if (loc == null) {
+                continue;
+            }
+            AddressCandidate c = new AddressCandidate(loc, text(r, "formatted"), AddressCandidate.SOURCE_CARBON);
+            JsonNode raw = r.get("raw_data");
+            if (raw != null && raw.isTextual()) {
+                try {
+                    raw = mapper.readTree(raw.asText());
+                } catch (IOException e) {
+                    raw = null;
+                }
+            }
+            if (raw != null && raw.isObject()) {
+                Iterator<Map.Entry<String, JsonNode>> it = raw.fields();
+                while (it.hasNext()) {
+                    Map.Entry<String, JsonNode> e = it.next();
+                    JsonNode v = e.getValue();
+                    if (v != null && !v.isNull() && !v.isContainerNode() && !v.asText().trim().isEmpty()) {
+                        c.parts.put(e.getKey(), v.asText().trim());
+                    }
+                }
+            }
+            out.add(c);
+        }
+        return out;
     }
 
     @Override

@@ -60,6 +60,41 @@ public final class SchemaInstaller {
         }
         migratePbxAdminUsername();
         migrateCdrOrigin();
+        migrateIpndLocations();
+    }
+
+    /** DESIGN 21.2 (P16): the structured IPND record and the CloudStack-only nbn LocID beside each emergency location; additive and re-runnable. */
+    static void migrateIpndLocations() {
+        String t = "voice_ipnd_location";
+        addColumnIfMissing(t, "loc_id", "varchar(15) DEFAULT NULL");
+        addColumnIfMissing(t, "loc_source", "varchar(16) DEFAULT NULL");
+        addColumnIfMissing(t, "loc_matched_at", "datetime DEFAULT NULL");
+        addColumnIfMissing(t, "loc_matched_by", "bigint unsigned DEFAULT NULL");
+        addColumnIfMissing(t, "address_json", "text DEFAULT NULL");
+        addColumnIfMissing(t, "contact_name", "varchar(80) DEFAULT NULL");
+        addColumnIfMissing(t, "contact_number", "varchar(20) DEFAULT NULL");
+        addColumnIfMissing(t, "list_code", "char(2) DEFAULT NULL");
+        addColumnIfMissing(t, "carrier_updated", "datetime DEFAULT NULL");
+        addColumnIfMissing(t, "upload_errors", "text DEFAULT NULL");
+        addColumnIfMissing(t, "last_detail", "datetime DEFAULT NULL");
+        addColumnIfMissing(t, "match_state", "varchar(16) DEFAULT NULL");
+        addColumnIfMissing(t, "match_json", "mediumtext DEFAULT NULL");
+        try (TransactionLegacy txn = TransactionLegacy.open(TransactionLegacy.CLOUD_DB)) {
+            Connection conn = txn.getConnection();
+            boolean present;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'cloud' AND TABLE_NAME = 'voice_ipnd_location' AND INDEX_NAME = 'i_voice_ipnd_loc_id'");
+                    ResultSet rs = ps.executeQuery()) {
+                present = rs.next() && rs.getInt(1) > 0;
+            }
+            if (!present) {
+                try (Statement s = conn.createStatement()) {
+                    s.execute("ALTER TABLE `cloud`.`voice_ipnd_location` ADD INDEX `i_voice_ipnd_loc_id` (`loc_id`)");
+                }
+            }
+        } catch (Exception e) {
+            throw new CloudRuntimeException("Cannot index voice_ipnd_location.loc_id: " + e.getMessage(), e);
+        }
     }
 
     /**

@@ -18,8 +18,10 @@ package org.apache.cloudstack.voice.numbers;
 
 import java.util.List;
 
+import org.apache.cloudstack.voice.numbers.api.command.EmergencyLocationSpecCmd;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceCallFlowResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceDialplanResponse;
+import org.apache.cloudstack.voice.numbers.api.response.VoiceEmergencyAddressResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceEmergencyLocationResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceNumberResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceTrunkResponse;
@@ -49,6 +51,11 @@ public interface VoiceNumbersService extends PluggableService {
     String EVENT_DIALPLAN_UPDATE = "VOICE.DIALPLAN.UPDATE";
     String EVENT_DIALPLAN_DELETE = "VOICE.DIALPLAN.DELETE";
     String EVENT_DIALPLAN_ASSIGN = "VOICE.DIALPLAN.ASSIGN";
+    String EVENT_IPND_CREATE = "VOICE.IPND.CREATE";
+    String EVENT_IPND_REPLACE = "VOICE.IPND.REPLACE";
+    String EVENT_IPND_DELETE = "VOICE.IPND.DELETE";
+    String EVENT_IPND_LOCID = "VOICE.IPND.LOCID";
+    String EVENT_IPND_ASSIGN = "VOICE.IPND.ASSIGN";
 
     List<VoiceTrunkResponse> listTrunks(String id, String domainId, String type, String keyword);
 
@@ -91,6 +98,24 @@ public interface VoiceNumbersService extends PluggableService {
     VoiceDialplanResponse assignDialplanNumbers(String id, String numbers, Boolean replaceDestinations);
 
     List<VoiceEmergencyLocationResponse> listEmergencyLocations(String domainId);
+
+    List<VoiceEmergencyLocationResponse> listEmergencyLocations(String id, String domainId, Boolean unmatched, Boolean unused);
+
+    List<VoiceEmergencyAddressResponse> searchEmergencyAddress(String query, String domainId, String locId);
+
+    VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd spec, String domainId, String numbers, boolean allowDuplicate, String providerId,
+            boolean validateOnly);
+
+    VoiceEmergencyLocationResponse replaceEmergencyLocation(String id, EmergencyLocationSpecCmd spec);
+
+    String deleteEmergencyLocation(String id);
+
+    VoiceEmergencyLocationResponse setEmergencyLocationLocId(String id, String locId, String source);
+
+    VoiceEmergencyLocationResponse assignEmergencyLocationNumbers(String id, String numbers);
+
+    /** Starts the bulk LocID match; returns a note naming the job. */
+    String matchEmergencyLocations();
 
     List<VoiceCallFlowResponse> listCallFlows(String domainId);
 }

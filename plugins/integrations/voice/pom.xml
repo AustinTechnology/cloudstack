@@ -40,5 +40,12 @@
             <artifactId>cloud-plugin-integrations-halopsa</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Emergency locations: the address-lookup SPI (AddressLookup, AddressLookupRegistry) lives in Site Connections, whose core context declares
+             the registry bean; with no Carbon provider registered Voice falls back to manual LocID entry (DESIGN 21.3a). -->
+        <dependency>
+            <groupId>org.apache.cloudstack</groupId>
+            <artifactId>cloud-plugin-integrations-site-connections</artifactId>
+            <version>${project.version}</version>
+        </dependency>
     </dependencies>
 </project>

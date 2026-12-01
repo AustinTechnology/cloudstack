@@ -4803,6 +4803,7 @@
 "label.voice.trunks": "SIP Trunks",
 "label.voice.numbers": "Numbers (DIDs)",
 "label.voice.dialplans": "Dialplans",
+"label.voice.emergency": "Emergency Locations",
 "label.voice.order": "Order Numbers",
 "label.voice.ordering.open": "Order numbers",
 "label.voice.porting": "Number Porting",

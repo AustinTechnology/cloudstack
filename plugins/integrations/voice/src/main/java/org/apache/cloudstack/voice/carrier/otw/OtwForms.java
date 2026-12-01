@@ -296,6 +296,32 @@ public final class OtwForms {
         throw new OtwException("form matching '" + actionRegex + "' not found (session expired or page changed?)");
     }
 
+    /**
+     * The visible text after each radio input of the group {@code name}, keyed by the option value, in page order: the label a person reads
+     * ({@code <label><input type="radio" name="address" value="GAWA_1"/>LEVEL 2, 541 HAY ST ...</label>}).
+     */
+    public static Map<String, String> radioLabels(String html, String name) {
+        Map<String, String> out = new LinkedHashMap<>();
+        String page = html.replaceAll("(?is)<script\\b.*?</script>", "");
+        String lower = asciiLower(page);
+        int i = 0;
+        while ((i = lower.indexOf("<input", i)) >= 0) {
+            Tag t = readTag(page, i);
+            i = Math.max(t.end, i + 6);
+            String type = t.attrs.getOrDefault("type", "");
+            if (!"radio".equalsIgnoreCase(type) || !name.equals(t.attrs.get("name"))) {
+                continue;
+            }
+            int stop = lower.indexOf("</label", t.end);
+            int next = lower.indexOf("<input", t.end);
+            if (stop < 0 || (next >= 0 && next < stop)) {
+                stop = next < 0 ? Math.min(page.length(), t.end + 300) : next;
+            }
+            out.put(t.attrs.getOrDefault("value", "on"), text(page.substring(t.end, stop)));
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- page helpers
 
     /** The per-session CSRF value, from a hidden input or from the page's DataTables script; null when the page has none. */

@@ -92,10 +92,13 @@ import org.apache.cloudstack.siteconnection.driver.ActionResult;
 import org.apache.cloudstack.siteconnection.driver.PlanOptions;
 import org.apache.cloudstack.siteconnection.driver.RemoteService;
 import org.apache.cloudstack.siteconnection.driver.SiteConnectionDriver;
+import org.apache.cloudstack.siteconnection.carbon.CarbonDriver;
+import org.apache.cloudstack.siteconnection.spi.AddressLookupRegistry;
 import org.apache.cloudstack.utils.mailing.MailAddress;
 import org.apache.cloudstack.utils.mailing.SMTPMailProperties;
 import org.apache.cloudstack.utils.mailing.SMTPMailSender;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.cloud.alert.AlertManager;
 import com.cloud.dc.DataCenterVO;
@@ -148,6 +151,9 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
 
     static final ConfigKey<Integer> CarrierCallsPerMinute = new ConfigKey<>("Advanced", Integer.class, "site.connection.carrier.calls.per.minute", "15",
             "Most carrier API calls the monitor makes per minute (session checks first, then outages and usage). Carbon answers 429 when it is exceeded.", true);
+    static final ConfigKey<Integer> LookupCallsPerMinute = new ConfigKey<>("Advanced", Integer.class, "site.connection.lookup.calls.per.minute", "5",
+            "Most carrier address lookups (Voice emergency locations: nbn LocID search) per provider per minute. They share "
+                    + "site.connection.carrier.calls.per.minute with the monitor and go first; over the cap a search answers busy and offers manual entry.", true);
     static final ConfigKey<Integer> SyncDropPercent = new ConfigKey<>("Advanced", Integer.class, "site.connection.sync.drop.percent", "20",
             "Alert when a line state test's downstream sync is this many percent below the connection's 7-day median.", true);
 
@@ -186,6 +192,11 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     private String mailFrom;
 
     private List<SiteConnectionDriver> drivers = new ArrayList<>();
+    /** Core-context registry (Voice DESIGN 21.3a); absent only in a context without the core beans. */
+    @Autowired(required = false)
+    private AddressLookupRegistry lookupRegistry;
+    private final CarrierCallBudget carrierBudget = new CarrierCallBudget();
+    private final Set<String> registeredLookups = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final ObjectMapper mapper = new ObjectMapper();
     private ScheduledExecutorService executor;
 
@@ -209,6 +220,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
 
     @Override
     public boolean start() {
+        refreshLookups();
         int minutes = SyncInterval.value() == null ? 0 : SyncInterval.value();
         if (minutes > 0) {
             executor = Executors.newScheduledThreadPool(1, new NamedThreadFactory("SiteConnectionSync"));
@@ -392,6 +404,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
         }
         d.validate(p);
         p = providerDao.persist(p);
+        refreshLookups();
         return p;
     }
 
@@ -421,6 +434,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             driver(p.getProviderType()).validate(p);
         }
         providerDao.update(p.getId(), p);
+        refreshLookups();
         return providerDao.findById(p.getId());
     }
 
@@ -431,6 +445,7 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
             connectionDao.remove(c.getId());
         }
         providerDao.remove(p.getId());
+        refreshLookups();
     }
 
     @Override
@@ -907,6 +922,53 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
 
     int carrierCallsPerPass() {
         return CarrierCallsPerMinute.value() == null ? 15 : Math.max(1, CarrierCallsPerMinute.value());
+    }
+
+    int lookupCallsPerMinute() {
+        return LookupCallsPerMinute.value() == null ? 5 : Math.max(0, LookupCallsPerMinute.value());
+    }
+
+    /** Takes one slot of the provider's shared per-minute carrier budget (monitor and address lookups). */
+    boolean tryCarrierCall(long providerId, boolean lookup) {
+        return carrierBudget.tryCall(providerId, lookup, carrierCallsPerPass(), lookupCallsPerMinute());
+    }
+
+    int secondsUntilLookup(long providerId) {
+        return carrierBudget.secondsUntilLookup(providerId, carrierCallsPerPass(), lookupCallsPerMinute());
+    }
+
+    SiteConnectionProviderVO providerById(long id) {
+        return providerDao.findById(id);
+    }
+
+    List<SiteConnectionVO> connectionsOf(long providerId) {
+        return connectionDao.listByProvider(providerId);
+    }
+
+    /** Registers one address lookup per enabled Carbon provider and drops the rest (Voice DESIGN 21.3a). */
+    synchronized void refreshLookups() {
+        if (lookupRegistry == null) {
+            return;
+        }
+        Set<String> now = new HashSet<>();
+        try {
+            for (SiteConnectionProviderVO p : providerDao.listAll()) {
+                if (p.isEnabled() && CarbonDriver.TYPE.equals(p.getProviderType())) {
+                    lookupRegistry.register(new SiteConnectionAddressLookup(this, p));
+                    now.add(p.getUuid());
+                }
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Could not register the site connection address lookups: {}", e.getMessage());
+            return;
+        }
+        for (String old : registeredLookups) {
+            if (!now.contains(old)) {
+                lookupRegistry.unregister(old);
+            }
+        }
+        registeredLookups.clear();
+        registeredLookups.addAll(now);
     }
 
     int outageIntervalSeconds() {
@@ -1474,6 +1536,6 @@ public class SiteConnectionManagerImpl extends ManagerBase implements SiteConnec
     @Override
     public ConfigKey<?>[] getConfigKeys() {
         return new ConfigKey<?>[] {SyncInterval, ActionTimeout, HaloClientId, PingInterval, SessionInterval, SessionIntervalPreferPing,
-            OutageInterval, NotificationEmails, NotificationSignature, MetricsPort, MetricsAllowed, SyncDropPercent, CarrierCallsPerMinute};
+            OutageInterval, NotificationEmails, NotificationSignature, MetricsPort, MetricsAllowed, SyncDropPercent, CarrierCallsPerMinute, LookupCallsPerMinute};
     }
 }

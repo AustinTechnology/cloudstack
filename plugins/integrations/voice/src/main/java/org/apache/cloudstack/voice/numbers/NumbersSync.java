@@ -84,6 +84,8 @@ public class NumbersSync {
     private SyncScheduler scheduler;
     @Autowired(required = false)
     private VoiceAlerts alerts;
+    @Autowired(required = false)
+    private NumbersIpnd ipnd;
 
     private static Supplier<Duration> every(ConfigKey<Integer> key) {
         return () -> {
@@ -297,12 +299,34 @@ public class NumbersSync {
         }
     }
 
+    /** Detail reads per ipnd run (two requests each): the first runs after an upgrade fill the 30 records in a few hours, not in one burst. */
+    static final int IPND_DETAILS_PER_RUN = 10;
+    static final long IPND_DETAIL_MAX_AGE_MS = 7L * 24 * 3600 * 1000;
+
     void ipnd(long provider) {
         List<CarrierIpndLocation> list = numbers(provider).listIpndLocations();
         Set<String> seen = new HashSet<>();
+        List<IpndRow> stale = new ArrayList<>();
+        long now = System.currentTimeMillis();
         for (CarrierIpndLocation l : list) {
             seen.add(l.carrierId);
-            store.upsertIpnd(provider, l.carrierId, l.name, l.formattedAddress, csv(l.missingFields));
+            IpndRow before = store.ipndByCarrier(l.carrierId);
+            IpndRow row = store.upsertIpnd(provider, l.carrierId, l.name, l.formattedAddress, csv(l.missingFields));
+            boolean changed = before == null || !java.util.Objects.equals(before.name, l.name) || !java.util.Objects.equals(before.address, l.formattedAddress);
+            if (row != null && (changed || row.lastDetail == null || now - row.lastDetail.toEpochMilli() > IPND_DETAIL_MAX_AGE_MS)) {
+                stale.add(row);
+            }
+        }
+        int n = 0;
+        for (IpndRow row : stale) {
+            if (ipnd == null || n++ >= IPND_DETAILS_PER_RUN) {
+                break;
+            }
+            try {
+                ipnd.refreshDetail(row, CallPriority.LIST);
+            } catch (RuntimeException e) {
+                LOG.debug("IPND detail of {} not read: {}", row.carrierId, e.getMessage());
+            }
         }
         for (IpndRow row : store.ipndLocations()) {
             if (row.providerId == provider && !seen.contains(row.carrierId)) {

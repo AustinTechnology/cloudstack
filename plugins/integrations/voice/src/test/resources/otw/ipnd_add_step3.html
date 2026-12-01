@@ -1,0 +1,35 @@
+<!-- Trimmed capture of the OTW portal (Q26, 2 Dec 2026): alerts, headings and forms only; CSRF tokens redacted. -->
+<html><body>
+<form method="POST" class="myform" action="/voice/ipnd/add/step4">
+            <input type="hidden" name="csrf_token" value="REDACTED" />
+
+            <div class="form-group">
+                <label for="location_name">Location Name</label>
+                <input type="text" name="location_name" id="location_name" class="form-control" value="SUBIACO, WA" required />
+                <p class="help-block">Must be unique.</p>
+            </div>
+
+            <div class="form-group">
+                <label for="usage_code">Usage</label>
+                <select name="usage_code" id="usage_code" class="form-control" data-validation="required">
+                                            <option value="B" >Business</option>
+                                            <option value="R" >Residential</option>
+                                            <option value="C" >Charity</option>
+                                            <option value="G" >Government</option>
+                                    </select>
+            </div>
+
+            <div class="form-group">
+                <label for="list_code">Listing</label>
+                <select name="list_code" id="list_code" class="form-control" data-validation="required">
+                                            <option value="UL" >Unlisted</option>
+                                            <option value="LE" >Listed</option>
+                                            <option value="SA" >Suppressed</option>
+                                    </select>
+            </div>
+
+            <button class="btn btn-default" type="button" id="back">Back</button>
+            <button class="btn btn-primary">Create</button>
+
+        </form>
+</body></html>

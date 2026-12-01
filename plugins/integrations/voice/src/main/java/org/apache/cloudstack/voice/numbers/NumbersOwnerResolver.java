@@ -22,6 +22,7 @@ import javax.inject.Inject;
 
 import org.apache.cloudstack.voice.numbers.NumbersStore.DialplanRow;
 import org.apache.cloudstack.voice.numbers.NumbersStore.DidRow;
+import org.apache.cloudstack.voice.numbers.NumbersStore.IpndRow;
 import org.apache.cloudstack.voice.numbers.NumbersStore.TrunkRow;
 import org.apache.cloudstack.voice.spi.AssignmentService;
 import org.apache.cloudstack.voice.spi.ResourceOwnerResolver;
@@ -39,7 +40,7 @@ public class NumbersOwnerResolver implements ResourceOwnerResolver {
 
     @Override
     public boolean handles(String resourceType) {
-        return "trunk".equals(resourceType) || "number".equals(resourceType) || "dialplan".equals(resourceType);
+        return "trunk".equals(resourceType) || "number".equals(resourceType) || "dialplan".equals(resourceType) || "ipnd".equals(resourceType);
     }
 
     @Override
@@ -60,6 +61,10 @@ public class NumbersOwnerResolver implements ResourceOwnerResolver {
             case "dialplan": {
                 DialplanRow d = store.dialplanByUuid(resourceUuid);
                 return d == null ? null : assignments.resolve(SubjectType.DIALPLAN, d.carrierId, now);
+            }
+            case "ipnd": {
+                IpndRow l = store.ipndByUuid(resourceUuid);
+                return l == null ? null : assignments.resolve(SubjectType.IPND_LOCATION, l.carrierId, now);
             }
             default:
                 return null;

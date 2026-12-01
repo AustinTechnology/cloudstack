@@ -33,6 +33,21 @@ public class CarbonDriverTest {
     private final CarbonDriver driver = new CarbonDriver();
 
     @Test
+    public void addressSearchKeepsLocIdFormattedAndTheNonNullRawDataAsText() throws Exception {
+        String body = "[{\"location_id\":\"LOC000000000001\",\"formatted\":\"UNIT 13, 210 SAMPLE STREET, BIBRA LAKE WA 6163\",\"raw_data\":{\"unit_type_code\":\"UNIT\","
+                + "\"unit_number\":\"13\",\"level_number\":null,\"road_number_1\":210,\"road_name\":\"SAMPLE\",\"road_type_code\":\"ST\",\"postcode\":6163,"
+                + "\"secondary_complex_name\":\"\"}},{\"formatted\":\"no id\"},{\"location_id\":\"LOC000000000002\",\"formatted\":\"2 X ST\","
+                + "\"raw_data\":\"{\\\"road_number_1\\\":\\\"2\\\"}\"}]";
+        java.util.List<org.apache.cloudstack.siteconnection.spi.AddressCandidate> l = CarbonDriver.parseAddresses(mapper.readTree(body), mapper);
+        assertEquals(2, l.size());
+        assertEquals("LOC000000000001", l.get(0).locId);
+        assertEquals("210", l.get(0).parts.get("road_number_1"));
+        assertEquals("6163", l.get(0).parts.get("postcode"));
+        assertFalse(l.get(0).parts.containsKey("level_number") || l.get(0).parts.containsKey("secondary_complex_name"));
+        assertEquals("raw_data as a string (the spec's type) is parsed too", "2", l.get(1).parts.get("road_number_1"));
+    }
+
+    @Test
     public void mapsNbnService() throws Exception {
         RemoteService r = driver.toRemoteService(mapper.readTree("{\"id\": 123, \"type\": \"nbn\", \"network_type\": \"internet\","
                 + "\"alias\": \"Site A\\nNBN: 1 TEST ST, PERTH WA - AVC000000000001\", \"technology\": \"FTTC\", \"status\": \"active\","

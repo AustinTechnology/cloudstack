@@ -64,5 +64,23 @@ public interface CarrierNumbers {
 
     List<CarrierIpndLocation> listIpndLocations();
 
+    /** The structured IPND record (one XHR read). */
+    CarrierIpndDetail ipndDetail(String carrierId);
+
+    /** Numbers using the location, read live. */
+    List<String> ipndNumbers(String carrierId);
+
+    /** IPND Manager rejections OTW reports for the location (normally empty). */
+    List<String> ipndUploadErrors(String carrierId);
+
+    /** Runs OTW's three-step create wizard once (never retried) and finds the new location in the list. */
+    CarrierIpndCreated createIpnd(CarrierIpndCreate request);
+
+    /** Moves the numbers to the location ({@code POST /voice/ipnd/assign_indials}); the DID forms are not touched. */
+    void assignIpnd(String carrierId, List<String> numbers);
+
+    /** Deletes the location; the caller has checked that no number uses it. */
+    void deleteIpnd(String carrierId);
+
     List<CarrierCallFlow> listCallFlows();
 }

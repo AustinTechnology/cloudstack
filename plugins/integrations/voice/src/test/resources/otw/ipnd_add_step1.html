@@ -1,0 +1,128 @@
+<!-- Trimmed capture of the OTW portal (Q26, 2 Dec 2026): alerts, headings and forms only; CSRF tokens redacted. -->
+<html><body>
+<form method="POST" class="myform" action="/voice/ipnd/add/step2">
+  <input type="hidden" name="csrf_token" value="REDACTED" />
+  <div class="row">
+    <div class="col-lg-6 col-md-12 col-sm-12">
+      <div class="form-group">
+        <label for="cust_contact_name">Surname / Organisation Name Part 1</label>
+        <input type="text" name="customer_contact_name_1" id="cust_contact_name" class="form-control" value="" data-validation="required" maxlength="40"/>
+      </div>
+
+      <div class="form-group">
+        <label for="contact_name">Given Names / Organisation Name Part 2 (if required)</label>
+        <input type="text" name="customer_contact_name_2" id="contact_name" class="form-control" value="" maxlength="40"/>
+      </div>
+
+      <div class="form-group">
+        <label for="finding_name">Listing/Finding Name (required for listed numbers)</label>
+        <input type="text" name="finding_name_1" id="finding_name" class="form-control" value="" maxlength="40"/>
+      </div>
+
+      <label><b>Address:</b></label>
+
+            <div class="form-group">
+        <input id="address-free-text-mode" name="address-free-text--mode" type="checkbox" checked onclick="addressFreeTextMode(this.checked);">Free text</input>
+        <input id="address-components-mode" name="address-components-mode" type="checkbox" onclick="addressComponentsMode(this.checked);">By components</input>
+        <input id="address-overseas-mode" name="address-overseas-mode" type="checkbox" onclick="addressOverseasMode(this.checked);">Overseas address</input>
+      </div>
+            </div>
+  </div>
+
+  <div class="form-group address-block" id="free-text-mode" style="display: block">
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <textarea id="raw_address" name="raw_address" class="form-control" data-validation="required"></textarea>
+        <p class="help-block">If your address contains a building name, and can not be found, try removing it from the input address.</p>
+        <p class="help-block">If your address covers more than one street number, try entering the number range as &lt;first number&gt; -  &lt;last number&gt;.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-group address-block" id="components-mode" style="display: none">
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="level_number">Floor Level</label>
+        <input type="text" id="level_number" name="level_number" size="10" class="form-control"></input>
+      </div>
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="flat_number">Flat/Unit/Suite</label>
+        <input type="text" id="flat_number" name="flat_number" size="10" class="form-control"></input>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="number">Street Number</label>
+        <input type="text" id="number" name="number" size="10" class="form-control" data-validation="required"></input>
+      </div>
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="building_name">Building name (optional)</label>
+        <input type="text" id="building_name" name="building_name" class="form-control"></input>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="street">Street</label>
+        <input type="text" id="street" name="street" size="50" class="form-control" data-validation="required"></input>
+      </div>
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="street_suffix">Street suffix</label>
+        <select id="street_suffix" name="street_suffix" class="form-control">
+          <OPTION value="" selected></OPTION>
+        </select>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="street_suffix">Street type</label>
+        <select id="street_type" name="street_type" class="form-control">
+        </select>
+      </div>
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="locality">Locality / Suburb</label>
+        <input type="text" id="locality" name="locality" size="50" class="form-control" data-validation="required"></input>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="postcode">Postcode</label>
+        <input type="text" id="postcode" name="postcode" size="5" class="form-control" data-validation="required" onkeyup="postcode_changed();"></input>
+      </div>
+      <div class="col-lg-6 col-md-12 col-sm-12">
+        <label for="state">State:</label>
+        <select id="state" name="state" class="form-control" data-validation="required" onchange="state_changed();">
+        </select>
+      </div>
+    </div>
+  </div>
+
+      <div class="form-group address-block" id="overseas-mode" style="display: none">
+    <div class="row">
+      <div class="col-lg-12 col-md-12 col-sm-12">
+        <label><b>Address:</b></label>
+        <label for="overseas_line_1">Line 1:</label>
+        <input type="text" id="overseas_line_1" name="overseas_line_1" size="40" maxlength="40" class="form-control" data-validation="required"></input>
+        <label for="overseas_line_2">Line 2:</label>
+        <input type="text" id="overseas_line_2" name="overseas_line_2" size="30" maxlength="30" class="form-control"></input>
+        <label for="overseas_line_3">Line 3:</label>
+        <input type="text" id="overseas_line_3" name="overseas_line_3" size="25" maxlength="25" class="form-control"></input>
+        <label for="overseas_line_4">Line 4:</label>
+        <input type="text" id="overseas_line_4" name="overseas_line_4" size="25" maxlength="25" class="form-control"></input>
+        <label for="overseas_locality">Locality:</label>
+        <input type="text" id="overseas_locality" name="overseas_locality" size="40" maxlength="40" class="form-control" data-validation="required"></input>
+      </div>
+    </div>
+  </div>
+    
+  <div class="row">
+    <div class="col-lg-6 col-md-12 col-sm-12">
+      <div class="form-group">
+        <label for="contact_phone">Contact Phone</label>
+        <input type="text" name="contact_phone" id="contact_phone" class="form-control" value="" data-validation="required phoneIPNDContact" />
+      </div>
+      
+      <button class="btn btn-primary">Next</button>
+    </div>
+  </div>
+</form>
+</body></html>

@@ -1,0 +1,294 @@
+<!-- Trimmed capture of the OTW portal (Q26, 2 Dec 2026): alerts, headings and forms only; CSRF tokens redacted. -->
+<html><body>
+<div class="alert alert-success" data-toggle="tooltip" title="">
+    We have found the following addresses that may match your address.
+
+    (ignored the LEVEL).
+
+Please choose one of the following:
+</div>
+<h3>Use Matched Address</h3>
+<div class="alert alert-info">Confirm verified address: <strong>"UNIT 1, 541 HAY STREET, SUBIACO WA 6008"</strong></div>
+<form method="POST" action="/voice/ipnd/add/step3" class="ipnd-form row">
+                <input type="hidden" name="csrf_token" value="REDACTED" />
+                <input type="hidden" name="address" value="GAWA_163158194" />
+                <div class="form-group col-xs-12">
+                    <button class="btn btn-default back-button" type="button" id="back" >Back</button>
+                    <button class="btn btn-primary">Confirm</button>
+                </div>
+            </form>
+<h3>Enter a Nearby Address:</h3>
+<div class="alert alert-info">Using location: <strong>"HAY STREET SUBIACO WA 6008"</strong></div>
+<form method="POST" action="/voice/ipnd/add/step3" id="base_address_form" class="address-adjust-form ipnd-form">
+    <input type="hidden" name="csrf_token" value="REDACTED"/>
+    <input type="hidden" name="base_address" value="HAY STREET SUBIACO WA 6008"/>
+    <input type="hidden" name="ipnd_id" value="">
+    <div class="row">
+        <div class="form-group row col-xs-12">
+            <input id="custom_address_input" name="address" type="hidden"
+                   value="GAWA_163158194"
+                   data-latitude="-31.94734061"
+                   data-longitude="115.82044771">
+        </div>
+    </div>
+    <div class="row">
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="building_type_select">Flat Type:</label>
+            <select class="form-control building-type-field" name="ipnd_building_type_override" id="building_type_select" required="required">
+                                    <option value="Not a Flat" >Not a Flat</option>
+                                    <option value="Apartment" >Apartment</option>
+                                    <option value="Flat" >Flat</option>
+                                    <option value="Factory" >Factory</option>
+                                    <option value="Kiosk" >Kiosk</option>
+                                    <option value="Marine Berth" >Marine Berth</option>
+                                    <option value="Office" >Office</option>
+                                    <option value="Room" >Room</option>
+                                    <option value="Shed" >Shed</option>
+                                    <option value="Suite" >Suite</option>
+                                    <option value="Site" >Site</option>
+                                    <option value="Stall" >Stall</option>
+                                    <option value="Shop" >Shop</option>
+                                    <option value="Unit" selected='selected'>Unit</option>
+                                    <option value="Warehouse" >Warehouse</option>
+                            </select>
+        </div>
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="building_property_input">Flat/Unit/Suite #:</label>
+            <input id="building_property_input" name="ipnd_flat_override" class="form-control flat-field" type="text"
+                   value="1"
+                   data-original-value="1"
+                   placeholder="N/A"
+                   autocomplete="off"/>
+        </div>
+    </div>
+    <div class="row">
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="building_name_input">Building Name:</label>
+            <input id="building_name_input" name="ipnd_building_name_override" class="form-control building-name-field" type="text"
+                   value=""
+                   data-original-value=""
+                   placeholder="N/A"
+                   autocomplete="off" />
+        </div>
+    </div>
+    <div class="row">
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="ipnd_floor_type_override">Floor Type:</label>
+            <select id="ipnd_floor_type_override" name="ipnd_floor_type_override" class="form-control floor-type-field">
+                                    <option value="N/A" selected='selected'>N/A</option>
+                                    <option value="Floor" >Floor</option>
+                                    <option value="Level" >Level</option>
+                                    <option value="Upper Ground" >Upper Ground</option>
+                                    <option value="Upper Ground Floor" >Upper Ground Floor</option>
+                                    <option value="Lower Ground" >Lower Ground</option>
+                                    <option value="Lower Ground Floor" >Lower Ground Floor</option>
+                                    <option value="Basement" >Basement</option>
+                                    <option value="Mezzanine" >Mezzanine</option>
+                                    <option value="LE" >LE</option>
+                            </select>
+        </div>
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="ipnd_floor_override">Floor:</label>
+            <input id="ipnd_floor_override" name="ipnd_floor_override" class="form-control floor-field" type="text"
+                   value=""
+                   data-original-value=""
+                   placeholder="N/A"
+                   autocomplete="off"/>
+        </div>
+    </div>
+    <div class="row">
+        <div class="form-group col-xs-12 col-md-6">
+            <label for="ipnd_building_number_override">Street Number</label>
+            <input id="ipnd_building_number_override" name="ipnd_building_number_override" class="form-control building-number-field" type="text"
+                   value="541"
+                   data-original-value="541"
+                   required="required"
+                   autocomplete="off" />
+        </div>
+    </div>
+    <div class="row">
+        <div class="form-group col-xs-12">
+            <hr>
+            <button class="btn btn-default back-button" type="button" id="back">Back</button>
+            <button class="btn btn-primary">Confirm</button>
+        </div>
+    </div>
+</form>
+<h3>Pick a nearby address:</h3>
+<div class="alert alert-info">Choose an address and click <strong>'next'</strong> at the bottom:</div>
+<form method="POST" class="myform" action="/voice/ipnd/add/step3">
+            <input type="hidden" name="csrf_token" value="REDACTED" />
+            <div class="form-group">
+                
+                                <label id="gnaf_GAWA_163158194_label" class="radio"
+                data-toggle="tooltip" data-placement="bottom" title="latitude: -31.94734061
+longitude: 115.82044771
+legal parcel: S053043/1
+site name: ECO 541
+flat: UNIT 1
+number_first: 541
+street: HAY
+street type: STREET
+locality: SUBIACO
+state: WA
+postcode: 6008">
+                    <input
+
+                                        checked="checked"
+                    
+                                        onclick="locate_map(
+                            -31.94734061,
+                            115.82044771,
+                            'UNIT 1, 541 HAY STREET, SUBIACO WA 6008',
+                            '541',
+                            'gnaf_GAWA_163158194'
+                    );"
+                    
+                    id="gnaf_GAWA_163158194" type="radio" name="address"
+                    value="GAWA_163158194" class="form-control address-radio-button"/>
+
+                    UNIT 1, 541 HAY STREET, SUBIACO WA 6008
+
+                </label>
+
+                
+                
+                                <label id="gnaf_GAWA_163158195_label" class="radio"
+                data-toggle="tooltip" data-placement="bottom" title="latitude: -31.94734061
+longitude: 115.82044771
+legal parcel: S053043/2
+site name: ECO 541
+flat: UNIT 2
+number_first: 541
+street: HAY
+street type: STREET
+locality: SUBIACO
+state: WA
+postcode: 6008">
+                    <input
+
+                                        checked="checked"
+                    
+                                        onclick="locate_map(
+                            -31.94734061,
+                            115.82044771,
+                            'UNIT 2, 541 HAY STREET, SUBIACO WA 6008',
+                            '541',
+                            'gnaf_GAWA_163158195'
+                    );"
+                    
+                    id="gnaf_GAWA_163158195" type="radio" name="address"
+                    value="GAWA_163158195" class="form-control address-radio-button"/>
+
+                    UNIT 2, 541 HAY STREET, SUBIACO WA 6008
+
+                </label>
+
+                
+                
+                                <label id="gnaf_GAWA_163158196_label" class="radio"
+                data-toggle="tooltip" data-placement="bottom" title="latitude: -31.94734061
+longitude: 115.82044771
+legal parcel: S053043/3
+site name: ECO 541
+flat: UNIT 3
+number_first: 541
+street: HAY
+street type: STREET
+locality: SUBIACO
+state: WA
+postcode: 6008">
+                    <input
+
+                                        checked="checked"
+                    
+                                        onclick="locate_map(
+                            -31.94734061,
+                            115.82044771,
+                            'UNIT 3, 541 HAY STREET, SUBIACO WA 6008',
+                            '541',
+                            'gnaf_GAWA_163158196'
+                    );"
+                    
+                    id="gnaf_GAWA_163158196" type="radio" name="address"
+                    value="GAWA_163158196" class="form-control address-radio-button"/>
+
+                    UNIT 3, 541 HAY STREET, SUBIACO WA 6008
+
+                </label>
+
+                
+                
+                                <label id="gnaf_GAWA_163158197_label" class="radio"
+                data-toggle="tooltip" data-placement="bottom" title="latitude: -31.94734061
+longitude: 115.82044771
+flat: SUITE 4
+number_first: 541
+street: HAY
+street type: STREET
+locality: SUBIACO
+state: WA
+postcode: 6008">
+                    <input
+
+                                        checked="checked"
+                    
+                                        onclick="locate_map(
+                            -31.94734061,
+                            115.82044771,
+                            'SUITE 4, 541 HAY STREET, SUBIACO WA 6008',
+                            '541',
+                            'gnaf_GAWA_163158197'
+                    );"
+                    
+                    id="gnaf_GAWA_163158197" type="radio" name="address"
+                    value="GAWA_163158197" class="form-control address-radio-button"/>
+
+                    SUITE 4, 541 HAY STREET, SUBIACO WA 6008
+
+                </label>
+
+                
+                
+                                <label id="gnaf_GAWA_162263971_label" class="radio"
+                data-toggle="tooltip" data-placement="bottom" title="latitude: -31.94734061
+longitude: 115.82044771
+number_first: 541
+street: HAY
+street type: STREET
+locality: SUBIACO
+state: WA
+postcode: 6008">
+                    <input
+
+                                        checked="checked"
+                    
+                                        onclick="locate_map(
+                            -31.94734061,
+                            115.82044771,
+                            '541 HAY STREET, SUBIACO WA 6008',
+                            '541',
+                            'gnaf_GAWA_162263971'
+                    );"
+                    
+                    id="gnaf_GAWA_162263971" type="radio" name="address"
+                    value="GAWA_162263971" class="form-control address-radio-button"/>
+
+                    541 HAY STREET, SUBIACO WA 6008
+
+                </label>
+
+                
+                
+                <label class="radio">
+                    <input type="radio" name="address" value="" class="form-control" />
+                    None of the above addresses closely match my address
+                </label>
+            </div>
+
+            
+            <button class="btn btn-default back-button" type="button" id="back">Back</button>
+            <button class="btn btn-primary">Next</button>
+
+        </form>
+</body></html>

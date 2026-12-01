@@ -42,10 +42,14 @@ public final class NumbersConfig {
     public static final ConfigKey<Integer> TeamsInterval = new ConfigKey<>(CATEGORY, Integer.class, "voice.sync.teams.interval", "3600",
             "Seconds between Teams Direct Routing and Operator Connect syncs. 0 disables the stream.", true);
 
+    public static final ConfigKey<String> IpndLocIdProvider = new ConfigKey<>(CATEGORY, String.class, "voice.ipnd.locid.provider", "",
+            "Site Connections provider (uuid) whose Carbon address search finds the nbn LocID of emergency locations. Empty: the only enabled Carbon "
+                    + "provider; with several, search stays off until this is set (manual LocID entry still works).", true);
+
     private NumbersConfig() {
     }
 
     public static ConfigKey<?>[] all() {
-        return new ConfigKey<?>[] {RegistrationsInterval, TrunksInterval, DidsInterval, DidRoutingInterval, DialplansInterval, IpndInterval, CallflowsInterval, TeamsInterval};
+        return new ConfigKey<?>[] {RegistrationsInterval, TrunksInterval, DidsInterval, DidRoutingInterval, DialplansInterval, IpndInterval, CallflowsInterval, TeamsInterval, IpndLocIdProvider};
     }
 }

@@ -1,0 +1,29 @@
+<!-- Trimmed capture of the OTW portal (Q26, 2 Dec 2026): alerts, headings and forms only; CSRF tokens redacted. -->
+<html><body>
+<div class="alert alert-success" data-toggle="tooltip" title="Note: ignored=&gt;[&quot;NONEXISTENTZZ&quot;]">
+    We have found the following addresses that may match your address.
+
+
+Please choose one of the following:
+</div>
+<h3>Pick a nearby address:</h3>
+<div class="alert alert-info">Choose an address and click <strong>'next'</strong> at the bottom:</div>
+<form method="POST" class="myform" action="/voice/ipnd/add/step3">
+            <input type="hidden" name="csrf_token" value="REDACTED" />
+            <div class="form-group">
+                
+                                <label>Incomplete address (locality): SUBIACO WA 6008 </label>
+                
+                
+                <label class="radio">
+                    <input type="radio" name="address" value="" class="form-control" />
+                    None of the above addresses closely match my address
+                </label>
+            </div>
+
+            
+            <button class="btn btn-default back-button" type="button" id="back">Back</button>
+            <button class="btn btn-primary">Next</button>
+
+        </form>
+</body></html>

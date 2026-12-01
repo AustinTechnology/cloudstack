@@ -48,7 +48,15 @@ import org.apache.cloudstack.voice.numbers.api.command.AssignVoiceDialplanNumber
 import org.apache.cloudstack.voice.numbers.api.command.CancelVoiceNumberCmd;
 import org.apache.cloudstack.voice.numbers.api.command.CancelVoiceTeamsDirectRoutingCmd;
 import org.apache.cloudstack.voice.numbers.api.command.CreateVoiceDialplanCmd;
+import org.apache.cloudstack.voice.numbers.api.command.AssignVoiceEmergencyLocationNumbersCmd;
+import org.apache.cloudstack.voice.numbers.api.command.CreateVoiceEmergencyLocationCmd;
 import org.apache.cloudstack.voice.numbers.api.command.DeleteVoiceDialplanCmd;
+import org.apache.cloudstack.voice.numbers.api.command.DeleteVoiceEmergencyLocationCmd;
+import org.apache.cloudstack.voice.numbers.api.command.EmergencyLocationSpecCmd;
+import org.apache.cloudstack.voice.numbers.api.command.MatchVoiceEmergencyLocationsCmd;
+import org.apache.cloudstack.voice.numbers.api.command.ReplaceVoiceEmergencyLocationCmd;
+import org.apache.cloudstack.voice.numbers.api.command.SearchVoiceEmergencyAddressCmd;
+import org.apache.cloudstack.voice.numbers.api.command.SetVoiceEmergencyLocationLocIdCmd;
 import org.apache.cloudstack.voice.numbers.api.command.DeleteVoiceTrunkCmd;
 import org.apache.cloudstack.voice.numbers.api.command.ListVoiceCallFlowsCmd;
 import org.apache.cloudstack.voice.numbers.api.command.ListVoiceDialplansCmd;
@@ -65,6 +73,7 @@ import org.apache.cloudstack.voice.numbers.api.command.UpdateVoiceTeamsChannelsC
 import org.apache.cloudstack.voice.numbers.api.command.UpdateVoiceTrunkCmd;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceCallFlowResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceDialplanResponse;
+import org.apache.cloudstack.voice.numbers.api.response.VoiceEmergencyAddressResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceEmergencyLocationResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceNumberResponse;
 import org.apache.cloudstack.voice.numbers.api.response.VoiceTrunkResponse;
@@ -113,6 +122,8 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
     private HistoryService history;
     @Inject
     private AssignmentService assignments;
+    @Inject
+    private NumbersIpnd ipnd;
 
     @Override
     public boolean configure(String name, Map<String, Object> params) throws ConfigurationException {
@@ -122,6 +133,12 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
     @Override
     public boolean start() {
         sync.start();
+        return true;
+    }
+
+    @Override
+    public boolean stop() {
+        ipnd.stop();
         return true;
     }
 
@@ -717,24 +734,289 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
 
     @Override
     public List<VoiceEmergencyLocationResponse> listEmergencyLocations(String domainId) {
+        return listEmergencyLocations(null, domainId, null, null);
+    }
+
+    private IpndRow location(String uuid) {
+        IpndRow l = StringUtils.isBlank(uuid) ? null : store.ipndByUuid(uuid);
+        if (l == null) {
+            throw refuse("Emergency location not found");
+        }
+        return l;
+    }
+
+    static final long STALE_MS = 183L * 24 * 3600 * 1000;
+
+    private VoiceEmergencyLocationResponse locationResponse(IpndRow l, Long domain, Map<String, Integer> locIds, Map<String, Integer> addresses, boolean admin) {
+        VoiceEmergencyLocationResponse r = new VoiceEmergencyLocationResponse();
+        r.setId(l.uuid);
+        r.setCarrierid(l.carrierId);
+        r.setName(l.name);
+        r.setAddress(l.address);
+        r.setMissingfields(l.missingFields);
+        r.setDomainid(domainUuid(domain));
+        r.setDomain(domainName(domain));
+        r.setLocid(l.locId);
+        r.setLocsource(l.locSource);
+        r.setLocmatched(date(l.locMatchedAt));
+        r.setAddressparts(l.addressJson);
+        r.setContactname(l.contactName);
+        r.setContactnumber(l.contactNumber);
+        r.setListcode(l.listCode);
+        r.setCarrierupdated(date(l.carrierUpdated));
+        r.setUploaderrors(l.uploadErrors);
+        List<String> nums = new ArrayList<>();
+        java.util.Set<Long> domains = new java.util.HashSet<>();
+        for (DidRow d : store.didsAtIpnd(l.carrierId)) {
+            nums.add(d.number);
+            Long dd = ops.domainOfDid(d);
+            domains.add(dd == null ? -1L : dd);
+        }
+        r.setNumbers(String.join(",", nums));
+        r.setNumbercount(nums.size());
+        r.setUnused(nums.isEmpty());
+        r.setShared(domains.size() > 1);
+        r.setStale(l.carrierUpdated != null && System.currentTimeMillis() - l.carrierUpdated.toEpochMilli() > STALE_MS);
+        boolean dup = (l.locId != null && locIds.getOrDefault(l.locId, 0) > 1) || addresses.getOrDefault(normAddress(l.address), 0) > 1;
+        r.setDuplicate(dup);
+        if (admin) {
+            r.setMatchstate(l.matchState);
+            r.setMatchcandidates(l.matchJson);
+        }
+        r.setCanedit(maySwitch(domain, VoiceConfig.SelfServiceIpndEdit));
+        return r;
+    }
+
+    private static String normAddress(String a) {
+        return a == null ? "" : a.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", " ").trim();
+    }
+
+    @Override
+    public List<VoiceEmergencyLocationResponse> listEmergencyLocations(String id, String domainId, Boolean unmatched, Boolean unused) {
         Long domainFilter = domainIdFilter(domainId);
+        List<IpndRow> all = store.ipndLocations();
+        Map<String, Integer> locIds = new java.util.HashMap<>();
+        Map<String, Integer> addresses = new java.util.HashMap<>();
+        for (IpndRow l : all) {
+            if (l.locId != null) {
+                locIds.merge(l.locId, 1, Integer::sum);
+            }
+            if (StringUtils.isNotBlank(l.address)) {
+                addresses.merge(normAddress(l.address), 1, Integer::sum);
+            }
+        }
+        boolean admin = access.isRootAdmin();
         List<VoiceEmergencyLocationResponse> out = new ArrayList<>();
-        for (IpndRow l : store.ipndLocations()) {
+        for (IpndRow l : all) {
+            if (id != null && !id.equals(l.uuid)) {
+                continue;
+            }
             Long domain = ops.domainOfIpnd(l);
             if (!access.mayRead(domain) || domainFilter != null && !domainFilter.equals(domain)) {
                 continue;
             }
-            VoiceEmergencyLocationResponse r = new VoiceEmergencyLocationResponse();
-            r.setId(l.uuid);
-            r.setCarrierid(l.carrierId);
-            r.setName(l.name);
-            r.setAddress(l.address);
-            r.setMissingfields(l.missingFields);
-            r.setDomainid(domainUuid(domain));
-            r.setDomain(domainName(domain));
+            if (Boolean.TRUE.equals(unmatched) && l.locId != null) {
+                continue;
+            }
+            VoiceEmergencyLocationResponse r = locationResponse(l, domain, locIds, addresses, admin);
+            if (Boolean.TRUE.equals(unused) && store.didsAtIpnd(l.carrierId).size() > 0) {
+                continue;
+            }
             out.add(r);
         }
         return out;
+    }
+
+    private static String describe(org.apache.cloudstack.voice.carrier.CarrierIpndCreate c) {
+        if (!c.components()) {
+            return "free text: " + c.rawAddress;
+        }
+        List<String> p = new ArrayList<>();
+        for (String[] kv : new String[][] {{"unit", c.flatNumber}, {"level", c.levelNumber}, {"number", c.number}, {"street", c.street}, {"type", c.streetType},
+            {"locality", c.locality}, {"state", c.state}, {"postcode", c.postcode}}) {
+            if (StringUtils.isNotBlank(kv[1])) {
+                p.add(kv[0] + "=" + kv[1]);
+            }
+        }
+        return "components: " + String.join(", ", p);
+    }
+
+    private static String json(Map<String, String> m) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(m);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return "{}";
+        }
+    }
+
+    @Override
+    public List<VoiceEmergencyAddressResponse> searchEmergencyAddress(String query, String domainId, String locId) {
+        Long dom = domainIdFilter(domainId);
+        requireSwitch(dom, VoiceConfig.SelfServiceIpndEdit);
+        List<VoiceEmergencyAddressResponse> out = new ArrayList<>();
+        if (StringUtils.isNotBlank(locId)) {
+            VoiceEmergencyAddressResponse r = new VoiceEmergencyAddressResponse();
+            try {
+                r.setLocid(IpndAddress.locId(locId));
+            } catch (IllegalArgumentException e) {
+                throw refuse(e.getMessage());
+            }
+            r.setSource("manual");
+            r.setState("manual");
+            r.setMessage("LocID format is valid. Type the address as free text; OTW validates it against the national address file when the location is created.");
+            out.add(r);
+            return out;
+        }
+        NumbersIpnd.Search s = ipnd.search(dom, query);
+        for (org.apache.cloudstack.siteconnection.spi.AddressCandidate c : s.candidates) {
+            VoiceEmergencyAddressResponse r = new VoiceEmergencyAddressResponse();
+            r.setLocid(c.locId);
+            r.setFormatted(c.formatted);
+            r.setParts(json(c.parts));
+            r.setSource(c.source);
+            r.setState(s.state);
+            if (!c.parts.isEmpty()) {
+                r.setIpndpreview(describe(IpndAddress.fromParts(c.parts, c.formatted)));
+            }
+            out.add(r);
+        }
+        if (s.message != null || out.isEmpty()) {
+            VoiceEmergencyAddressResponse r = new VoiceEmergencyAddressResponse();
+            r.setState(s.state);
+            r.setRetryafter(s.retryAfter > 0 ? s.retryAfter : null);
+            r.setMessage(s.message != null ? s.message : "No candidate found; refine the address or enter the LocID by hand.");
+            out.add(r);
+        }
+        return out;
+    }
+
+    private NumbersIpnd.Spec spec(EmergencyLocationSpecCmd c) {
+        NumbersIpnd.Spec s = new NumbersIpnd.Spec();
+        s.name = StringUtils.trimToNull(c.getName());
+        s.locId = c.getLocId();
+        s.locSource = StringUtils.trimToNull(c.getLocSource());
+        if ("siteconnection".equals(s.locSource)) {
+            s.locSource = "carbon";
+        }
+        if (StringUtils.isNotBlank(c.getParts())) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode j = new com.fasterxml.jackson.databind.ObjectMapper().readTree(c.getParts());
+                java.util.Iterator<Map.Entry<String, com.fasterxml.jackson.databind.JsonNode>> it = j.fields();
+                while (it.hasNext()) {
+                    Map.Entry<String, com.fasterxml.jackson.databind.JsonNode> e = it.next();
+                    if (!e.getValue().isNull() && !e.getValue().isContainerNode() && !e.getValue().asText().trim().isEmpty()) {
+                        s.parts.put(e.getKey(), e.getValue().asText().trim());
+                    }
+                }
+            } catch (java.io.IOException e) {
+                throw refuse("parts must be the JSON object from searchVoiceEmergencyAddress");
+            }
+        }
+        s.formatted = StringUtils.trimToNull(c.getFormatted());
+        s.rawAddress = StringUtils.trimToNull(c.getAddress());
+        s.contactName1 = StringUtils.trimToNull(c.getContactName());
+        s.contactName2 = StringUtils.trimToNull(c.getContactName2());
+        s.contactPhone = StringUtils.trimToNull(c.getContactPhone());
+        s.findingName = StringUtils.trimToNull(c.getFindingName());
+        s.otwAddress = StringUtils.trimToNull(c.getOtwAddress());
+        s.actor = uid();
+        if (!access.isRootAdmin() && s.parts.isEmpty()) {
+            throw refuse("Pick an address from the search (free-text addresses are for administrators)");
+        }
+        if (!access.isRootAdmin() && s.findingName != null) {
+            throw refuse("Only an administrator can list a location in the directory");
+        }
+        return s;
+    }
+
+    private VoiceEmergencyLocationResponse locationResponse(IpndRow l) {
+        Map<String, Integer> none = new java.util.HashMap<>();
+        return locationResponse(l, ops.domainOfIpnd(l), none, none, access.isRootAdmin());
+    }
+
+    @Override
+    public VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd cmd, String domainId, String numbers, boolean allowDuplicate, String providerId,
+            boolean validateOnly) {
+        DomainVO dom = requireDomain(domainId);
+        requireSwitch(dom.getId(), VoiceConfig.SelfServiceIpndEdit);
+        NumbersIpnd.Spec s = spec(cmd);
+        s.domainId = dom.getId();
+        s.providerUuid = providerId;
+        s.allowDuplicate = allowDuplicate;
+        if (validateOnly) {
+            Result<org.apache.cloudstack.voice.carrier.CarrierIpndCreated> v = ipnd.validateAddress(s);
+            VoiceEmergencyLocationResponse r = new VoiceEmergencyLocationResponse();
+            if (v.dryRun) {
+                return dry(r, v);
+            }
+            List<String> c = new ArrayList<>();
+            for (Map.Entry<String, String> e : v.value.candidates.entrySet()) {
+                c.add((e.getKey().isEmpty() ? "" : "[" + e.getKey() + "] ") + e.getValue());
+            }
+            r.setMessage(c.isEmpty() ? "OTW offered no address to choose: " + String.join(" | ", v.value.trace) : "OTW validated the address to: " + String.join("; ", c));
+            return r;
+        }
+        List<String> ns = splitList(numbers);
+        s.numbers = ns == null ? new ArrayList<String>() : ns;
+        Result<IpndRow> res = ipnd.create(s, access.isRootAdmin());
+        if (res.dryRun) {
+            return dry(new VoiceEmergencyLocationResponse(), res);
+        }
+        event(EVENT_IPND_CREATE, "Created emergency location " + res.value.carrierId + " '" + res.value.name + "' for domain " + dom.getName());
+        return locationResponse(res.value);
+    }
+
+    @Override
+    public VoiceEmergencyLocationResponse replaceEmergencyLocation(String id, EmergencyLocationSpecCmd cmd) {
+        IpndRow old = location(id);
+        requireSwitch(ops.domainOfIpnd(old), VoiceConfig.SelfServiceIpndEdit);
+        NumbersIpnd.Spec s = spec(cmd);
+        Result<IpndRow> res = ipnd.replace(old, s, access.isRootAdmin());
+        if (res.dryRun) {
+            return dry(locationResponse(old), res);
+        }
+        event(EVENT_IPND_REPLACE, "Replaced emergency location " + old.carrierId + " with " + res.value.carrierId);
+        return locationResponse(res.value);
+    }
+
+    @Override
+    public String deleteEmergencyLocation(String id) {
+        requireRoot();
+        IpndRow l = location(id);
+        Result<Boolean> res = ipnd.delete(l, uid());
+        if (!res.dryRun) {
+            event(EVENT_IPND_DELETE, "Deleted emergency location " + l.carrierId + " '" + l.name + "'");
+            return "Emergency location " + l.carrierId + " deleted";
+        }
+        return res.message;
+    }
+
+    @Override
+    public VoiceEmergencyLocationResponse setEmergencyLocationLocId(String id, String locId, String source) {
+        requireRoot();
+        IpndRow l = ipnd.setLocId(location(id), locId, source, uid());
+        event(EVENT_IPND_LOCID, "Set the LocID of emergency location " + l.carrierId + " to " + StringUtils.defaultString(l.locId, "none"));
+        return locationResponse(l);
+    }
+
+    @Override
+    public VoiceEmergencyLocationResponse assignEmergencyLocationNumbers(String id, String numbers) {
+        IpndRow l = location(id);
+        requireSwitch(ops.domainOfIpnd(l), VoiceConfig.SelfServiceIpndEdit);
+        List<String> ns = splitList(numbers);
+        Result<IpndRow> res = ipnd.assign(l, ns == null ? new ArrayList<String>() : ns, access.isRootAdmin(), uid());
+        if (res.dryRun) {
+            return dry(locationResponse(l), res);
+        }
+        event(EVENT_IPND_ASSIGN, "Moved " + ns + " to emergency location " + l.carrierId);
+        return locationResponse(res.value);
+    }
+
+    @Override
+    public String matchEmergencyLocations() {
+        requireRoot();
+        String job = ipnd.startMatch(uid());
+        return "Bulk LocID match started (job " + job + "): one Carbon search per location without a LocID, paced by the lookup budget. Results appear on the Emergency Locations page.";
     }
 
     @Override
@@ -767,7 +1049,9 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
                 RevealVoiceTrunkPasswordCmd.class, DeleteVoiceTrunkCmd.class, AddVoiceTeamsDirectRoutingCmd.class, UpdateVoiceTeamsChannelsCmd.class,
                 CancelVoiceTeamsDirectRoutingCmd.class, AddVoiceTeamsOperatorConnectCmd.class, ListVoiceNumbersCmd.class, UpdateVoiceNumberRoutingCmd.class,
                 UpdateVoiceNumberCmd.class, SetVoiceNumberEmergencyLocationCmd.class, CancelVoiceNumberCmd.class, ListVoiceDialplansCmd.class, CreateVoiceDialplanCmd.class,
-                UpdateVoiceDialplanCmd.class, DeleteVoiceDialplanCmd.class, AssignVoiceDialplanNumbersCmd.class, ListVoiceEmergencyLocationsCmd.class, ListVoiceCallFlowsCmd.class));
+                UpdateVoiceDialplanCmd.class, DeleteVoiceDialplanCmd.class, AssignVoiceDialplanNumbersCmd.class, ListVoiceEmergencyLocationsCmd.class, ListVoiceCallFlowsCmd.class,
+                SearchVoiceEmergencyAddressCmd.class, CreateVoiceEmergencyLocationCmd.class, ReplaceVoiceEmergencyLocationCmd.class, DeleteVoiceEmergencyLocationCmd.class,
+                SetVoiceEmergencyLocationLocIdCmd.class, AssignVoiceEmergencyLocationNumbersCmd.class, MatchVoiceEmergencyLocationsCmd.class));
         return cmds;
     }
 
