@@ -15,15 +15,16 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { assignAction, awstStart, historyText, isVoiceAdmin, tenantColumn } from '@/views/voice/tenant'
+import voice from '@/config/section/voice'
+
+// jest.mock is hoisted above the imports; the factories only read mockPost when called
 const mockPost = jest.fn(() => Promise.resolve({}))
 jest.mock('@/api', () => ({
   callAPI: jest.fn(() => Promise.resolve({})),
   postAPI: (...args) => mockPost(...args)
 }))
 jest.mock('@/store', () => ({ getters: { apis: { createVoiceAssignment: {}, listVoiceAssignments: {} } } }))
-
-import { assignAction, awstStart, historyText, isVoiceAdmin, tenantColumn } from '@/views/voice/tenant'
-import voice from '@/config/section/voice'
 
 describe('Voice tenant ownership', () => {
   it('marks the Tenant column so an empty owner shows as Unassigned', () => {

@@ -24,7 +24,7 @@ under the License.
       :loading="loading"
       row-key="id"
       :columns="columns"
-      :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'domain']"
+      :search-fields="['number', 'alias', 'firstdestination', 'ipndname', 'ipndaddress', 'domain']"
       :filters="filters"
       :actions="actions"
       :handler="handler"
@@ -58,7 +58,12 @@ under the License.
         </template>
         <a-badge v-else-if="column.dataIndex === 'status'" :status="statusBadge(text)" :text="text" />
         <template v-else-if="column.dataIndex === 'firstdestination'"><destination-text :record="record" /></template>
-        <template v-else-if="column.dataIndex === 'ipndname'">{{ text || '—' }}</template>
+        <template v-else-if="column.dataIndex === 'ipndname'">
+          <a-tooltip v-if="record.ipndaddress" :title="text"><span>{{ record.ipndaddress }}</span></a-tooltip>
+          <template v-else-if="text">{{ text }}</template>
+          <span v-else-if="['13', '1300', '1800'].includes(record.kind)" class="sub">not required (inbound only)</span>
+          <template v-else>—</template>
+        </template>
         <template v-else>{{ text }}</template>
       </template>
 
