@@ -92,14 +92,42 @@ public class NodeCatalog implements PluggableService {
         Map<String, String> keys = pins(pins);
         String fields = "ssh_user=?,engine_sha256=?,public_key=?,pinned_host_keys=?,management_ips=?,name=?,credential_ref=?";
         String sql = add ? "INSERT INTO hvmig_node_access SET " + fields + ",uuid=?,cluster_uuid=?,created=NOW()" : "UPDATE hvmig_node_access SET " + fields
-                + " WHERE uuid=? AND cluster_uuid=? AND removed IS NULL AND NOT EXISTS (SELECT 1 FROM hvmig_job WHERE node_id=hvmig_node_access.id)";
-        try (Connection conn = TransactionLegacy.getStandaloneConnectionWithException(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            for (String host : keys.keySet()) { host(conn, cluster, host); }
-            ps.setString(1, user); ps.setString(2, sha); ps.setString(3, publicKey); ps.setString(4, pins); ps.setString(5, addresses);
-            ps.setString(6, cluster); ps.setString(7, cluster); ps.setString(8, record); ps.setString(9, cluster);
-            if (ps.executeUpdate() != 1) { throw new IllegalArgumentException("Node access missing or in use"); }
+                + " WHERE uuid=? AND cluster_uuid=? AND removed IS NULL";
+        try (Connection conn = TransactionLegacy.getStandaloneConnectionWithException()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                for (String host : keys.keySet()) { host(conn, cluster, host); }
+                if (!add) { guardUpdate(conn, record, cluster, user, sha, publicKey, pins, addresses); }
+                ps.setString(1, user); ps.setString(2, sha); ps.setString(3, publicKey); ps.setString(4, pins); ps.setString(5, addresses);
+                ps.setString(6, cluster); ps.setString(7, cluster); ps.setString(8, record); ps.setString(9, cluster);
+                if (ps.executeUpdate() != 1) { throw new IllegalArgumentException("Node access missing"); }
+                conn.commit();
+            } catch (RuntimeException e) { conn.rollback(); throw e; }
         } catch (SQLException e) { throw new IllegalStateException("Cannot save node access"); }
         return list(record).get(0);
+    }
+
+    /** Locks the node row and its jobs (so no job can start or change meanwhile), then applies {@link NodeUpdateGuard}. */
+    static void guardUpdate(Connection conn, String record, String cluster, String user, String sha, String publicKey, String pins, String addresses) throws SQLException {
+        long nodeId; boolean digest, access;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT id,ssh_user,engine_sha256,public_key,pinned_host_keys,management_ips FROM hvmig_node_access WHERE uuid=? AND cluster_uuid=? AND removed IS NULL FOR UPDATE")) {
+            ps.setString(1, record); ps.setString(2, cluster);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) { throw new IllegalArgumentException("Node access missing"); }
+                nodeId = rs.getLong(1);
+                digest = !sha.equals(rs.getString(3));
+                access = !user.equals(rs.getString(2)) || !publicKey.equals(rs.getString(4)) || !pins.equals(rs.getString(5)) || !addresses.equals(rs.getString(6));
+            }
+        }
+        List<NodeUpdateGuard.Job> jobs = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT uuid,phase,pending_decision,worker_status,record_state,pending_record_op,requires_hold,archived FROM hvmig_job WHERE node_id=? ORDER BY id FOR UPDATE")) {
+            ps.setLong(1, nodeId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) { jobs.add(new NodeUpdateGuard.Job(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getBoolean(7), rs.getBoolean(8))); }
+            }
+        }
+        String blocked = NodeUpdateGuard.blocker(jobs, digest, access);
+        if (blocked != null) { throw new IllegalArgumentException(blocked); }
     }
 
     public List<NodeResponse> list(String id) {
