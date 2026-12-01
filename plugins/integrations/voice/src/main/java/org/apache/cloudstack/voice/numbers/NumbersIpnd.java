@@ -121,6 +121,8 @@ public class NumbersIpnd {
         public String otwAddress;
         public List<String> numbers = new ArrayList<>();
         public boolean allowDuplicate;
+        /** Run OTW's step 1 only and report its validated candidates; nothing is created. */
+        public boolean validateOnly;
         public Long actor;
     }
 
@@ -277,6 +279,7 @@ public class NumbersIpnd {
         c.findingName = s.findingName;
         c.locationName = s.name;
         c.addressChoice = StringUtils.trimToNull(s.otwAddress);
+        c.validateOnly = s.validateOnly;
         return c;
     }
 
@@ -347,6 +350,20 @@ public class NumbersIpnd {
         }
     }
 
+    /** OTW's validation of the address (step 1 only, a write to the wizard, so it goes through the guard): the candidates it would confirm. */
+    public Result<CarrierIpndCreated> validateAddress(Spec s) {
+        validate(s);
+        s.validateOnly = true;
+        long provider = ops.defaultProvider(s.providerUuid);
+        CarrierIpndCreate req = request(s);
+        Write w = new Write("ipnd", "validate", "ipnd.validate", Collections.singletonList("ipnd:new"), "validate " + StringUtils.defaultIfBlank(req.expectedAddress, req.rawAddress), s.actor);
+        Result<CarrierIpndCreated> r = ops.write(w, job -> {
+            req.onStep = line -> jobs.step(job, line, "ok");
+            return ops.numbers(provider).createIpnd(req);
+        });
+        return r.dryRun ? new Result<>(true, null, NumbersOps.DRY_RUN_MESSAGE + " OTW would receive: " + preview(req)) : r;
+    }
+
     /** Creates the location at OTW (one wizard run), stores it with its LocID, gives it to the domain and optionally moves numbers to it. */
     public Result<IpndRow> create(Spec s, boolean admin) {
         validate(s);
@@ -367,16 +384,17 @@ public class NumbersIpnd {
         Write w = new Write("ipnd", uuid, "ipnd.create", keys, "create '" + s.name + "' at " + StringUtils.defaultIfBlank(req.expectedAddress, req.rawAddress) + ", locid="
                 + StringUtils.defaultString(s.locId, "none") + " (" + StringUtils.defaultString(s.locSource, "-") + "), domain=" + s.domainId
                 + (s.numbers.isEmpty() ? "" : ", numbers=" + String.join(",", s.numbers)), s.actor);
-        Result<IpndRow> r = ops.write(w, job -> doCreate(job, provider, s, req));
+        Result<IpndRow> r = ops.write(w, job -> doCreate(job, provider, s, req, uuid));
         return r.dryRun ? new Result<>(true, null, NumbersOps.DRY_RUN_MESSAGE + " OTW would receive: " + preview(req)) : r;
     }
 
-    private IpndRow doCreate(String job, long provider, Spec s, CarrierIpndCreate req) {
+    private IpndRow doCreate(String job, long provider, Spec s, CarrierIpndCreate req, String uuid) {
         CarrierNumbers c = ops.numbers(provider);
         req.onStep = line -> jobs.step(job, line, "ok");
         CarrierIpndCreated made = c.createIpnd(req);
         jobs.vendorRef(job, made.carrierId);
-        IpndRow row = store.upsertIpnd(provider, made.carrierId, StringUtils.defaultIfBlank(made.name, s.name), StringUtils.defaultIfBlank(made.confirmedAddress, req.expectedAddress), "");
+        IpndRow row = store.upsertIpnd(provider, made.carrierId, StringUtils.defaultIfBlank(made.name, s.name), StringUtils.defaultIfBlank(made.confirmedAddress, req.expectedAddress), "",
+                uuid == null ? UUID.randomUUID().toString() : uuid);
         try {
             store.setIpndLocId(row.id, s.locId, s.locSource, s.actor);
             assignments.assign(SubjectType.IPND_LOCATION, null, made.carrierId, s.domainId, false, Instant.now(), s.actor);
@@ -471,7 +489,7 @@ public class NumbersIpnd {
             CarrierNumbers c = ops.numbers(old.providerId);
             Set<String> live = new LinkedHashSet<>(nums);
             live.addAll(c.ipndNumbers(old.carrierId));
-            IpndRow made = doCreate(job, old.providerId, s, req);
+            IpndRow made = doCreate(job, old.providerId, s, req, null);
             if (!live.isEmpty()) {
                 moveNumbers(job, c, made, new ArrayList<>(live), s.actor);
             }

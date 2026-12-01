@@ -787,33 +787,6 @@ public class OtwNumbers implements CarrierNumbers {
                 .replaceAll("\\bPARADE\\b", "PDE").replaceAll("\\bLEVEL\\b", "L").replaceAll("\\bUNIT\\b", "U").trim();
     }
 
-    /**
-     * The value to post for the step-2 address choice: the caller's explicit choice, an option already checked, the only option, or the option
-     * whose text equals the expected address. Anything else is refused with the candidates, so the user can pick one and run the create again.
-     */
-    static String chooseAddress(Map<String, String> options, String checked, CarrierIpndCreate c) {
-        if (c.addressChoice != null && options.containsKey(c.addressChoice)) {
-            return c.addressChoice;
-        }
-        if (checked != null) {
-            return checked;
-        }
-        if (options.size() == 1) {
-            return options.keySet().iterator().next();
-        }
-        String want = normaliseAddress(c.expectedAddress != null ? c.expectedAddress : c.rawAddress);
-        for (Map.Entry<String, String> e : options.entrySet()) {
-            if (!want.isEmpty() && normaliseAddress(e.getValue()).equals(want)) {
-                return e.getKey();
-            }
-        }
-        StringBuilder sb = new StringBuilder("OTW validated the address to more than one candidate; pick one and create again (otwaddress=<value>): ");
-        for (Map.Entry<String, String> e : options.entrySet()) {
-            sb.append('[').append(e.getKey()).append("] ").append(e.getValue()).append("; ");
-        }
-        throw new OtwException(options.isEmpty() ? "OTW offered no validated address for this input" : sb.toString().trim());
-    }
-
     private static boolean nameField(String n) {
         String l = n.toLowerCase(Locale.ROOT);
         return l.contains("name") && !l.startsWith("customer_contact") && !l.startsWith("finding") && !l.equals("building_name") && !l.contains("override");
@@ -837,6 +810,154 @@ public class OtwNumbers implements CarrierNumbers {
         }
     }
 
+    private static final Pattern VERIFIED = Pattern.compile("Confirm verified address:\\s*\"([^\"]+)\"");
+    private static final Pattern MATCH_NOTE = Pattern.compile("may match your address\\.?\\s*(\\([^)]*\\))");
+
+    private static String noteText(OtwSession.Submitted cur) {
+        List<String> n = new ArrayList<>(cur.flash.warning);
+        n.addAll(cur.flash.success);
+        return n.isEmpty() ? "" : " notes=" + n;
+    }
+
+    /** The label OTW would show for the requested structure, e.g. "UNIT 1, 541 HAY STREET, SUBIACO WA 6008" (compared normalised). */
+    static String wanted(CarrierIpndCreate c) {
+        if (!c.components()) {
+            return c.expectedAddress != null ? c.expectedAddress : c.rawAddress;
+        }
+        StringBuilder sb = new StringBuilder();
+        String unit = c.unitType != null ? c.unitType : (nz(c.flatNumber).isEmpty() ? null : "Unit");
+        if (unit != null && !nz(c.flatNumber).isEmpty()) {
+            sb.append(unit).append(' ').append(c.flatNumber).append(", ");
+        }
+        if (!nz(c.levelNumber).isEmpty()) {
+            sb.append(c.floorType == null ? "Level" : c.floorType).append(' ').append(c.levelNumber).append(", ");
+        }
+        if (!nz(c.buildingName).isEmpty()) {
+            sb.append(c.buildingName).append(", ");
+        }
+        sb.append(nz(c.number).replace(" - ", "-")).append(' ').append(nz(c.street)).append(' ').append(nz(c.streetType)).append(", ")
+                .append(nz(c.locality)).append(' ').append(nz(c.state)).append(' ').append(nz(c.postcode));
+        return sb.toString();
+    }
+
+    /** The overrides of OTW's "Enter a Nearby Address" form that give the requested unit, floor, building name and street number. */
+    static Map<String, Object> adjustChanges(CarrierIpndCreate c, OtwForms.Form adjust) {
+        Map<String, Object> ch = new LinkedHashMap<>();
+        boolean flat = !nz(c.flatNumber).isEmpty();
+        ch.put("ipnd_building_type_override", flat ? (c.unitType != null ? c.unitType : "Unit") : "Not a Flat");
+        ch.put("ipnd_flat_override", flat ? c.flatNumber.trim() : "");
+        boolean floor = !nz(c.levelNumber).isEmpty();
+        ch.put("ipnd_floor_type_override", floor ? (c.floorType != null ? c.floorType : "Level") : "N/A");
+        ch.put("ipnd_floor_override", floor ? c.levelNumber.trim() : "");
+        ch.put("ipnd_building_name_override", nz(c.buildingName));
+        String num = nz(c.number).replace(" ", "");
+        if (!num.isEmpty()) {
+            ch.put("ipnd_building_number_override", num);
+        }
+        return ch;
+    }
+
+    /**
+     * Step 2 ("Confirm your details", mapped live in Q26): OTW offers the verified address it matched ("Use Matched Address", a hidden
+     * {@code address} G-NAF id), an "Enter a Nearby Address" form that keeps that street and overrides unit type and number, floor type and number,
+     * building name and street number, and a radio list of nearby addresses (plus "None of the above", value ""). The matched address is confirmed
+     * only when it is exactly the requested one; otherwise the overrides are posted. OTW silently ignores a level sent at step 1, so a level always
+     * goes through the overrides.
+     */
+    OtwSession.Submitted step2(CarrierIpndCreate c, CarrierIpndCreated out, OtwSession.Submitted cur) {
+        OtwForms.Form confirm = null;
+        OtwForms.Form adjust = null;
+        OtwForms.Form pick = null;
+        for (OtwForms.Form x : OtwForms.parse(cur.page)) {
+            if (x.action == null || !x.action.endsWith("/voice/ipnd/add/step3") || !"post".equals(x.method)) {
+                continue;
+            }
+            boolean radio = false;
+            for (OtwForms.Field f : x.fields) {
+                radio |= "radio".equals(f.type);
+            }
+            if (x.first("ipnd_building_type_override") != null) {
+                adjust = x;
+            } else if (radio) {
+                pick = x;
+            } else if (x.first("address") != null) {
+                confirm = x;
+            }
+        }
+        if (confirm == null && adjust == null && pick == null) {
+            if (cur.page.contains("name=\"raw_address\"")) {
+                throw new OtwException("OTW returned the first step again " + noteText(cur) + "; nothing was created");
+            }
+            throw new OtwException("OTW IPND wizard step 2 at " + cur.finalPath + " has no address form" + noteText(cur));
+        }
+        String text = OtwForms.text(cur.page.replaceAll("(?is)<script\\b.*?</script>", ""));
+        Matcher vm = VERIFIED.matcher(text);
+        String verified = vm.find() ? vm.group(1).trim() : null;
+        Matcher nm = MATCH_NOTE.matcher(text);
+        Map<String, String> nearby = new LinkedHashMap<>();
+        if (pick != null) {
+            for (Map.Entry<String, String> e : OtwForms.radioLabels(cur.page, "address").entrySet()) {
+                if (!e.getKey().isEmpty()) {
+                    nearby.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        String want = wanted(c);
+        note(c, out, "step 2 at " + cur.finalPath + ": matched=" + verified + (nm.find() ? " " + nm.group(1) : "") + "; forms: " + (confirm == null ? "" : "confirm ")
+                + (adjust == null ? "" : "adjust ") + (pick == null ? "" : "nearby(" + nearby.size() + ")") + "; wanted=" + want);
+        out.candidates.clear();
+        if (verified != null) {
+            out.candidates.put("", verified);
+        }
+        out.candidates.putAll(nearby);
+        boolean exact = verified != null && normaliseAddress(verified).equals(normaliseAddress(want));
+        if (c.addressChoice != null && nearby.containsKey(c.addressChoice)) {
+            out.confirmedAddress = nearby.get(c.addressChoice);
+            note(c, out, "step 2: nearby address chosen by the user: " + out.confirmedAddress);
+            if (c.validateOnly) {
+                return cur;
+            }
+            Map<String, Object> ch = new LinkedHashMap<>();
+            ch.put("address", c.addressChoice);
+            OtwSession.Submitted next = session.post(pick, ch, null, null, CallPriority.USER_WRITE);
+            capture("step3", next.page);
+            return next;
+        }
+        if (confirm != null && exact) {
+            out.confirmedAddress = verified;
+            note(c, out, "step 2: confirm the matched address (exact)");
+            if (c.validateOnly) {
+                return cur;
+            }
+            OtwSession.Submitted next = session.post(confirm, null, null, null, CallPriority.USER_WRITE);
+            capture("step3", next.page);
+            return next;
+        }
+        if (adjust != null && c.components()) {
+            Map<String, Object> ch = adjustChanges(c, adjust);
+            out.confirmedAddress = want;
+            note(c, out, "step 2: adjust " + adjust.first("base_address") + " with " + ch);
+            if (c.validateOnly) {
+                return cur;
+            }
+            OtwSession.Submitted next = session.post(adjust, ch, null, null, CallPriority.USER_WRITE);
+            capture("step3", next.page);
+            return next;
+        }
+        StringBuilder sb = new StringBuilder("OTW matched " + (verified == null ? "no address" : "\"" + verified + "\"") + ", not \"" + want + "\"");
+        if (!nearby.isEmpty()) {
+            sb.append("; nearby addresses (create again with otwaddress=<value>): ");
+            for (Map.Entry<String, String> e : nearby.entrySet()) {
+                sb.append('[').append(e.getKey()).append("] ").append(e.getValue()).append("; ");
+            }
+        }
+        if (c.validateOnly) {
+            note(c, out, sb.toString().trim());
+            return cur;
+        }
+        throw new OtwException(sb.toString().trim() + " Nothing was created.");
+    }
+
     @Override
     public CarrierIpndCreated createIpnd(CarrierIpndCreate c) {
         Set<String> before = new LinkedHashSet<>();
@@ -849,7 +970,11 @@ public class OtwNumbers implements CarrierNumbers {
         note(c, out, "step 1 " + shape(f1) + (c.components() ? " (components)" : " (free text)"));
         OtwSession.Submitted cur = session.post(f1, step1Changes(c), null, null, CallPriority.USER_WRITE);
         capture("step2", cur.page);
-        for (int step = 2; step <= 4 && cur.finalPath != null && cur.finalPath.contains("/voice/ipnd/add"); step++) {
+        cur = step2(c, out, cur);
+        if (c.validateOnly) {
+            return out;
+        }
+        for (int step = 3; step <= 4 && cur.finalPath != null && cur.finalPath.contains("/voice/ipnd/add"); step++) {
             OtwForms.Form f = null;
             for (OtwForms.Form x : OtwForms.parse(cur.page)) {
                 if (x.action != null && x.action.contains("/voice/ipnd/add") && "post".equals(x.method)) {
@@ -857,38 +982,24 @@ public class OtwNumbers implements CarrierNumbers {
                     break;
                 }
             }
-            if (f != null && f.first("raw_address") != null && f.first("customer_contact_name_1") != null) {
-                List<String> notes = new ArrayList<>(cur.flash.warning);
-                notes.addAll(cur.flash.error);
-                throw new OtwException("OTW returned the first step again" + (notes.isEmpty() ? "" : ": " + String.join("; ", notes)) + "; nothing was created");
-            }
             if (f == null) {
                 String why = OtwForms.pageError(cur.page);
                 throw new OtwException("OTW IPND wizard step " + step + " at " + cur.finalPath + " has no form" + (why == null ? "" : " (" + why + ")") + "; nothing was named");
             }
-            note(c, out, "step " + step + " at " + cur.finalPath + " " + shape(f) + (cur.flash.warning.isEmpty() ? "" : " notes=" + cur.flash.warning));
+            if (f.first("raw_address") != null || f.first("ipnd_building_type_override") != null) {
+                throw new OtwException("OTW returned an address step again at " + cur.finalPath + " " + noteText(cur) + "; nothing was named");
+            }
+            note(c, out, "step " + step + " at " + cur.finalPath + " " + shape(f) + noteText(cur));
             Map<String, Object> ch = new LinkedHashMap<>();
-            Set<String> radios = new LinkedHashSet<>();
             for (OtwForms.Field x : f.fields) {
-                if ("radio".equals(x.type)) {
-                    radios.add(x.name);
-                }
-            }
-            for (String r : radios) {
-                Map<String, String> labels = OtwForms.radioLabels(cur.page, r);
-                if (!r.toLowerCase(Locale.ROOT).contains("address") && f.first(r) == null) {
-                    throw new OtwException("OTW IPND wizard step " + step + " asks an unknown question (" + r + ": " + labels.values() + ")");
-                }
-                if (r.toLowerCase(Locale.ROOT).contains("address")) {
-                    String pick = chooseAddress(labels, f.first(r), c);
-                    ch.put(r, pick);
-                    out.confirmedAddress = labels.get(pick);
-                    note(c, out, "step " + step + " offered " + labels.size() + " address candidate(s); confirmed: " + labels.get(pick));
-                }
-            }
-            for (OtwForms.Field x : f.fields) {
-                if (("text".equals(x.type) || "textarea".equals(x.type)) && nameField(x.name) && (x.value == null || x.value.trim().isEmpty())) {
+                if (("text".equals(x.type) || "textarea".equals(x.type)) && nameField(x.name)) {
                     ch.put(x.name, c.locationName);
+                } else if ("list_code".equals(x.name)) {
+                    ch.put(x.name, c.findingName == null || c.findingName.trim().isEmpty() ? "UL" : "LE");
+                } else if ("usage_code".equals(x.name)) {
+                    ch.put(x.name, "B");
+                } else if ("radio".equals(x.type) && f.first(x.name) == null) {
+                    throw new OtwException("OTW IPND wizard step " + step + " asks an unknown question (" + x.name + ": " + OtwForms.radioLabels(cur.page, x.name).values() + ")");
                 }
             }
             cur = session.post(f, ch, null, null, CallPriority.USER_WRITE);

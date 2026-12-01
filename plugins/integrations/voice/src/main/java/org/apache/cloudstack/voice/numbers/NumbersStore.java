@@ -496,17 +496,22 @@ public class NumbersStore {
     }
 
     public IpndRow upsertIpnd(long providerId, String carrierId, String name, String address, String missing) {
+        return upsertIpnd(providerId, carrierId, name, address, missing, UUID.randomUUID().toString());
+    }
+
+    /** As above with the uuid a new row gets (a create keys its job and History on it before the carrier id is known). */
+    public IpndRow upsertIpnd(long providerId, String carrierId, String name, String address, String missing, String uuid) {
         Instant now = Instant.now();
         VoiceDb.update("INSERT INTO cloud.voice_ipnd_location (uuid, provider_id, carrier_id, name, formatted_address, missing_fields, last_seen, created) VALUES (?,?,?,?,?,?,?,?) "
                 + "ON DUPLICATE KEY UPDATE name = VALUES(name), formatted_address = VALUES(formatted_address), missing_fields = VALUES(missing_fields), miss_count = 0, last_seen = VALUES(last_seen), removed = NULL",
-                UUID.randomUUID().toString(), providerId, carrierId, trim(name, 255), trim(address, 512), trim(missing, 255), now, now);
+                uuid, providerId, carrierId, trim(name, 255), trim(address, 512), trim(missing, 255), now, now);
         Row r = VoiceDb.queryOne("SELECT * FROM cloud.voice_ipnd_location WHERE provider_id = ? AND carrier_id = ?", providerId, carrierId);
         return r == null ? null : ipnd(r);
     }
 
     public void saveIpndDetail(long id, String addressJson, String contactName, String contactNumber, String listCode, Instant carrierUpdated, String uploadErrors) {
         VoiceDb.update("UPDATE cloud.voice_ipnd_location SET address_json = ?, contact_name = ?, contact_number = ?, list_code = ?, carrier_updated = ?, upload_errors = ?, "
-                + "last_detail = ? WHERE id = ?", addressJson, trim(contactName, 80), trim(contactNumber, 20), trim(listCode, 2), carrierUpdated, uploadErrors, Instant.now(), id);
+                + "last_detail = ? WHERE id = ?", addressJson, trim(contactName, 80), trim(contactNumber, 20), StringUtils.left(listCode, 2), carrierUpdated, uploadErrors, Instant.now(), id);
     }
 
     public void setIpndLocId(long id, String locId, String source, Long userId) {

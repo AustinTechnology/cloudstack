@@ -66,24 +66,32 @@ public class IpndAddressTest {
                 "locality_name", "PERTH", "postcode", "6000", "state_territory_code", "WA"), "12 SAMPLE TERRACE (LEVEL 7), PERTH WA 6000");
         assertTrue(l.components());
         assertEquals("7", l.levelNumber);
+        assertEquals("Level", l.floorType);
         assertEquals("TERRACE", l.streetType);
+        assertNull("a bracketed level is not a building name", l.buildingName);
         CarrierIpndCreate r = IpndAddress.fromParts(parts("road_number_1", "14", "road_number_2", "16", "road_name", "SAMPLE", "road_type_code", "RD",
                 "locality_name", "MALAGA", "postcode", "6090", "state_territory_code", "WA"), "14-16 SAMPLE ROAD, MALAGA WA 6090");
         assertEquals("14 - 16", r.number);
     }
 
     @Test
-    public void shopsComplexesAndLotsGoAsFreeTextWithTheBracketAsAPrefix() {
+    public void shopsAndComplexesBecomeStepTwoOverridesAndOnlyLotsAndUnknownTypesGoAsFreeText() {
         CarrierIpndCreate shop = IpndAddress.fromParts(parts("unit_type_code", "SHOP", "unit_number", "10", "road_number_1", "9", "road_name", "SAMPLE",
                 "road_type_code", "ST", "locality_name", "PERTH", "postcode", "6000", "state_territory_code", "WA"), "SHOP 10, 9 SAMPLE STREET, PERTH WA 6000");
-        assertFalse(shop.components());
-        assertEquals("SHOP 10, 9 SAMPLE STREET, PERTH WA 6000", shop.rawAddress);
+        assertTrue(shop.components());
+        assertEquals("Shop", shop.unitType);
+        assertEquals("10", shop.flatNumber);
         CarrierIpndCreate centre = IpndAddress.fromParts(parts("road_number_1", "1", "road_name", "SAMPLE", "road_type_code", "ST", "locality_name", "KARDINYA",
                 "postcode", "6163", "state_territory_code", "WA"), "1 SAMPLE STREET (KARDINYA SAMPLE CENTRE), KARDINYA WA 6163");
-        assertEquals("KARDINYA SAMPLE CENTRE, 1 SAMPLE STREET, KARDINYA WA 6163", centre.rawAddress);
+        assertEquals("KARDINYA SAMPLE CENTRE", centre.buildingName);
+        assertEquals("KARDINYA SAMPLE CENTRE, 1 SAMPLE STREET, KARDINYA WA 6163", centre.expectedAddress);
         CarrierIpndCreate lot = IpndAddress.fromParts(parts("lot_number", "200", "road_name", "SAMPLE", "road_type_code", "RD", "locality_name", "ADELAIDE",
                 "postcode", "5000", "state_territory_code", "SA"), "LOT 200 SAMPLE ROAD, ADELAIDE SA 5000");
         assertFalse(lot.components());
+        assertEquals("LOT 200 SAMPLE ROAD, ADELAIDE SA 5000", lot.rawAddress);
+        CarrierIpndCreate odd = IpndAddress.fromParts(parts("unit_type_code", "VLLA", "unit_number", "2", "road_number_1", "9", "road_name", "SAMPLE",
+                "road_type_code", "ST", "locality_name", "PERTH", "postcode", "6000", "state_territory_code", "WA"), "VILLA 2, 9 SAMPLE STREET, PERTH WA 6000");
+        assertFalse("an unknown unit type is not guessed", odd.components());
     }
 
     @Test

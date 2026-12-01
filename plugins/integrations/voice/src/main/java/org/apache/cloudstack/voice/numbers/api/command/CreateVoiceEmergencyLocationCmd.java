@@ -44,9 +44,13 @@ public class CreateVoiceEmergencyLocationCmd extends EmergencyLocationSpecCmd {
     @Parameter(name = "providerid", type = CommandType.STRING, required = false, description = "Voice provider (default: the only enabled one)")
     private String providerId;
 
+    @Parameter(name = "validateonly", type = CommandType.BOOLEAN, required = false,
+            description = "Only run OTW's address validation (wizard step 1) and return its candidates in the message; nothing is created")
+    private Boolean validateOnly;
+
     @Override
     public void execute() {
-        VoiceEmergencyLocationResponse r = service.createEmergencyLocation(this, domainId, numbers, Boolean.TRUE.equals(allowDuplicate), providerId);
+        VoiceEmergencyLocationResponse r = service.createEmergencyLocation(this, domainId, numbers, Boolean.TRUE.equals(allowDuplicate), providerId, Boolean.TRUE.equals(validateOnly));
         r.setResponseName(getCommandName());
         setResponseObject(r);
     }

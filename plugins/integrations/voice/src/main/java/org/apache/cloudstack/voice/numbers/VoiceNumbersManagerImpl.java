@@ -935,13 +935,27 @@ public class VoiceNumbersManagerImpl extends ManagerBase implements VoiceNumbers
     }
 
     @Override
-    public VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd cmd, String domainId, String numbers, boolean allowDuplicate, String providerId) {
+    public VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd cmd, String domainId, String numbers, boolean allowDuplicate, String providerId,
+            boolean validateOnly) {
         DomainVO dom = requireDomain(domainId);
         requireSwitch(dom.getId(), VoiceConfig.SelfServiceIpndEdit);
         NumbersIpnd.Spec s = spec(cmd);
         s.domainId = dom.getId();
         s.providerUuid = providerId;
         s.allowDuplicate = allowDuplicate;
+        if (validateOnly) {
+            Result<org.apache.cloudstack.voice.carrier.CarrierIpndCreated> v = ipnd.validateAddress(s);
+            VoiceEmergencyLocationResponse r = new VoiceEmergencyLocationResponse();
+            if (v.dryRun) {
+                return dry(r, v);
+            }
+            List<String> c = new ArrayList<>();
+            for (Map.Entry<String, String> e : v.value.candidates.entrySet()) {
+                c.add((e.getKey().isEmpty() ? "" : "[" + e.getKey() + "] ") + e.getValue());
+            }
+            r.setMessage(c.isEmpty() ? "OTW offered no address to choose: " + String.join(" | ", v.value.trace) : "OTW validated the address to: " + String.join("; ", c));
+            return r;
+        }
         List<String> ns = splitList(numbers);
         s.numbers = ns == null ? new ArrayList<String>() : ns;
         Result<IpndRow> res = ipnd.create(s, access.isRootAdmin());

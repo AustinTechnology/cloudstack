@@ -103,7 +103,8 @@ public interface VoiceNumbersService extends PluggableService {
 
     List<VoiceEmergencyAddressResponse> searchEmergencyAddress(String query, String domainId, String locId);
 
-    VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd spec, String domainId, String numbers, boolean allowDuplicate, String providerId);
+    VoiceEmergencyLocationResponse createEmergencyLocation(EmergencyLocationSpecCmd spec, String domainId, String numbers, boolean allowDuplicate, String providerId,
+            boolean validateOnly);
 
     VoiceEmergencyLocationResponse replaceEmergencyLocation(String id, EmergencyLocationSpecCmd spec);
 

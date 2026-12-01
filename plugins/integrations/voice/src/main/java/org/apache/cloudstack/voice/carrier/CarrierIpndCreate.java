@@ -32,6 +32,10 @@ public class CarrierIpndCreate {
 
     public String levelNumber;
     public String flatNumber;
+    /** OTW's flat type for the step-2 override ("Unit", "Shop", "Office", "Suite", "Kiosk", ...); null with a flat number means Unit. */
+    public String unitType;
+    /** OTW's floor type for the step-2 override; null with a level means "Level". */
+    public String floorType;
     public String number;
     public String buildingName;
     public String street;
@@ -45,6 +49,8 @@ public class CarrierIpndCreate {
     public String expectedAddress;
     /** An explicit step-2 candidate value (from an earlier refusal that listed them). */
     public String addressChoice;
+    /** Stop after step 1 and report OTW's validated candidates (the "validation preview"); nothing is named or created. */
+    public boolean validateOnly;
     /** Receives each wizard step's form shape as it happens, so a failure part-way still leaves the trace in the job. */
     public java.util.function.Consumer<String> onStep;
 

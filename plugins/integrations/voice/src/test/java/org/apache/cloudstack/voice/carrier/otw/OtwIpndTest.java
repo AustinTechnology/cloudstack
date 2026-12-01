@@ -19,9 +19,7 @@ package org.apache.cloudstack.voice.carrier.otw;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.apache.cloudstack.voice.carrier.CarrierIpndCreate;
@@ -57,25 +55,29 @@ public class OtwIpndTest {
     }
 
     @Test
-    public void stepTwoTakesTheOnlyOrTheMatchingCandidateAndRefusesToGuess() {
+    public void theStepTwoOverridesCarryTheLevelOtwIgnoresAtStepOne() {
         CarrierIpndCreate c = new CarrierIpndCreate();
-        c.expectedAddress = "LEVEL 2, 541 SAMPLE STREET, SUBIACO WA 6008";
-        Map<String, String> one = new LinkedHashMap<>();
-        one.put("G1", "Level 2 541 SAMPLE ST SUBIACO WA 6008");
-        assertEquals("G1", OtwNumbers.chooseAddress(one, null, c));
-        Map<String, String> two = new LinkedHashMap<>(one);
-        two.put("G2", "541 SAMPLE ST SUBIACO WA 6008");
-        assertEquals("G1", OtwNumbers.chooseAddress(two, null, c));
-        assertEquals("an option the page already checked wins", "G2", OtwNumbers.chooseAddress(two, "G2", c));
-        c.expectedAddress = "9 OTHER ROAD, PERTH WA 6000";
-        try {
-            OtwNumbers.chooseAddress(two, null, c);
-            fail("must not guess between candidates");
-        } catch (OtwException e) {
-            assertTrue(e.getMessage().contains("[G1]") && e.getMessage().contains("[G2]"));
-        }
-        c.addressChoice = "G2";
-        assertEquals(OtwNumbers.chooseAddress(two, null, c), "G2");
+        c.levelNumber = "2";
+        c.number = "541";
+        c.street = "SAMPLE";
+        c.streetType = "STREET";
+        c.locality = "SUBIACO";
+        c.state = "WA";
+        c.postcode = "6008";
+        assertEquals("Level 2, 541 SAMPLE STREET, SUBIACO WA 6008", OtwNumbers.wanted(c));
+        Map<String, Object> ch = OtwNumbers.adjustChanges(c, null);
+        assertEquals("Not a Flat", ch.get("ipnd_building_type_override"));
+        assertEquals("Level", ch.get("ipnd_floor_type_override"));
+        assertEquals("2", ch.get("ipnd_floor_override"));
+        assertEquals("541", ch.get("ipnd_building_number_override"));
+        c.flatNumber = "10";
+        c.unitType = "Shop";
+        c.levelNumber = null;
+        Map<String, Object> shop = OtwNumbers.adjustChanges(c, null);
+        assertEquals("Shop", shop.get("ipnd_building_type_override"));
+        assertEquals("10", shop.get("ipnd_flat_override"));
+        assertEquals("N/A", shop.get("ipnd_floor_type_override"));
+        assertTrue(OtwNumbers.normaliseAddress("UNIT 1, 541 HAY STREET, SUBIACO WA 6008").equals(OtwNumbers.normaliseAddress("Unit 1, 541 HAY ST, SUBIACO WA 6008")));
     }
 
     @Test

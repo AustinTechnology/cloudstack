@@ -25,4 +25,6 @@ public class CarrierIpndCreated {
     public String name;
     public String confirmedAddress;
     public final List<String> trace = new ArrayList<>();
+    /** Validate-only runs: OTW's step-2 candidates (value to label); a single unlisted address shows as one entry keyed "". */
+    public final java.util.Map<String, String> candidates = new java.util.LinkedHashMap<>();
 }

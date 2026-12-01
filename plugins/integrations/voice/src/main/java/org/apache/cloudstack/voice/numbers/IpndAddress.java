@@ -119,28 +119,65 @@ public final class IpndAddress {
         return ROAD_TYPES.get(code.toUpperCase(Locale.ROOT));
     }
 
+    /** Carbon unit type codes to OTW's flat types (the step-2 override list); a code missing here goes as free text. */
+    static final Map<String, String> OTW_FLAT_TYPES = new HashMap<>();
+    /** Carbon level type codes to OTW's floor types; no code means "Level". */
+    static final Map<String, String> OTW_FLOOR_TYPES = new HashMap<>();
+
+    static {
+        String[][] flats = {{"UNIT", "Unit"}, {"SHOP", "Shop"}, {"OFFC", "Office"}, {"SUITE", "Suite"}, {"SE", "Suite"}, {"KSK", "Kiosk"}, {"FCTY", "Factory"},
+            {"WHSE", "Warehouse"}, {"APT", "Apartment"}, {"FLAT", "Flat"}, {"RM", "Room"}, {"SHED", "Shed"}, {"STLL", "Stall"}, {"SITE", "Site"}, {"MB", "Marine Berth"}};
+        for (String[] f : flats) {
+            OTW_FLAT_TYPES.put(f[0], f[1]);
+        }
+        String[][] floors = {{"L", "Level"}, {"FL", "Floor"}, {"B", "Basement"}, {"M", "Mezzanine"}, {"UG", "Upper Ground"}, {"LG", "Lower Ground"}};
+        for (String[] f : floors) {
+            OTW_FLOOR_TYPES.put(f[0], f[1]);
+        }
+    }
+
+    /** The bracketed part of Carbon's formatted address when it names a complex, not a level: "(THE BENTLEY CENTRE)". */
+    static String complexName(String formatted) {
+        if (formatted == null) {
+            return null;
+        }
+        Matcher m = BRACKETS.matcher(formatted.trim());
+        if (!m.matches()) {
+            return null;
+        }
+        String b = m.group(2).trim();
+        return b.toUpperCase(Locale.ROOT).matches("(LEVEL|FLOOR|GROUND|BASEMENT|MEZZANINE).*") ? null : b;
+    }
+
     /**
-     * The OTW create request for a Carbon candidate (contact and name are added by the caller). Components when the address has only a plain or
-     * suffixed street number, an optional UNIT number and an optional level, and the street type is known; free text (Carbon's formatted address
-     * with the bracketed part as a prefix) otherwise: other unit types, lot-only addresses, complexes.
+     * The OTW create request for a Carbon candidate (contact and name are added by the caller). Components (street, number, locality) plus the
+     * unit, floor and building name that OTW's step-2 overrides set (OTW ignores a level sent at step 1 and its step-1 form has no unit type):
+     * whenever there is a street number and the unit and level types are known. Free text (Carbon's formatted address with the bracketed part as
+     * a prefix) otherwise: lot-only addresses, unknown unit or level types, street types missing from the table.
      */
     public static CarrierIpndCreate fromParts(Map<String, String> parts, String formatted) {
         CarrierIpndCreate c = new CarrierIpndCreate();
-        String unitType = p(parts, "unit_type_code");
+        String unitCode = p(parts, "unit_type_code");
+        String levelCode = p(parts, "level_type_code");
         String road1 = p(parts, "road_number_1");
         String road2 = p(parts, "road_number_2");
         String type = streetType(parts, formatted);
-        boolean complex = formatted != null && formatted.contains("(") && !formatted.toUpperCase(Locale.ROOT).matches(".*\\(LEVEL [^)]*\\).*");
+        String flatType = unitCode == null ? null : OTW_FLAT_TYPES.get(unitCode.toUpperCase(Locale.ROOT));
+        String floorType = p(parts, "level_number") == null ? null : (levelCode == null ? "Level" : OTW_FLOOR_TYPES.get(levelCode.toUpperCase(Locale.ROOT)));
         boolean plain = road1 != null && NUMBER.matcher(road1).matches() && (road2 == null || NUMBER.matcher(road2).matches())
-                && (unitType == null || "UNIT".equalsIgnoreCase(unitType)) && type != null && !complex && p(parts, "road_suffix_code") == null
-                && p(parts, "road_name") != null && p(parts, "locality_name") != null && p(parts, "state_territory_code") != null && postcode(p(parts, "postcode")) != null;
+                && (unitCode == null || flatType != null) && (p(parts, "level_number") == null || floorType != null) && type != null
+                && p(parts, "road_suffix_code") == null && p(parts, "road_name") != null && p(parts, "locality_name") != null
+                && p(parts, "state_territory_code") != null && postcode(p(parts, "postcode")) != null;
         c.expectedAddress = bracketsToPrefix(formatted);
         if (!plain) {
             c.rawAddress = bracketsToPrefix(formatted);
             return c;
         }
-        c.flatNumber = unitType == null ? null : p(parts, "unit_number");
+        c.flatNumber = unitCode == null ? null : p(parts, "unit_number");
+        c.unitType = c.flatNumber == null ? null : flatType;
         c.levelNumber = p(parts, "level_number");
+        c.floorType = floorType;
+        c.buildingName = complexName(formatted);
         c.number = road2 == null ? road1 : road1 + " - " + road2;
         c.street = p(parts, "road_name");
         c.streetType = type;
