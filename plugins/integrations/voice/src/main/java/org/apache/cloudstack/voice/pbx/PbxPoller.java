@@ -90,7 +90,7 @@ public class PbxPoller {
             List<YeastarReads.Extension> exts = api.extensions();
             List<PbxRepo.ExtRow> rows = new ArrayList<>();
             for (YeastarReads.Extension e : exts) {
-                rows.add(new PbxRepo.ExtRow(e.id, e.number, e.name, e.sipPhoneOnline, now));
+                rows.add(new PbxRepo.ExtRow(e.id, e.number, e.name, e.online, now));
             }
             repo.replaceExtensions(pbxId, rows, now);
             if (due(cursor, "trunkAt", now, TRUNK_EVERY)) {

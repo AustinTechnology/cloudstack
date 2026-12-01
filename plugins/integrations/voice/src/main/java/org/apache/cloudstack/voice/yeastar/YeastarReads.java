@@ -43,7 +43,8 @@ public class YeastarReads {
         public long id;
         public String number;
         public String name;
-        public boolean sipPhoneOnline;
+        /** Registered on any client type; see {@link #isOnline(JsonNode)}. */
+        public boolean online;
         public String sipPhoneIp;
     }
 
@@ -127,11 +128,37 @@ public class YeastarReads {
             e.number = r.path("number").asText(null);
             e.name = r.path("caller_id_name").asText(null);
             JsonNode sip = r.path("online_status").path("sip_phone");
-            e.sipPhoneOnline = sip.path("status").asInt() == 1;
+            e.online = isOnline(r.path("online_status"));
             JsonNode list = sip.path("status_list");
             e.sipPhoneIp = list.isArray() && list.size() > 0 ? list.get(0).path("ip").asText(null) : null;
             return e;
         });
+    }
+
+    /** The client types an extension can register from, as keys of {@code online_status}. */
+    static final String[] CLIENT_TYPES = {"sip_phone", "linkus_desktop", "linkus_mobile", "linkus_web", "fxs_phone"};
+
+    /**
+     * An extension is online when any client type has a registered contact. A client's top-level {@code status} is not
+     * reliable: on 83.20/83.25 a registered SIP phone reports {@code sip_phone.status = 0} with
+     * {@code status_list = [{status: 1}]}, while Linkus sets both. So read {@code status_list[].status} and fall back to the
+     * top-level {@code status} only when the client has no {@code status_list} (older shape).
+     */
+    static boolean isOnline(JsonNode onlineStatus) {
+        for (String type : CLIENT_TYPES) {
+            JsonNode client = onlineStatus.path(type);
+            JsonNode list = client.path("status_list");
+            if (list.isArray()) {
+                for (JsonNode contact : list) {
+                    if (contact.path("status").asInt() == 1) {
+                        return true;
+                    }
+                }
+            } else if (client.path("status").asInt() == 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public List<Trunk> trunks() {
