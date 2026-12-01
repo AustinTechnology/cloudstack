@@ -18,6 +18,7 @@ package org.apache.cloudstack.voice.yeastar;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -101,11 +102,27 @@ public class YeastarSessionTest {
         assertEquals(800, c.extensionCapacity);
         assertEquals(5, c.extensionUsed);
         assertEquals("the fixture is the live shape with scrubbed values: 3 rows on the page", 3, r.extensions().size());
-        assertFalse(r.extensions().get(0).sipPhoneOnline);
+        assertFalse(r.extensions().get(0).online);
         assertTrue("data: null is an empty list, not an error", r.trunks().isEmpty());
         assertTrue(r.phones().isEmpty());
         assertEquals("one token serves every call", 1, f.count("get_token"));
         assertTrue(f.urls.get(1).contains("access_token=TOK-1"));
+    }
+
+    @Test
+    public void extensionOnlineReadsEveryClientsStatusList() {
+        // Redacted real shapes (2 Dec 2026): FEC 83.25 SIP phone, NHC 83.25 Linkus mobile, an unregistered extension,
+        // a client with only the top-level status, and a listed contact that is not registered.
+        Fake f = new Fake().on("get_token", TOKEN_OK).on("extension/list", fixture("extension_list_online.json"));
+        List<YeastarReads.Extension> ext = new YeastarReads(session(f, new AtomicLong(1))).extensions();
+        assertEquals(5, ext.size());
+        assertTrue("FEC: sip_phone.status 0 but status_list [1] is registered", ext.get(0).online);
+        assertEquals("192.0.2.11", ext.get(0).sipPhoneIp);
+        assertTrue("NHC: linkus_mobile status_list [1]", ext.get(1).online);
+        assertNull(ext.get(1).sipPhoneIp);
+        assertFalse("no client registered", ext.get(2).online);
+        assertTrue("no status_list: fall back to the top-level status", ext.get(3).online);
+        assertFalse("status_list present: its entries decide, all 0", ext.get(4).online);
     }
 
     @Test

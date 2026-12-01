@@ -80,7 +80,7 @@ public class PbxPollerTest {
         e.id = 11;
         e.number = "101";
         e.name = "Front Desk";
-        e.sipPhoneOnline = true;
+        e.online = true;
         pse.extensions.add(e);
     }
 

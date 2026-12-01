@@ -1,0 +1,72 @@
+{
+ "errcode": 0,
+ "errmsg": "SUCCESS",
+ "total_number": 5,
+ "data": [
+  {
+   "id": 1,
+   "number": "101",
+   "caller_id_name": "FEC SIP phone registered (83.25.0.27)",
+   "presence_status": "available",
+   "online_status": {
+    "fxs_phone": {"status": 0},
+    "linkus_desktop": {"status": 0},
+    "linkus_mobile": {"status": 0},
+    "linkus_web": {"status": 0},
+    "sip_phone": {"ext_dev_type": "<str>", "status": 0, "status_list": [{"ip": "192.0.2.11", "status": 1}]}
+   }
+  },
+  {
+   "id": 2,
+   "number": "102",
+   "caller_id_name": "NHC Linkus mobile registered (83.25)",
+   "presence_status": "off_work",
+   "online_status": {
+    "fxs_phone": {"status": 0},
+    "linkus_desktop": {"status": 0},
+    "linkus_mobile": {"ext_dev_type": "<str>", "status": 1, "status_list": [{"ip": "192.0.2.12", "linkus_dev_type": "<str>", "status": 1}]},
+    "linkus_web": {"status": 0},
+    "sip_phone": {"status": 0}
+   }
+  },
+  {
+   "id": 3,
+   "number": "299",
+   "caller_id_name": "FEC unregistered",
+   "presence_status": "available",
+   "online_status": {
+    "fxs_phone": {"status": 0},
+    "linkus_desktop": {"status": 0},
+    "linkus_mobile": {"status": 0},
+    "linkus_web": {"status": 0},
+    "sip_phone": {"status": 0}
+   }
+  },
+  {
+   "id": 4,
+   "number": "199",
+   "caller_id_name": "Top-level status only (no status_list)",
+   "presence_status": "available",
+   "online_status": {
+    "fxs_phone": {"status": 0},
+    "linkus_desktop": {"status": 1},
+    "linkus_mobile": {"status": 0},
+    "linkus_web": {"status": 0},
+    "sip_phone": {"status": 0}
+   }
+  },
+  {
+   "id": 5,
+   "number": "105",
+   "caller_id_name": "Contact listed but not registered",
+   "presence_status": "available",
+   "online_status": {
+    "fxs_phone": {"status": 0},
+    "linkus_desktop": {"status": 0},
+    "linkus_mobile": {"status": 0},
+    "linkus_web": {"status": 0},
+    "sip_phone": {"ext_dev_type": "<str>", "status": 0, "status_list": [{"ip": "192.0.2.15", "status": 0}]}
+   }
+  }
+ ]
+}
