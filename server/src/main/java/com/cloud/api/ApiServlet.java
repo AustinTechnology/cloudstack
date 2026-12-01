@@ -752,6 +752,11 @@ public class ApiServlet extends HttpServlet {
             return "";
         }
 
+        // updateConfiguration name=<...password|secret...> value=<secret>: the secret is in "value", not in a secret-named key.
+        String[] cfgName = reqParams.get(ApiConstants.NAME);
+        boolean secretValue = cfgName != null && cfgName.length > 0 && cfgName[0] != null
+                && (cfgName[0].toLowerCase().contains("password") || cfgName[0].toLowerCase().contains("secret"));
+
         StringBuilder cleanParamsString = new StringBuilder();
         for (Map.Entry<String, String[]> reqParam : reqParams.entrySet()) {
             if (org.apache.commons.lang3.StringUtils.isBlank(reqParam.getKey())) {
@@ -761,7 +766,8 @@ public class ApiServlet extends HttpServlet {
             cleanParamsString.append(reqParam.getKey());
             cleanParamsString.append("=");
 
-            if (reqParam.getKey().toLowerCase().contains("password")
+            if ((secretValue && ApiConstants.VALUE.equalsIgnoreCase(reqParam.getKey()))
+                    || reqParam.getKey().toLowerCase().contains("password")
                     || reqParam.getKey().toLowerCase().contains("privatekey")
                     || reqParam.getKey().toLowerCase().contains("accesskey")
                     || reqParam.getKey().toLowerCase().contains("secret")) {

@@ -1,0 +1,205 @@
+[
+ {
+  "pool_name": ".mgr",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "replicated_rule",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": ".rgw.root",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.log",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.control",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.meta",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.index",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.data",
+  "type": "erasure",
+  "size": 5,
+  "crush_rule": "p2.rgw.buckets.data",
+  "erasure_code_profile": "clay-k3m2d4"
+ },
+ {
+  "pool_name": "p2.rgw.buckets.non-ec",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": ".nfs",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.10K.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "replicated_rule",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd.cloudstack.p3.ssd.replicated",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "p3.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "cephfs.cloudstack.library.meta",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "p3.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "cephfs.cloudstack.library.data",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.hdd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": ".smb",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.10K.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd.cloudstack.p0.ssd-10k.replicated",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.hybrid.p3-ssd-primary.10k.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.data-ec72.hdd",
+  "type": "erasure",
+  "size": 9,
+  "crush_rule": "p2.rgw.buckets.data-ec72.hdd",
+  "erasure_code_profile": "clay-k7m2d8"
+ },
+ {
+  "pool_name": "p2.rgw.buckets.data-rep3.hdd",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.hdd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.index-veeam",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.non-ec-veeam",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rgw.ec72-immutable.index",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rgw.ec72-immutable.non-ec",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd.cloudstack.p0.10k.ec42.v2",
+  "type": "erasure",
+  "size": 6,
+  "crush_rule": "rbd.cloudstack.p0.10k.ec42.v2",
+  "erasure_code_profile": "ec-4-2-fast-10k-v2"
+ },
+ {
+  "pool_name": "rbd.cloudstack.p0.10k.ec42.v2.meta",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "rbd.cloudstack.p0.10k.replicated.v2",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd.p0.hdd.ec42.data",
+  "type": "erasure",
+  "size": 6,
+  "crush_rule": "p0-hdd-fastec42-rule",
+  "erasure_code_profile": "p0-hdd-fastec42-profile"
+ },
+ {
+  "pool_name": "rbd.p0.hdd.ec42.meta",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "p0-ssd-replicated-rule",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "rbd.p3.ssd.ec22",
+  "type": "erasure",
+  "size": 4,
+  "crush_rule": "rbd.p3.ssd.ec22.rule",
+  "erasure_code_profile": "p3-ssd-fastec22"
+ },
+ {
+  "pool_name": "rbd.p3.ssd.ec22.meta",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "p3.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "p2.rgw.buckets.data-ssd",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "global.ssd.replicated",
+  "erasure_code_profile": ""
+ },
+ {
+  "pool_name": "cephfs.cloudstack.library.ssd",
+  "type": "replicated",
+  "size": 3,
+  "crush_rule": "p3.ssd.replicated",
+  "erasure_code_profile": ""
+ }
+]

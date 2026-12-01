@@ -217,7 +217,8 @@
           </div>
         </template>
         <div>
-          <div v-for="ctype in ['STORAGE', 'STORAGE_ALLOCATED', 'LOCAL_STORAGE', 'SECONDARY_STORAGE', 'BACKUP_STORAGE', 'OBJECT_STORAGE']" :key="ctype" >
+          <ceph-capacity-rows v-if="cephReports.length > 0" :reports="cephReports" />
+          <div v-for="ctype in (cephReports.length > 0 ? ['LOCAL_STORAGE', 'SECONDARY_STORAGE', 'BACKUP_STORAGE'] : ['STORAGE', 'STORAGE_ALLOCATED', 'LOCAL_STORAGE', 'SECONDARY_STORAGE', 'BACKUP_STORAGE'])" :key="ctype" >
             <div v-if="statsMap[ctype]">
               <div>
                 <strong>{{ $t(ts[ctype]) }}</strong>
@@ -335,6 +336,7 @@
 import { getAPI } from '@/api'
 
 import ChartCard from '@/components/widgets/ChartCard'
+import CephCapacityRows from './CephCapacityRows'
 import ResourceIcon from '@/components/view/ResourceIcon'
 import ResourceLabel from '@/components/widgets/ResourceLabel'
 import Status from '@/components/widgets/Status'
@@ -342,6 +344,7 @@ import Status from '@/components/widgets/Status'
 export default {
   name: 'CapacityDashboard',
   components: {
+    CephCapacityRows,
     ChartCard,
     ResourceIcon,
     ResourceLabel,
@@ -357,6 +360,7 @@ export default {
       zones: [],
       zoneSelected: {},
       statsMap: {},
+      cephReports: [],
       displayAllocatedCompute: false,
       data: {
         pods: 0,
@@ -485,6 +489,21 @@ export default {
         }
       })
     },
+    listCephCapacity (zone) {
+      // Ceph device-class rows replace the primary storage rows when the fork's listCephCapacity is available
+      // and a zone has Ceph mgr URLs configured; otherwise the stock rows stay.
+      this.cephReports = []
+      if (!('listCephCapacity' in this.$store.getters.apis)) {
+        return
+      }
+      const params = zone.id ? { zoneid: zone.id } : {}
+      getAPI('listCephCapacity', params).then(json => {
+        const items = json?.listcephcapacityresponse?.cephcapacity || []
+        this.cephReports = items.filter(r => (r.deviceclass || []).length > 0 || (r.otherpool || []).length > 0)
+      }).catch(() => {
+        this.cephReports = []
+      })
+    },
     updateData (zone, latest = false) {
       this.statsMap = {}
       if (!zone.id) {
@@ -494,6 +513,8 @@ export default {
       } else {
         this.listCapacity(this.zoneSelected, latest)
       }
+
+      this.listCephCapacity(zone)
 
       this.data = {
         pods: 0,
