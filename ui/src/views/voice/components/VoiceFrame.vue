@@ -336,6 +336,8 @@ export default {
     },
     runAction (a, record) {
       if (a.goto) { this.tab = a.goto; return }
+      // an action with its own dialog (a wizard) opens it and reports back itself
+      if (a.open) { a.open(record); return }
       const spec = typeof a.modal === 'function' ? a.modal(record) : a.modal
       this.modalAction = a
       this.modalRecord = record

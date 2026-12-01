@@ -35,6 +35,7 @@ export default {
   children: [
     { name: 'voicetrunks', title: 'label.voice.trunks', icon: 'api-outlined', permission: ['listVoiceTrunks'], component: page('Trunks') },
     { name: 'voicenumbers', title: 'label.voice.numbers', icon: 'number-outlined', permission: ['listVoiceNumbers'], component: page('Numbers') },
+    { name: 'voiceemergency', title: 'label.voice.emergency', icon: 'environment-outlined', permission: ['listVoiceEmergencyLocations'], component: page('EmergencyLocations') },
     { name: 'voicedialplans', title: 'label.voice.dialplans', icon: 'branches-outlined', permission: ['listVoiceDialplans'], component: page('Dialplans') },
     { name: 'voiceporting', title: 'label.voice.porting', icon: 'import-outlined', permission: ['listVoicePorts'], component: page('Porting') },
     { name: 'voiceusage', title: 'label.voice.usage', icon: 'bar-chart-outlined', permission: ['listVoiceUsage'], component: page('Usage') },
