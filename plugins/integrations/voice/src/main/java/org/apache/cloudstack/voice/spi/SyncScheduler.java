@@ -17,7 +17,9 @@
 package org.apache.cloudstack.voice.spi;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -25,6 +27,9 @@ import java.util.function.Supplier;
  * {@code interval} is read on every tick (zero disables the stream).
  */
 public interface SyncScheduler {
+    /** Streams with a zero interval that run only through {@code runVoiceSync}, never on a provider being added or enabled. */
+    Set<String> ON_REQUEST = Collections.singleton("cdr_history");
+
     /** Registers a stream that runs once for each target id returned by {@code targets} (providers, PBXs; {@code [0]} for a global one). */
     void register(String stream, Supplier<List<Long>> targets, Supplier<Duration> interval, SyncTask task);
 

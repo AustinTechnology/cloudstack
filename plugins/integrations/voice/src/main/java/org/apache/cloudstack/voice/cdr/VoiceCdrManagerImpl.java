@@ -17,6 +17,7 @@
 package org.apache.cloudstack.voice.cdr;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -77,6 +78,8 @@ import com.cloud.utils.component.ManagerBase;
 public class VoiceCdrManagerImpl extends ManagerBase implements VoiceCdrService, Configurable, ResourceOwnerResolver {
     private static final Logger LOG = LogManager.getLogger(VoiceCdrManagerImpl.class);
     private static final int MAX_PAGE = 500;
+    /** The invoice history import, on request only ({@link org.apache.cloudstack.voice.spi.SyncScheduler#ON_REQUEST}). */
+    static final String HISTORY_STREAM = "cdr_history";
     private static final String TREE = "IN (SELECT dm.id FROM cloud.domain dm WHERE dm.removed IS NULL AND dm.path LIKE CONCAT((SELECT pm.path FROM cloud.domain pm WHERE pm.id = ?), '%'))";
 
     @Inject
@@ -128,6 +131,22 @@ public class VoiceCdrManagerImpl extends ManagerBase implements VoiceCdrService,
                 rating.rebuildUsage(days, now);
                 ctx.setCursor(now.toString());
             }
+        });
+        // on request only (runVoiceSync stream=cdr_history): a zero interval is never scheduled, and adding a provider does not run it
+        scheduler.register(HISTORY_STREAM, () -> providers.enabledIds(), () -> Duration.ZERO, ctx -> {
+            Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            long provider = ctx.target();
+            java.util.Set<LocalDate> days = new java.util.HashSet<>();
+            int invoices = 0;
+            int inserted = 0;
+            for (Outcome o : reconciler.importHistory(provider, carrier(provider), CdrConfig.carrierZone(), new DbCdrLookups(assignments, services, provider), now)) {
+                days.addAll(o.usageDays);
+                invoices++;
+                inserted += o.inserted;
+            }
+            rating.ratePending(provider, days, Instant.now().truncatedTo(ChronoUnit.MILLIS));
+            rating.rebuildUsage(days, now);
+            LOG.info("Voice CDR history: {} invoices fetched, {} calls inserted, {} usage days rebuilt", invoices, inserted, days.size());
         });
         if (registry != null) {
             registry.register(meterSource);

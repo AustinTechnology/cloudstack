@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -290,6 +291,27 @@ public class CdrLogicTest {
         assertEquals(new BigDecimal("1234.50"), CdrReconciler.money("$1,234.50"));
         assertNull(CdrReconciler.money(""));
         assertNull(CdrReconciler.money("n/a"));
+    }
+
+    private static Map<String, String> statementRow(String date, String type, String reference) {
+        Map<String, String> m = new HashMap<>();
+        m.put("date", date);
+        m.put("type", type);
+        m.put("reference", reference);
+        return m;
+    }
+
+    @Test
+    public void theHistoryTakesUnknownInvoicesBeforeTheReconcileWindowOldestFirst() {
+        List<Map<String, String>> statement = Arrays.asList(statementRow("2026-11-28", "invoice", "860064"), statementRow("2026-10-28", "invoice", "853946"),
+                statementRow("2026-09-28", "invoice", "847876"), statementRow("2026-09-28", "payment", "P1"), statementRow("2026-08-28", "invoice", "841724"),
+                statementRow("2023-04-28", "invoice", "564222"), statementRow("2026-07-28", "invoice", ""));
+        // voice.billing.start 2026-12-01 less 35 days: the regular reconcile owns 28 Oct onwards
+        List<String[]> todo = CdrReconciler.historyInvoices(statement, LocalDate.of(2026, 10, 27), new HashSet<>(Collections.singletonList("847876")));
+        assertEquals(2, todo.size());
+        assertEquals("564222", todo.get(0)[1]);
+        assertEquals("841724", todo.get(1)[1]);
+        assertEquals("2026-08-28", todo.get(1)[0]);
     }
 
     @Test

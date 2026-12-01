@@ -78,6 +78,7 @@ import org.apache.cloudstack.voice.spi.LimitType;
 import org.apache.cloudstack.voice.spi.OwnerRef;
 import org.apache.cloudstack.voice.spi.ResourceOwnerResolver;
 import org.apache.cloudstack.voice.spi.SubjectType;
+import org.apache.cloudstack.voice.spi.SyncScheduler;
 import org.apache.cloudstack.voice.spi.TrunkRef;
 import org.apache.cloudstack.voice.spi.VoiceAccess;
 import org.apache.cloudstack.voice.yeastar.YeastarReads;
@@ -315,7 +316,9 @@ public class VoiceCoreManagerImpl extends ManagerBase implements VoiceCoreServic
             return;
         }
         for (String stream : scheduler.streams()) {
-            scheduler.runNow(stream);
+            if (!SyncScheduler.ON_REQUEST.contains(stream)) {
+                scheduler.runNow(stream);
+            }
         }
     }
 
