@@ -92,6 +92,7 @@
         <module>hypervisors/ucs</module>
         <module>hypervisors/xenserver</module>
 
+        <module>integrations/ceph-capacity</module>
         <module>integrations/cloudian</module>
         <module>integrations/prometheus</module>
         <module>integrations/kubernetes-service</module>

@@ -1,0 +1,499 @@
+[
+ {
+  "rule_id": 0,
+  "rule_name": "replicated_rule",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -1,
+    "item_name": "default"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 1,
+  "rule_name": "p2.rgw.buckets.data",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -1,
+    "item_name": "default"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 4,
+  "rule_name": "p2.rbd.iscsi.data-ec80",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -1,
+    "item_name": "default"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 5,
+  "rule_name": "cephfs.guppy-media.data.Media",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -1,
+    "item_name": "default"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 6,
+  "rule_name": "p2.rgw.buckets.data-dgmedia",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -1,
+    "item_name": "default"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 8,
+  "rule_name": "global.ssd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -33,
+    "item_name": "default~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 9,
+  "rule_name": "p2.ssd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -120,
+    "item_name": "nextdc-p2~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 10,
+  "rule_name": "p1.ssd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -123,
+    "item_name": "nextdc-p1~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 11,
+  "rule_name": "p3.ssd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -117,
+    "item_name": "vocus-p3~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 13,
+  "rule_name": "p1.hdd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -122,
+    "item_name": "nextdc-p1~hdd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 14,
+  "rule_name": "p3.hdd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -116,
+    "item_name": "vocus-p3~hdd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 15,
+  "rule_name": "global.hdd.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -2,
+    "item_name": "default~hdd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 16,
+  "rule_name": "global.10K.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -60,
+    "item_name": "default~10K"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 18,
+  "rule_name": "global.ssd.replicated.dcredundant",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -33,
+    "item_name": "default~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "datacenter"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 19,
+  "rule_name": "global.hybrid.p3-ssd-primary.10k.replicated",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -117,
+    "item_name": "vocus-p3~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 1,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   },
+   {
+    "op": "take",
+    "item": -60,
+    "item_name": "default~10K"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": -1,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 20,
+  "rule_name": "p2.rgw.buckets.data-ec72.hdd",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -2,
+    "item_name": "default~hdd"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 22,
+  "rule_name": "p0-hdd-fastec42-rule",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -2,
+    "item_name": "default~hdd"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 23,
+  "rule_name": "rbd.cloudstack.p0.10k.ec42.v2",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -60,
+    "item_name": "default~10K"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 24,
+  "rule_name": "rbd.cloudstack.p0.10k.replicated.v2",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -60,
+    "item_name": "default~10K"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 25,
+  "rule_name": "p0-ssd-replicated-rule",
+  "type": 1,
+  "steps": [
+   {
+    "op": "take",
+    "item": -33,
+    "item_name": "default~ssd"
+   },
+   {
+    "op": "chooseleaf_firstn",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ },
+ {
+  "rule_id": 26,
+  "rule_name": "rbd.p3.ssd.ec22.rule",
+  "type": 3,
+  "steps": [
+   {
+    "op": "set_chooseleaf_tries",
+    "num": 5
+   },
+   {
+    "op": "set_choose_tries",
+    "num": 100
+   },
+   {
+    "op": "take",
+    "item": -117,
+    "item_name": "vocus-p3~ssd"
+   },
+   {
+    "op": "chooseleaf_indep",
+    "num": 0,
+    "type": "host"
+   },
+   {
+    "op": "emit"
+   }
+  ]
+ }
+]
