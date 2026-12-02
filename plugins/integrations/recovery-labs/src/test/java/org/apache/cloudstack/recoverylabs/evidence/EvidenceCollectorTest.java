@@ -53,6 +53,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class EvidenceCollectorTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String TICKET = "PVEVNC:fake-ticket-123";
+    private static final String VNC_PASSWORD = "Gen3rated";
     private static final String TOKEN_SECRET = "fake-token-secret-000";
 
     private MemEvidenceRepo repo;
@@ -79,7 +80,11 @@ public class EvidenceCollectorTest {
             if (failGeneratePassword && form.containsKey("generate-password")) {
                 throw new CloudRuntimeException("Proxmox API POST failed with HTTP 400");
             }
-            return JSON.createObjectNode().put("port", 5901).put("ticket", TICKET).put("user", "rl@pve!lab");
+            com.fasterxml.jackson.databind.node.ObjectNode r = JSON.createObjectNode().put("port", 5901).put("ticket", TICKET).put("user", "rl@pve!lab");
+            if (form.containsKey("generate-password")) {
+                r.put("password", VNC_PASSWORD);
+            }
+            return r;
         }
 
         @Override
@@ -219,6 +224,7 @@ public class EvidenceCollectorTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> pve = (Map<String, Object>) transport.requests.get(transport.requests.size() - 1).get("pve");
         assertEquals(TICKET, pve.get("ticket"));
+        assertEquals(VNC_PASSWORD, pve.get("password"));
         assertEquals(5901, pve.get("vnc_port"));
         assertEquals("pve.invalid", pve.get("host"));
         assertEquals("PVEAPIToken=rl@pve!lab=" + TOKEN_SECRET, pve.get("authorization"));
@@ -226,6 +232,7 @@ public class EvidenceCollectorTest {
         String stored = a.meta.toString() + a.name;
         assertFalse(stored.contains(TICKET));
         assertFalse(stored.contains(TOKEN_SECRET));
+        assertFalse(stored.contains(VNC_PASSWORD));
     }
 
     @Test
@@ -236,6 +243,9 @@ public class EvidenceCollectorTest {
         assertEquals(2, pveCalls.size());
         assertTrue(pveCalls.get(0).contains("generate-password=1"));
         assertFalse(pveCalls.get(1).contains("generate-password"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> pve = (Map<String, Object>) transport.requests.get(transport.requests.size() - 1).get("pve");
+        assertFalse(pve.containsKey("password"));
     }
 
     @Test

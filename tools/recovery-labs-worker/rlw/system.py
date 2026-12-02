@@ -90,13 +90,20 @@ class System(object):
             tree = json.loads(out)["blockdevices"]
         except (ValueError, KeyError):
             return []
-        found = []
+        rows = []
         for d in tree:
-            children = d.get("children") or []
-            if children:
-                found += [(c["path"], c.get("fstype") or "") for c in children]
-            else:
-                found.append((d["path"], d.get("fstype") or ""))
+            rows.append(d)
+            rows += d.get("children") or []
+        if any(r.get("type") == "part" for r in rows):
+            rows = [r for r in rows if r.get("type") == "part"]
+        found = []
+        for r in rows:
+            fstype = r.get("fstype") or ""
+            if not fstype:
+                # lsblk reads FSTYPE from the udev database, which lags a fresh nbd connect; ask blkid to probe the device itself
+                rc, out, _ = self.run(["blkid", "-p", "-s", "TYPE", "-o", "value", r["path"]], check=False)
+                fstype = out.strip() if rc == 0 else ""
+            found.append((r["path"], fstype))
         return found
 
     def is_mounted(self, mountpoint):

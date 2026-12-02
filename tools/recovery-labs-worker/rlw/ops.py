@@ -75,7 +75,9 @@ def screenshot(req, system, cfg, opener=None):
         stream = ws.open_vnc_websocket(pve["host"], int(pve.get("api_port", 8006)), pve["node"], pve["vmid"], pve["vnc_port"], pve["ticket"],
                                        pve["authorization"], bool(pve.get("validate_tls", True)), deadline)
     try:
-        shot = rfb.screenshot(stream, pve["ticket"])
+        # With generate-password=1 Proxmox protects the VNC server with that generated password; the ticket only opens the websocket.
+        # Without it (older Proxmox) the ticket is also the VNC password.
+        shot = rfb.screenshot(stream, pve.get("password") or pve["ticket"])
     finally:
         stream.close()
     return {"png_b64": base64.b64encode(shot["png"]).decode("ascii"), "sha256": hashlib.sha256(shot["png"]).hexdigest(), "width": shot["width"],

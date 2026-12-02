@@ -54,6 +54,17 @@ class RfbOverTcpTest(unittest.TestCase):
         self.assertEqual(rgb, expected_rgb(server))
         self.assertFalse(shot["blank"])
 
+    def test_a_text_console_is_not_blank_but_a_lone_cursor_is(self):
+        import struct as st
+        from rlw.rfb import is_blank
+        black, grey = 0, 0x00a8a8a8
+        text = [black] * (720 * 400 - 1131) + [grey] * 1131      # the L1 login prompt: two colours, 1131 grey pixels
+        cursor = [black] * (720 * 400 - 144) + [grey] * 144      # a 9x16 block cursor on a black screen
+        pack = lambda px: bytearray(st.pack("<%dI" % len(px), *px))
+        self.assertFalse(is_blank(pack(text)))
+        self.assertTrue(is_blank(pack(cursor)))
+        self.assertTrue(is_blank(pack([black] * 64)))
+
     def test_a_black_screen_is_flagged_blank(self):
         shot = self.grab(RfbServer(fill=b"\x00\x00\x00\x00"))
         self.assertTrue(shot["blank"])
@@ -127,6 +138,15 @@ class ScreenshotOpTest(unittest.TestCase):
         data = base64.b64decode(out["png_b64"])
         self.assertEqual(hashlib.sha256(data).hexdigest(), out["sha256"])
         self.assertEqual((out["width"], out["height"], out["blank"]), (16, 8, False))
+
+    def test_the_generated_password_not_the_ticket_answers_vnc_auth(self):
+        # Proxmox with generate-password=1: the ticket opens the websocket, the generated password is the VNC password (L1 finding)
+        server = RfbServer(password="genpw123")
+        port, t = serve_tcp(server)
+        out = screenshot({"pve": {"host": "127.0.0.1", "node": "n", "vmid": "1", "vnc_port": port, "ticket": "PVEVNC:long-ticket",
+                                  "password": "genpw123"}, "transport": "tcp", "timeout": 10}, None, {})
+        t.join(2)
+        self.assertEqual((out["width"], out["height"]), (16, 8))
 
 
 if __name__ == "__main__":

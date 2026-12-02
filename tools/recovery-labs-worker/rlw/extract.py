@@ -162,12 +162,14 @@ class Extraction(object):
         finally:
             s.release_nbd_lock()
         self.method = self.method or method
+        # the kernel reads the partition table a moment after the connect: wait until a filesystem shows, up to 10 s
+        parts = []
         for _ in range(20):
             parts = s.partitions(dev)
-            if parts:
+            if any(fstype for _, fstype in parts):
                 return parts
             s.sleep(0.5)
-        return []
+        return parts
 
     def mount_all(self, parts):
         s = self.system
@@ -265,6 +267,10 @@ def teardown(system, journal):
             elif kind == "nbd":
                 if system.is_connected(ref):
                     system.run(["qemu-nbd", "--disconnect", ref], check=False)
+                for _ in range(50):  # the kernel drops /sys/block/nbdN/pid 100-200 ms after the disconnect returns
+                    if not system.is_connected(ref):
+                        break
+                    system.sleep(0.1)
                 gone = not system.is_connected(ref)
             elif kind == "rbd_clone":
                 if system.rbd_exists(ref):

@@ -185,6 +185,10 @@ public class EvidenceCollectorImpl implements EvidenceCollector {
         pveReq.put("vmid", vm.vmid);
         pveReq.put("vnc_port", proxy.path("port").asInt());
         pveReq.put("ticket", proxy.path("ticket").asText());
+        if (proxy.hasNonNull("password")) {
+            // generate-password=1: the ticket only opens the websocket; QEMU's VNC server asks for this generated password (L1, PVE 9.1)
+            pveReq.put("password", proxy.path("password").asText());
+        }
         pveReq.put("authorization", "PVEAPIToken=" + target.config.get(TargetConfig.PVE_TOKEN_ID) + "=" + target.config.get(TargetConfig.PVE_TOKEN_SECRET));
         pveReq.put("validate_tls", !"false".equalsIgnoreCase(target.config.get(TargetConfig.PVE_VALIDATE_SSL)));
         Map<String, Object> req = WorkerRegistry.request("screenshot");

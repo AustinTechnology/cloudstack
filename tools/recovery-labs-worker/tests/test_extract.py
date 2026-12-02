@@ -203,6 +203,55 @@ class ExtractTest(unittest.TestCase):
         self.assertNotIn("content_b64", f)
         self.assertEqual(f["size"], 5000)
 
+    def test_a_partition_table_read_after_the_connect_is_waited_for(self):
+        # L1: right after qemu-nbd --connect only the bare disk (no filesystem) is listed; the partitions follow a moment later
+        s = self.system()
+        later = s.parts["/dev/nbd0"]
+        calls = {"n": 0}
+
+        def partitions(dev):
+            calls["n"] += 1
+            return [("/dev/nbd0", "")] if calls["n"] < 3 else later
+        s.partitions = partitions
+        out = extract.run_extract(self.req([{"path": "/etc/os-release"}]), s, self.cfg)
+        self.assertTrue(out["files"][0]["ok"], out)
+        self.assertEqual(calls["n"], 3)
+
+    def test_an_nbd_device_that_lingers_after_disconnect_is_waited_for_not_reported(self):
+        # L1: /sys/block/nbdN/pid goes 100-200 ms after qemu-nbd --disconnect returns
+        s = self.system()
+        lag = {"n": 0}
+        real = s.is_connected
+
+        def is_connected(dev):
+            if dev not in s.nbd and lag["n"] < 3:
+                lag["n"] += 1
+                return True
+            return real(dev)
+        s.is_connected = is_connected
+        out = extract.run_extract(self.req([{"path": "/etc/os-release"}]), s, self.cfg)
+        self.assertEqual(out["remaining"], [])
+        self.assertEqual(lag["n"], 3)
+
+
+class PartitionsTest(unittest.TestCase):
+    def test_flat_lsblk_rows_keep_partitions_and_blkid_fills_a_missing_type(self):
+        from rlw.system import System
+        lsblk = json.dumps({"blockdevices": [{"path": "/dev/nbd4", "fstype": None, "type": "disk"},
+                                             {"path": "/dev/nbd4p1", "fstype": None, "type": "part"},
+                                             {"path": "/dev/nbd4p15", "fstype": "vfat", "type": "part"}]})
+        sysm = System.__new__(System)
+        seen = []
+
+        def run(argv, timeout=120, check=True, privileged=True):
+            seen.append(argv[0])
+            if argv[0] == "lsblk":
+                return 0, lsblk, ""
+            return (0, "ext4\n", "") if argv[-1] == "/dev/nbd4p1" else (2, "", "")
+        sysm.run = run
+        self.assertEqual(sysm.partitions("/dev/nbd4"), [("/dev/nbd4p1", "ext4"), ("/dev/nbd4p15", "vfat")])
+        self.assertEqual(seen, ["lsblk", "blkid"])
+
 
 if __name__ == "__main__":
     unittest.main()

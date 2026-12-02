@@ -16,9 +16,10 @@
 # under the License.
 """One framebuffer grab over RFB 3.3/3.7/3.8 with Raw encoding (DESIGN 7.2).
 
-The worker asks for 32-bit true colour, one Raw encoding and one full non-incremental update, then writes a PNG. Proxmox's `vncproxy` ticket is the
-VNC password. Nothing here logs or returns the password.
+The worker asks for 32-bit true colour, one Raw encoding and one full non-incremental update, then writes a PNG. The VNC password is the one
+Proxmox generated with `generate-password=1` (or, on an older Proxmox, the `vncproxy` ticket). Nothing here logs or returns the password.
 """
+import collections
 import struct
 import time
 
@@ -115,9 +116,16 @@ def grab(stream, password):
     return width, height, bytes(fb), received
 
 
+CURSOR_PIXELS = 256  # a block cursor is 9x16 = 144 pixels; one line of text is several hundred
+
+
 def is_blank(pixels):
-    """True when the screen is one colour, or two (a cursor on a black screen): the console showed nothing."""
-    return len(set(memoryview(pixels).cast("I"))) <= 2
+    """True when the screen is one colour, or two where the second covers no more than a cursor: the console showed nothing.
+    A text console is two colours too (grey text on black), so the colour count alone would call every login prompt blank (L1, PVE 9.1)."""
+    counts = collections.Counter(memoryview(pixels).cast("I"))
+    if len(counts) == 1:
+        return True
+    return len(counts) == 2 and min(counts.values()) <= CURSOR_PIXELS
 
 
 def screenshot(stream, password):
