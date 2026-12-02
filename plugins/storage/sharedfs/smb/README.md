@@ -54,3 +54,22 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `SharedFS` enums (`Protocol.SMB`, `FileSystemType.BTRFS/NTFS`); `SharedFSProvider` default methods `getProtocol`, `getSupportedFileSystemTypes`,
 `isGenericCreateAllowed`; `SharedFSLifeCycle.Operation`, `authorizeOperation` and `onExpunge` (default no-ops, so the NFS provider is unchanged);
 `SharedFSServiceImpl` calls them (nine hook call sites, the operation decided before any write); `SharedFSProviderType.SMBGATEWAY`.
+
+## Snapshots lane (package `snapshots`, DESIGN 8.1, 8.2)
+
+Six commands (`FileServerSnapshotServiceImpl`): `createFileServerSnapshot`, `deleteFileServerSnapshot`, `restoreFileShareFromSnapshot` (async, so the portal
+never waits on the guest), `listFileServerSnapshots`, `listFileServerSnapshotPolicy`, `updateFileServerSnapshotPolicy` (sync). Previous Versions in
+Explorer is the only file-level restore; restore copies a share or a folder into a new `Restored-YYYYMMDD-HHMMSS` folder and never rolls back.
+
+* **Schedule:** one single-thread executor (`FileShares-Snapshots`, `ManagedContextRunnable`) ticks every minute, asks each ready file server whether a slot
+  is due (`SnapshotSchedule.due`: one attempt per slot, none for slots before the server existed, one catch-up snapshot after a management server downtime)
+  and runs the due ones one after another. A server without a stored policy uses the default: weekdays 07:00, 12:00, 17:00 AWST, keep 15 plus 4 weekly.
+* **Retention** (`Retention`): scheduled snapshots only, manual ones are never pruned. A scheduled snapshot is kept when it is among the newest `keephourly`,
+  or the last of one of the newest `keepdaily` days, or the last of one of the newest `keepweekly` weeks (ISO week, policy time zone). The total is capped by
+  `fileshares.snapshot.max.keep` (Domain, default 60) and never above 64.
+* **Agent contract** (`AgentCliSnapshotCommands`, or a flavour bean that also implements `SnapshotCommands`): `/usr/local/sbin/fileshare-agent snapshot
+  create|delete|restore` as an argument vector, JSON on stdout. The agent never snapshots or deletes on its own. The `snapshots` section of the desired state
+  (`SnapshotsDesiredStateContributor`) gives it `snapdir`, the token `format` and the policy for status only.
+* **Tables** (`schema/fileshare-snapshots.sql`): `fileshare_snapshot`, `fileshare_snapshot_policy`. Reads `fileshare_share` (shares lane) for restore.
+* **Alert 127:** two consecutive failed scheduled snapshots (`snapshot:<server uuid>` through `raiseOnTransition`, so never on the first evaluation after a restart).
+* The health lane's `fileshares_snapshot_last_success_timestamp` is `SnapshotStore.lastSuccess(serverId)` (newest ready snapshot of any kind).
