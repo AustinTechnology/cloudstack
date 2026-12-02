@@ -255,6 +255,10 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
     @Override
     @ActionEvent(eventType = EventTypes.EVENT_SHAREDFS_CREATE, eventDescription = "Allocating Shared FileSystem", create = true)
     public SharedFS allocSharedFS(CreateSharedFSCmd cmd) {
+        SharedFSProvider provider = getSharedFSProvider(cmd.getSharedFSProviderName());
+        if (!provider.isGenericCreateAllowed() && CreateSharedFSCmd.class.equals(cmd.getClass())) {
+            throw new InvalidParameterValueException(String.format("Shared FileSystems of the provider %s can not be created with this command", cmd.getSharedFSProviderName()));
+        }
         Account caller = CallContext.current().getCallingAccount();
 
         long ownerId = cmd.getEntityOwnerId();
@@ -268,7 +272,6 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         Long maxIops = cmd.getMaxIops();
         validateDiskOffering(diskOfferingId, size, minIops, maxIops, zone);
 
-        SharedFSProvider provider = getSharedFSProvider(cmd.getSharedFSProviderName());
         SharedFSLifeCycle lifeCycle = provider.getSharedFSLifeCycle();
         lifeCycle.checkPrerequisites(zone, cmd.getServiceOfferingId());
 
@@ -285,10 +288,14 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         }
 
         SharedFS.FileSystemType fsType;
+        String supportedFormats = provider.getSupportedFileSystemTypes().stream().map(Enum::name).sorted().collect(Collectors.joining(" and "));
         try {
             fsType = SharedFS.FileSystemType.valueOf(cmd.getFsFormat().toUpperCase());
         } catch (IllegalArgumentException ex) {
-            throw new InvalidParameterValueException("Invalid File system format specified. Supported formats are EXT4 and XFS");
+            throw new InvalidParameterValueException("Invalid File system format specified. Supported formats are " + supportedFormats);
+        }
+        if (!provider.getSupportedFileSystemTypes().contains(fsType)) {
+            throw new InvalidParameterValueException("Invalid File system format specified. Supported formats are " + supportedFormats);
         }
 
         if (sharedFSDao.findSharedFSByNameAccountDomain(cmd.getName(), owner.getAccountId(), cmd.getDomainId()) != null) {
@@ -296,7 +303,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         }
 
         SharedFSVO sharedFS = new SharedFSVO(cmd.getName(), cmd.getDescription(), owner.getDomainId(),
-                ownerId, cmd.getZoneId(), cmd.getSharedFSProviderName(), SharedFS.Protocol.NFS,
+                ownerId, cmd.getZoneId(), cmd.getSharedFSProviderName(), provider.getProtocol(),
                 fsType, cmd.getServiceOfferingId());
 
         return sharedFSDao.persist(sharedFS);
@@ -349,6 +356,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
 
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.START, caller);
         Set<State> validStates = new HashSet<>(List.of(State.Stopped));
         if (!validStates.contains(sharedFS.getState())) {
             throw new InvalidParameterValueException("Shared FileSystem can be started only if it is in the " + validStates.toString() + " state");
@@ -362,6 +370,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(sharedFSId);
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.STOP, caller);
         Set<State> validStates = new HashSet<>(List.of(State.Ready));
         if (!validStates.contains(sharedFS.getState())) {
             throw new InvalidParameterValueException("Shared FileSystem can be stopped only if it is in the " + State.Ready + " state");
@@ -393,6 +402,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(sharedFSId);
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.RESTART, caller);
 
         Set<State> validStates = new HashSet<>(List.of(State.Ready, State.Stopped));
         if (!validStates.contains(sharedFS.getState())) {
@@ -539,6 +549,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(id);
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.UPDATE, caller);
 
         if (name != null) {
             sharedFS.setName(name);
@@ -557,6 +568,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(cmd.getId());
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.CHANGE_DISK_OFFERING, caller);
         Set<State> validStates = new HashSet<>(List.of(State.Ready, State.Stopped));
 
         if (!validStates.contains(sharedFS.getState())) {
@@ -579,6 +591,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(cmd.getId());
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.CHANGE_SERVICE_OFFERING, caller);
         Set<State> validStates = new HashSet<>(List.of(State.Stopped));
         if (!validStates.contains(sharedFS.getState())) {
             throw new InvalidParameterValueException("Service offering of the Shared FileSystem can be changed only if it is in " + validStates.toString() + " state");
@@ -609,6 +622,8 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
 
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        // Decided before anything is written: a refusal must leave the state untouched.
+        authorizeOperation(sharedFS, expunge ? SharedFSLifeCycle.Operation.EXPUNGE : SharedFSLifeCycle.Operation.DESTROY, caller);
 
         if (sharedFS.getState().equals(State.Ready) && cmd.isForced()) {
             stopSharedFS(sharedFS.getId(), false);
@@ -633,6 +648,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(sharedFSId);
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.RECOVER, caller);
         if (!State.Destroyed.equals(sharedFS.getState())) {
             throw new InvalidParameterValueException("The Shared FileSystem should be in the Destroyed state to be recovered");
         }
@@ -647,6 +663,7 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         SharedFSVO sharedFS = sharedFSDao.findById(sharedFSId);
         Account caller = CallContext.current().getCallingAccount();
         accountMgr.checkAccess(caller, null, false, sharedFS);
+        authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.EXPUNGE, caller);
 
         Set<State> validStates = new HashSet<>(List.of(State.Destroyed, State.Expunging, State.Error));
         if (!validStates.contains(sharedFS.getState())) {
@@ -657,7 +674,13 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
         stateTransitTo(sharedFS, Event.ExpungeOperation);
         lifeCycle.deleteSharedFS(sharedFS);
         stateTransitTo(sharedFS, Event.OperationSucceeded);
+        lifeCycle.onExpunge(sharedFS);
         sharedFSDao.remove(sharedFS.getId());
+    }
+
+    /** Lets the provider refuse the operation; called after the ownership check and before any change. */
+    private void authorizeOperation(SharedFS sharedFS, SharedFSLifeCycle.Operation operation, Account caller) {
+        getSharedFSProvider(sharedFS.getFsProviderName()).getSharedFSLifeCycle().authorizeOperation(sharedFS, operation, caller);
     }
 
     @Override

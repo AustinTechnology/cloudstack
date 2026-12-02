@@ -172,6 +172,9 @@ public class SharedFSServiceImplTest {
         ReflectionTestUtils.setField(sharedFSServiceImpl, "sharedFSProviderMap", mockProviderMap);
         when(sharedFSServiceImpl.getSharedFSProvider(s_providerName)).thenReturn(provider);
         when(provider.getSharedFSLifeCycle()).thenReturn(lifeCycle);
+        when(provider.getProtocol()).thenReturn(SharedFS.Protocol.NFS);
+        when(provider.getSupportedFileSystemTypes()).thenReturn(java.util.EnumSet.of(SharedFS.FileSystemType.EXT4, SharedFS.FileSystemType.XFS));
+        when(provider.isGenericCreateAllowed()).thenReturn(true);
         ReflectionTestUtils.setField(sharedFSServiceImpl, "sharedFSStateMachine", _stateMachine);
     }
 
@@ -661,5 +664,224 @@ public class SharedFSServiceImplTest {
             verify(_stateMachine, times(1)).transitTo(sharedFS, SharedFS.Event.ExpungeOperation, null, sharedFSDao);
             verify(_stateMachine, times(1)).transitTo(sharedFS, SharedFS.Event.OperationFailed, null, sharedFSDao);
         }
+    }
+
+    // ---- provider hooks: protocol, formats, generic create, authorizeOperation, onExpunge ----
+
+    private void prepareAlloc() {
+        DataCenterVO zone = mock(DataCenterVO.class);
+        when(dataCenterDao.findById(s_zoneId)).thenReturn(zone);
+        when(zone.getAllocationState()).thenReturn(Grouping.AllocationState.Enabled);
+        DiskOfferingVO diskOfferingVO = mock(DiskOfferingVO.class);
+        when(diskOfferingDao.findById(s_diskOfferingId)).thenReturn(diskOfferingVO);
+        when(diskOfferingVO.isCustomized()).thenReturn(true);
+        when(diskOfferingVO.isCustomizedIops()).thenReturn(true);
+        NetworkVO networkVO = mock(NetworkVO.class);
+        when(networkVO.getGuestType()).thenReturn(Network.GuestType.Isolated);
+        when(networkDao.findById(s_networkId)).thenReturn(networkVO);
+    }
+
+    @Test
+    public void testAllocSharedFSUsesProviderProtocolAndFormats() {
+        CreateSharedFSCmd cmd = getMockCreateSharedFSCmd();
+        prepareAlloc();
+        when(provider.getProtocol()).thenReturn(SharedFS.Protocol.SMB);
+        when(provider.getSupportedFileSystemTypes()).thenReturn(java.util.EnumSet.of(SharedFS.FileSystemType.BTRFS, SharedFS.FileSystemType.NTFS));
+        when(cmd.getFsFormat()).thenReturn("btrfs");
+        sharedFSServiceImpl.allocSharedFS(cmd);
+        org.mockito.ArgumentCaptor<SharedFSVO> captor = org.mockito.ArgumentCaptor.forClass(SharedFSVO.class);
+        verify(sharedFSDao).persist(captor.capture());
+        Assert.assertEquals(SharedFS.Protocol.SMB, captor.getValue().getProtocol());
+        Assert.assertEquals(SharedFS.FileSystemType.BTRFS, captor.getValue().getFsType());
+    }
+
+    @Test
+    public void testAllocSharedFSRejectsFormatTheProviderDoesNotSupport() {
+        CreateSharedFSCmd cmd = getMockCreateSharedFSCmd();
+        prepareAlloc();
+        when(cmd.getFsFormat()).thenReturn("btrfs");   // a valid enum value, but the NFS provider supports EXT4 and XFS only
+        Assert.assertThrows(InvalidParameterValueException.class, () -> sharedFSServiceImpl.allocSharedFS(cmd));
+        verify(sharedFSDao, never()).persist(any(SharedFSVO.class));
+    }
+
+    @Test
+    public void testGenericCreateRefusedForAProviderWithItsOwnCreateCommand() {
+        // exactly the generic command (not a subclass, not a mock)
+        CreateSharedFSCmd cmd = new CreateSharedFSCmd();
+        ReflectionTestUtils.setField(cmd, "sharedFSProviderName", s_providerName);
+        when(provider.isGenericCreateAllowed()).thenReturn(false);
+        Assert.assertThrows(InvalidParameterValueException.class, () -> sharedFSServiceImpl.allocSharedFS(cmd));
+        verify(lifeCycle, never()).checkPrerequisites(any(), any());
+        verify(sharedFSDao, never()).persist(any(SharedFSVO.class));
+    }
+
+    /** A command of a provider with its own create command: a subclass of the generic one. */
+    private static class OwnCreateCmd extends CreateSharedFSCmd {
+        @Override
+        public long getEntityOwnerId() {
+            return s_ownerId;
+        }
+
+        @Override
+        public Long getZoneId() {
+            return s_zoneId;
+        }
+
+        @Override
+        public Long getDiskOfferingId() {
+            return s_diskOfferingId;
+        }
+
+        @Override
+        public Long getSize() {
+            return s_size;
+        }
+
+        @Override
+        public Long getMinIops() {
+            return s_minIops;
+        }
+
+        @Override
+        public Long getMaxIops() {
+            return s_maxIops;
+        }
+
+        @Override
+        public String getSharedFSProviderName() {
+            return s_providerName;
+        }
+
+        @Override
+        public Long getServiceOfferingId() {
+            return s_serviceOfferingId;
+        }
+
+        @Override
+        public Long getNetworkId() {
+            return s_networkId;
+        }
+
+        @Override
+        public String getFsFormat() {
+            return s_fsFormat;
+        }
+
+        @Override
+        public String getName() {
+            return s_name;
+        }
+    }
+
+    @Test
+    public void testSubclassOfTheCreateCommandIsAcceptedByAProviderWithItsOwnCreateCommand() {
+        prepareAlloc();
+        when(provider.isGenericCreateAllowed()).thenReturn(false);
+        sharedFSServiceImpl.allocSharedFS(new OwnCreateCmd());
+        verify(sharedFSDao).persist(any(SharedFSVO.class));
+    }
+
+    private SharedFSVO sharedFSIn(SharedFS.State state) {
+        SharedFSVO sharedFS = getMockSharedFS();
+        ReflectionTestUtils.setField(sharedFS, "state", state);
+        when(sharedFSDao.findById(s_sharedFSId)).thenReturn(sharedFS);
+        return sharedFS;
+    }
+
+    @Test
+    public void testHookIsCalledOncePerOperationWithTheRightOperation() throws Exception {
+        SharedFSVO sharedFS = sharedFSIn(SharedFS.State.Stopped);
+        sharedFSServiceImpl.startSharedFS(s_sharedFSId);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.START, owner);
+
+        ReflectionTestUtils.setField(sharedFS, "state", SharedFS.State.Ready);
+        sharedFSServiceImpl.stopSharedFS(s_sharedFSId, false);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.STOP, owner);
+
+        UpdateSharedFSCmd update = mock(UpdateSharedFSCmd.class);
+        when(update.getId()).thenReturn(s_sharedFSId);
+        sharedFSServiceImpl.updateSharedFS(update);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.UPDATE, owner);
+
+        ReflectionTestUtils.setField(sharedFS, "state", SharedFS.State.Destroyed);
+        sharedFSServiceImpl.recoverSharedFS(s_sharedFSId);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.RECOVER, owner);
+    }
+
+    @Test
+    public void testHookRunsForDiskAndServiceOfferingChanges() throws Exception {
+        SharedFSVO sharedFS = sharedFSIn(SharedFS.State.Stopped);
+        doThrow(new PermissionDeniedException("no")).when(lifeCycle).authorizeOperation(any(), any(), any());
+
+        ChangeSharedFSDiskOfferingCmd disk = mock(ChangeSharedFSDiskOfferingCmd.class);
+        when(disk.getId()).thenReturn(s_sharedFSId);
+        Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.changeSharedFSDiskOffering(disk));
+        verify(lifeCycle).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.CHANGE_DISK_OFFERING, owner);
+
+        ChangeSharedFSServiceOfferingCmd service = mock(ChangeSharedFSServiceOfferingCmd.class);
+        when(service.getId()).thenReturn(s_sharedFSId);
+        Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.changeSharedFSServiceOffering(service));
+        verify(lifeCycle).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.CHANGE_SERVICE_OFFERING, owner);
+        verify(volumeApiService, never()).changeDiskOfferingForVolumeInternal(any(Long.class), any(), any(), any(), any(), any(Boolean.class), any(Boolean.class));
+    }
+
+    @Test
+    public void testDestroyDecidesTheOperationFromTheExpungeFlagBeforeAnyWrite() throws Exception {
+        SharedFSVO sharedFS = sharedFSIn(SharedFS.State.Stopped);
+        DestroySharedFSCmd plain = mock(DestroySharedFSCmd.class);
+        when(plain.getId()).thenReturn(s_sharedFSId);
+        when(plain.isExpunge()).thenReturn(false);
+        sharedFSServiceImpl.destroySharedFS(plain);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.DESTROY, owner);
+        verify(lifeCycle, never()).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.EXPUNGE, owner);
+
+        // destroy expunge=true is an EXPUNGE; a refusal must leave the state machine untouched
+        SharedFSVO other = sharedFSIn(SharedFS.State.Stopped);
+        doThrow(new PermissionDeniedException("root only")).when(lifeCycle).authorizeOperation(other, SharedFSLifeCycle.Operation.EXPUNGE, owner);
+        DestroySharedFSCmd expunge = mock(DestroySharedFSCmd.class);
+        when(expunge.getId()).thenReturn(s_sharedFSId);
+        when(expunge.isExpunge()).thenReturn(true);
+        org.mockito.Mockito.clearInvocations(_stateMachine);
+        Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.destroySharedFS(expunge));
+        verify(_stateMachine, never()).transitTo(any(), any(), any(), any());
+        Assert.assertEquals(SharedFS.State.Stopped, other.getState());
+    }
+
+    @Test
+    public void testDestroyFromErrorIsAnOrdinaryDestroy() throws Exception {
+        SharedFSVO sharedFS = sharedFSIn(SharedFS.State.Error);
+        // like the real state machine, the transition changes the state of the object before the service looks at it again
+        when(_stateMachine.transitTo(any(), any(), any(), any())).thenAnswer(i -> {
+            ReflectionTestUtils.setField(sharedFS, "state", SharedFS.State.Destroyed);
+            return true;
+        });
+        DestroySharedFSCmd cmd = mock(DestroySharedFSCmd.class);
+        when(cmd.getId()).thenReturn(s_sharedFSId);
+        when(cmd.isExpunge()).thenReturn(false);
+        sharedFSServiceImpl.destroySharedFS(cmd);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.DESTROY, owner);
+        verify(lifeCycle, never()).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.EXPUNGE, owner);
+    }
+
+    @Test
+    public void testRefusedOperationsWriteNothing() throws Exception {
+        sharedFSIn(SharedFS.State.Destroyed);
+        doThrow(new PermissionDeniedException("no")).when(lifeCycle).authorizeOperation(any(), any(), any());
+        Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.recoverSharedFS(s_sharedFSId));
+        Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.deleteSharedFS(s_sharedFSId));
+        verify(_stateMachine, never()).transitTo(any(), any(), any(), any());
+        verify(lifeCycle, never()).deleteSharedFS(any());
+        verify(sharedFSDao, never()).remove(any(Long.class));
+    }
+
+    @Test
+    public void testDeleteMapsToExpungeAndCallsOnExpungeBeforeTheRowIsRemoved() throws Exception {
+        SharedFSVO sharedFS = sharedFSIn(SharedFS.State.Destroyed);
+        sharedFSServiceImpl.deleteSharedFS(s_sharedFSId);
+        verify(lifeCycle, times(1)).authorizeOperation(sharedFS, SharedFSLifeCycle.Operation.EXPUNGE, owner);
+        org.mockito.InOrder order = Mockito.inOrder(lifeCycle, sharedFSDao);
+        order.verify(lifeCycle).deleteSharedFS(sharedFS);
+        order.verify(lifeCycle).onExpunge(sharedFS);
+        order.verify(sharedFSDao).remove(sharedFS.getId());
     }
 }
