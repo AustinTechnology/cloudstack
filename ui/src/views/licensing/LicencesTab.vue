@@ -41,17 +41,21 @@ row-key="rk"
       </a-table>
     </template>
     <!-- lane slot: the windows lane shows the VM's OS class and cores here, the directory lane the domain's directory source -->
-    <slot />
+    <slot>
+      <spla-windows-vm-panel v-if="kind === 'vm' && 'listSplaVms' in $store.getters.apis" :resource="resource" />
+    </slot>
   </div>
 </template>
 
 <script>
 import { callAPI } from '@/api'
 import { listOf, errText, num, today, daysAgo } from './util'
+import SplaWindowsVmPanel from './components/WindowsVmPanel.vue'
 
 // The "Licences" tab of an instance (kind "vm") or a domain (kind "domain"). Core owns this file; lanes add their panels through the default slot.
 export default {
   name: 'SplaLicencesTab',
+  components: { SplaWindowsVmPanel },
   props: {
     resource: { type: Object, required: true },
     kind: { type: String, default: 'vm' }

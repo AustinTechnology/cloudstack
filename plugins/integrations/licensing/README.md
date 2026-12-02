@@ -34,6 +34,19 @@ Design: `Docs/Licensing/DESIGN.md` rev 3 (approved 2 Dec 2026) in the CloudStack
 
 `tools/db_check.sh` applies the schema twice to a disposable MariaDB 10.11 holding the real CloudStack table structures (dumped `--no-data` from the lab), runs the plugin's own sampler SQL as a smoke, and EXPLAINs every statement (`sql_audit.py`, plus `audit_extra.sql` for the StringBuilder-built ones).
 
+## Windows lane (package `windows`, schema `spla-windows.sql`, context `spring-licensing-windows-context.xml`)
+
+| Class | Role |
+|---|---|
+| `WindowsOsClassProvider` | the OS class ladder (`OsClassProvider`): `spla_vm_class` override, then the legacy VM detail `halo.billing.spla`, then the CloudStack guest OS (`DefaultOsClassProvider.classifyGuestOs`) |
+| `VmClassStore`, `HostProfileStore` | dated `spla_vm_class` and `spla_host` rows (ended or withdrawn, never edited; `valid_to` exclusive); `HostProfileStore` is the `HostCoreProvider` |
+| `HostSeed` + `host-seed.json` | physical cores read from the hypervisors, offered by `listSplaHosts` as a suggestion for a host without a profile; nothing is written automatically |
+| `WindowsReevaluator` | makes a back-dated override or profile effective: rewrites the stored OS class of the VM's days and evaluates the days again, under the sampler's lock, latest 62 days |
+| `WindowsAlertEvaluator`, `WindowsAlertScheduler` | alert 126 subjects unknown OS and host cores unknown (transition-only, `LicensingAlerts.raiseOnSet`); ConfigKey `licensing.alert.unknown.os` |
+| `LicensingWindowsManagerImpl`, `WindowsViews` | `listSplaVms`, `updateSplaVmClass`, `listSplaHosts`, `updateSplaHost` |
+
+UI: `ui/src/views/licensing/Instances.vue`, `Hosts.vue`, `components/WindowsVmPanel.vue`, `components/OverrideForm.vue`. DB check: `tools/db_check_windows.sh` (needs the lab `cluster` table structure besides core's list). Design: `Docs/Licensing/DESIGN.md` section 18.
+
 ## Release notes for integration
 
 - Customer commands (`listSplaAssignments`, `listSplaUsage`) are annotated for Admin, Domain Admin and User and refuse in code unless `licensing.customer.view.enabled` is true for the domain. Dynamic roles may need explicit `role_permissions` ALLOW rules for Domain Admin and User; check in the lab (design step 9) before release.
