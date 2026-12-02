@@ -206,3 +206,20 @@ SELECT UUID(), s.name, s.display_text, s.meter_key, s.ram_limit_mb, s.ram_reques
 ) s WHERE NOT EXISTS (SELECT 1 FROM `cloud`.`uos_offering`);
 
 -- ==== BILLING SECTION: the billing lane appends its tables below this line. Core leaves it empty. ====
+
+-- The meter source's frozen snapshots (DESIGN 1.3, 8.3): read() records the key of what it returned, applied() freezes it.
+CREATE TABLE IF NOT EXISTS `cloud`.`uos_billing_snapshot` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `snapshot_key` varchar(64) NOT NULL,
+  `period_key` varchar(64) NOT NULL,
+  `period_from` datetime NOT NULL,
+  `period_to` datetime NOT NULL,
+  `rows_json` mediumtext NOT NULL,
+  `created` datetime NOT NULL,
+  `applied_run_uuid` varchar(64) DEFAULT NULL,
+  `applied_at` datetime DEFAULT NULL,
+  `domain_ids` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_uos_billing_snapshot_key` (`snapshot_key`),
+  KEY `idx_uos_billing_snapshot_period` (`period_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

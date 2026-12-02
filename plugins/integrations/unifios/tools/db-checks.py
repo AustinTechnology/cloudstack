@@ -21,7 +21,9 @@
   UOS_MYSQL='docker --context hermes-remote exec -i uos-schema-test mariadb -uroot -puostest cloud'
   db-checks.py schema   <schema.sql>        apply the file twice, in the installer's statement-by-statement way, and compare the result
   db-checks.py seed                         fill the plugin tables and the CloudStack tables they join with synthetic rows, ANALYZE them
-  db-checks.py explain  <statements.sql>    EXPLAIN every statement (target/uos-statements.sql, written by SchemaAndSqlTest)
+  db-checks.py explain  <statements.sql>    EXPLAIN every statement (target/uos-statements.sql, written by SchemaAndSqlTest; the billing lane's is
+                                            target/uos-billing-statements.sql, written by BillingSchemaTest)
+The billing statements also read halo_customer_mapping (HaloPSA module, halopsa-core.sql); create it in the throwaway database before 'seed'.
 """
 import os
 import re
@@ -87,7 +89,9 @@ INSERT INTO uos_backup_chunk (upload_id, idx, data) SELECT 1 + seq % 3000, seq, 
 INSERT INTO uos_offering_domain (offering_id, domain_id) SELECT 1 + seq % 3, seq FROM seq_1_to_300;
 INSERT INTO domain (id, name, uuid, path, level, owner, parent, created, removed, state)
   SELECT 1000 + seq, CONCAT('d', seq), CONCAT('d-', seq), CONCAT('/ROOT/d', seq, '/'), 1, 1, 1, NOW(), NULL, 'Active' FROM seq_1_to_200;
-ANALYZE TABLE uos_cluster, uos_controller, uos_stun_port, uos_controller_event, uos_controller_retention, uos_backup_upload, uos_backup_chunk, uos_offering, uos_offering_domain, domain;
+INSERT INTO uos_billing_snapshot (snapshot_key, period_key, period_from, period_to, rows_json, created) SELECT SHA2(seq, 256), CONCAT('halo:', 2020 + seq % 8), '2026-11-01', '2026-12-01', '[]', NOW() FROM seq_1_to_3000;
+INSERT INTO halo_customer_mapping (uuid, halo_client_id, scope, domain_id, valid_from, created) SELECT CONCAT('m', seq), seq, 'domain', 1000 + seq % 200, '2025-01-01', NOW() FROM seq_1_to_1000;
+ANALYZE TABLE uos_billing_snapshot, halo_customer_mapping, uos_cluster, uos_controller, uos_stun_port, uos_controller_event, uos_controller_retention, uos_backup_upload, uos_backup_chunk, uos_offering, uos_offering_domain, domain;
 """
     for s in statements(sql):
         run(s)
@@ -97,9 +101,9 @@ ANALYZE TABLE uos_cluster, uos_controller, uos_stun_port, uos_controller_event, 
 # Column name -> a literal of the right type, so the optimiser sees the comparison it will see at run time.
 def literal(col):
     c = col.strip('`').lower()
-    if c in ('uuid', 'name', 'active_name', 'path', 'protocol', 'value', 'key', 'node_name', 'filename', 'type'):
+    if c in ('uuid', 'name', 'active_name', 'path', 'protocol', 'value', 'key', 'node_name', 'filename', 'type', 'snapshot_key', 'period_key', 'applied_run_uuid', 'service_class'):
         return "'x'"
-    if c in ('removed', 'created', 'expires', 'purge_after', 'deleted_at', 'updated'):
+    if c in ('removed', 'created', 'expires', 'purge_after', 'deleted_at', 'updated', 'valid_from', 'valid_to', 'period_from', 'period_to', 'applied_at'):
         return "'2026-01-01 00:00:00'"
     return '1'
 
