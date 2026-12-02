@@ -38,4 +38,7 @@ under the License.
     <bean id="recoveryLabServices" class="org.apache.cloudstack.recoverylabs.core.RlServices" />
     <bean id="recoveryLabRunEngineManager" class="org.apache.cloudstack.recoverylabs.engine.RunEngineManager" />
     <bean id="recoveryLabManagerImpl" class="org.apache.cloudstack.recoverylabs.core.RecoveryLabManagerImpl" />
+    <!-- Hides every Recovery Labs API from listApis for customers of a domain with recoverylabs.enabled=false, so the menu hides (never refuses a call).
+         API ACL checkers are collected from the api context's children; this module has parent=api. -->
+    <bean id="recoveryLabsMenuApiChecker" class="org.apache.cloudstack.recoverylabs.core.RecoveryLabsMenuApiChecker" />
 </beans>

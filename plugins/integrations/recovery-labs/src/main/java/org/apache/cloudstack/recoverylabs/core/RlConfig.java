@@ -39,8 +39,8 @@ public final class RlConfig {
             "Default time a restored VM gets to pass its checks. A job VM may override it.", true);
     public static final ConfigKey<Double> AdmissionRamFactor = new ConfigKey<>(CATEGORY, Double.class, "recoverylabs.admission.ram.factor", "1.2",
             "A run is admitted only when the target's real free RAM less running labs and the failover reserve covers the job's RAM times this factor.", true);
-    public static final ConfigKey<String> FailoverReserve = new ConfigKey<>(CATEGORY, String.class, "recoverylabs.failover.reserve", "vcpu=70,ramgb=124,diskgb=8000",
-            "Capacity that admission keeps free for a failover (MTA WA size plus 20 percent until confirmed).", true);
+    public static final ConfigKey<String> FailoverReserve = new ConfigKey<>(CATEGORY, String.class, "recoverylabs.failover.reserve", "vcpu=0,ramgb=0,diskgb=0",
+            "Capacity that admission keeps free for a failover, e.g. vcpu=70,ramgb=124,diskgb=8000. Zero until failover (phase 1b) exists.", true);
     public static final ConfigKey<String> SweeperMode = new ConfigKey<>(CATEGORY, String.class, "recoverylabs.sweeper.mode", "alert",
             "Orphan sweeper: alert (list and alert only) or delete (delete an orphan only when pool, VMID range, tag and name prefix all match).", true);
     public static final ConfigKey<Integer> SweeperGraceMinutes = new ConfigKey<>(CATEGORY, Integer.class, "recoverylabs.sweeper.grace.minutes", "60",

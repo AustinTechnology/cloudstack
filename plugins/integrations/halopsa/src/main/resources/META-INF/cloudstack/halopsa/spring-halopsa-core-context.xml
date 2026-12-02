@@ -47,4 +47,5 @@
     <bean id="haloDefaultMappingUsageChecker" class="org.apache.cloudstack.halopsa.core.DefaultSpi$NeverVeto" />
 
     <bean id="haloPsaCoreManagerImpl" class="org.apache.cloudstack.halopsa.core.HaloPsaCoreManagerImpl" />
+    <bean id="haloSpiExporter" class="org.apache.cloudstack.halopsa.core.SpiExporter" init-method="init" />
 </beans>

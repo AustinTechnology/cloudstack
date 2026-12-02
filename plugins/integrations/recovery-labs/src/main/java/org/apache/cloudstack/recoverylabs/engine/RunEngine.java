@@ -443,6 +443,13 @@ public class RunEngine {
             result = Result.ERROR;
             message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         }
+        if (Thread.currentThread().isInterrupted()) {
+            // The management server is stopping (its executor interrupts this thread), so a teardown here cannot wait for Proxmox and would only
+            // quarantine the VLAN with a misleading "Cancelled by request" (seen in L1). Leave the run as it is: recover() at the next start tears it
+            // down and closes it as Error.
+            LOG.info("Run {} interrupted in {} (management server stopping); the next start tears it down", run.uuid, c.run.phase);
+            return;
+        }
         boolean complete = true;
         try {
             setPhase(c, Phase.TEARDOWN);

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+# The forced command of the plugin's SSH key (install it as /usr/local/sbin/rl-worker-wrapper, root:root 0755).
+# It ignores whatever the client asked to run, refuses a pyz whose SHA-256 is not in /etc/rl-worker/allowed.sha256, and starts the worker as root
+# through the one sudoers line in README.md. Request on stdin, reply on stdout.
+PYZ=/opt/rl-worker/rl-worker.pyz
+ALLOW=/etc/rl-worker/allowed.sha256
+refuse() {
+    printf '{"version":1,"ok":false,"error":{"code":"%s","message":"%s"}}' "$1" "$2"
+    exit 1
+}
+[ -f "$PYZ" ] && [ -f "$ALLOW" ] || refuse not_installed "the worker is not installed"
+sum=$(sha256sum "$PYZ" | cut -d' ' -f1)
+grep -qx "$sum" "$ALLOW" || refuse pyz_not_allowed "the installed rl-worker.pyz is not in allowed.sha256"
+exec sudo -n /usr/bin/python3 "$PYZ"
