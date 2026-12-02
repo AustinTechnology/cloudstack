@@ -302,6 +302,9 @@ def choose_category(fn):
     # Voice plugin commands (all contain 'Voice'); without this, e.g. createVoiceAtaConfig has no category.
     if 'Voice' in fn:
         return 'Voice'
+    # Managed File Shares commands (createFileServer, listFileShares, ...); the stock ...SharedFileSystem... commands keep their own category.
+    if 'FileServer' in fn or 'FileShare' in fn:
+        return 'File Shares'
     # listCephCapacity would otherwise match the generic 'Capacity' category.
     if 'CephCapacity' in fn:
         return 'Ceph Capacity'

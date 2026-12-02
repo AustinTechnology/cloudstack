@@ -1,0 +1,220 @@
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements.  See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership.  The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the
+// "License"); you may not use this file except in compliance
+// with the License.  You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+package org.apache.cloudstack.storage.sharedfs.smb.core;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.inject.Inject;
+
+import org.apache.cloudstack.api.ApiCommandResourceType;
+import org.apache.cloudstack.api.BaseCmd;
+import org.apache.cloudstack.context.CallContext;
+import org.apache.cloudstack.storage.sharedfs.SharedFS;
+import org.apache.cloudstack.storage.sharedfs.lifecycle.StorageVmSharedFSLifeCycle;
+import org.apache.commons.lang3.StringUtils;
+
+import com.cloud.dc.DataCenter;
+import com.cloud.dc.dao.DataCenterDao;
+import com.cloud.exception.InsufficientCapacityException;
+import com.cloud.exception.InvalidParameterValueException;
+import com.cloud.exception.OperationTimedoutException;
+import com.cloud.exception.ResourceAllocationException;
+import com.cloud.exception.ResourceUnavailableException;
+import com.cloud.hypervisor.Hypervisor;
+import com.cloud.network.Network;
+import com.cloud.network.dao.NetworkDao;
+import com.cloud.network.dao.NetworkVO;
+import com.cloud.offering.ServiceOffering;
+import com.cloud.service.dao.ServiceOfferingDao;
+import com.cloud.storage.LaunchPermissionVO;
+import com.cloud.storage.VMTemplateVO;
+import com.cloud.storage.Volume;
+import com.cloud.storage.VolumeVO;
+import com.cloud.storage.dao.VMTemplateDao;
+import com.cloud.storage.dao.VolumeDao;
+import com.cloud.user.Account;
+import com.cloud.user.AccountManager;
+import com.cloud.uservm.UserVm;
+import com.cloud.utils.Pair;
+import com.cloud.utils.exception.CloudRuntimeException;
+import com.cloud.vm.UserVmManager;
+
+/**
+ * Start, stop, expunge, redeploy and resize of the gateway VM are the stock ones, so this class extends the stock lifecycle and replaces only
+ * what differs: the prerequisites, the deployment (flavour template, External hypervisor, bootstrap through the guest agent) and the
+ * authorisation hook (DESIGN 3.2 items 4 and 5).
+ */
+public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
+    @Inject
+    private AccountManager smbAccountMgr;
+    @Inject
+    private ServiceOfferingDao smbServiceOfferingDao;
+    @Inject
+    private VMTemplateDao smbTemplateDao;
+    @Inject
+    private VolumeDao smbVolumeDao;
+    @Inject
+    private NetworkDao smbNetworkDao;
+    @Inject
+    private FileServerStore servers;
+    @Inject
+    private HistoryStore history;
+    @Inject
+    private FileSharesAccess access;
+    @Inject
+    private FileServerAgent agent;
+    @Inject
+    private FileServerService service;
+    @Inject
+    private DataCenterDao smbDataCenterDao;
+
+    /** Resolves a template by UUID or ID; null when the setting is blank or names nothing. */
+    VMTemplateVO templateOf(String flavor, long zoneId) {
+        if (FileSharesConfig.templateKey(flavor) == null) {
+            return null;
+        }
+        String value = FileSharesConfig.templateKey(flavor).valueIn(zoneId);
+        if (StringUtils.isBlank(value)) {
+            return null;
+        }
+        VMTemplateVO t = smbTemplateDao.findByUuid(value.trim());
+        if (t == null && value.trim().matches("[0-9]+")) {
+            t = smbTemplateDao.findById(Long.parseLong(value.trim()));
+        }
+        return t;
+    }
+
+    @Override
+    public void checkPrerequisites(DataCenter zone, Long serviceOfferingId) {
+        ServiceOffering offering = smbServiceOfferingDao.findById(serviceOfferingId);
+        if (offering == null) {
+            throw new InvalidParameterValueException("Unable to find the service offering " + serviceOfferingId);
+        }
+        if (!FileSharesConfig.allowed(FileSharesConfig.ServiceOfferings.valueIn(zone.getId()), offering.getId(), offering.getUuid())) {
+            throw new InvalidParameterValueException("This service offering is not allowed for file servers in this zone");
+        }
+        if (!offering.isOfferHA()) {
+            throw new InvalidParameterValueException("The service offering of a file server must be HA enabled");
+        }
+    }
+
+    @Override
+    public void authorizeOperation(SharedFS sharedFS, Operation operation, Account caller) {
+        access.authorize(sharedFS, operation, caller);
+    }
+
+    @Override
+    public void onExpunge(SharedFS sharedFS) {
+        FileServer s = servers.findBySharedFs(sharedFS.getId());
+        if (s != null) {
+            history.record(s.id, null, "SERVER.EXPUNGE", "File server expunged", CallContext.current().getCallingUserId());
+            servers.markRemoved(sharedFS.getId());
+        }
+    }
+
+    @Override
+    public Pair<Long, Long> deploySharedFS(SharedFS sharedFS, Long networkId, Long diskOfferingId, Long size, Long minIops, Long maxIops)
+            throws ResourceUnavailableException, InsufficientCapacityException, ResourceAllocationException, OperationTimedoutException {
+        FileServer server = servers.findBySharedFs(sharedFS.getId());
+        if (server == null) {
+            throw new CloudRuntimeException("The file server has no SMB detail; create it with createFileServer");
+        }
+        FileServerFlavor flavor = agent.requireFlavor(server);
+        VMTemplateVO template = templateOf(server.flavor, sharedFS.getDataCenterId());
+        if (template == null) {
+            throw new CloudRuntimeException("No template is set for the " + server.flavor + " flavour in this zone");
+        }
+        Long userId = CallContext.current().getCallingUserId();
+        Account owner = smbAccountMgr.getActiveAccountById(sharedFS.getAccountId());
+
+        UserVm vm = deployGatewayVm(sharedFS, server, owner, template, networkId, diskOfferingId, size, minIops, maxIops);
+        VolumeVO dataVol = null;
+        for (VolumeVO vol : smbVolumeDao.findByInstance(vm.getId())) {
+            vol.setName(SharedFS.SharedFSVmNamePrefix + "-" + vol.getName());
+            smbVolumeDao.update(vol.getId(), vol);
+            if (vol.getVolumeType() == Volume.Type.DATADISK) {
+                dataVol = vol;
+            }
+        }
+        if (dataVol == null) {
+            throw new CloudRuntimeException("The gateway VM has no data disk");
+        }
+        history.record(server.id, null, "SERVER.DEPLOY", "Gateway VM deployed (flavour " + server.flavor + ")", userId);
+        try {
+            agent.run(server.id, "bootstrap", "{\"flavor\":\"" + server.flavor + "\"}", userId, null, job -> agent.bootstrap(server, vm.getId()));
+            history.record(server.id, null, "SERVER.BOOTSTRAP", "Agent installed and desired state applied", userId);
+        } catch (RuntimeException e) {
+            history.record(server.id, null, "SERVER.BOOTSTRAP.FAILED", "Bootstrap failed: " + e.getMessage(), userId);
+            throw e;
+        }
+        return new Pair<>(dataVol.getId(), vm.getId());
+    }
+
+    private UserVm deployGatewayVm(SharedFS sharedFS, FileServer server, Account owner, VMTemplateVO template, Long networkId, Long diskOfferingId, Long size,
+            Long minIops, Long maxIops) throws ResourceUnavailableException, InsufficientCapacityException, ResourceAllocationException, OperationTimedoutException {
+        ServiceOffering serviceOffering = smbServiceOfferingDao.findById(sharedFS.getServiceOfferingId());
+        DataCenter zone = smbDataCenterDao.findById(sharedFS.getDataCenterId());
+        NetworkVO network = smbNetworkDao.findById(networkId);
+        // On L2 networks CloudStack has no DHCP: the agent configures the address. Elsewhere CloudStack hands the address out.
+        Network.IpAddresses addrs = new Network.IpAddresses(network != null && network.getGuestType() == Network.GuestType.L2 ? null : server.staticIp, null);
+        Map<String, String> customParameterMap = new HashMap<>();
+        if (minIops != null) {
+            customParameterMap.put("minIopsDo", minIops.toString());
+            customParameterMap.put("maxIopsDo", maxIops.toString());
+        }
+        LaunchPermissionVO existing = launchPermissionDao.findByTemplateAndAccount(template.getId(), owner.getId());
+        if (existing == null) {
+            launchPermissionDao.persist(new LaunchPermissionVO(template.getId(), owner.getId()));
+        }
+        CallContext vmContext = CallContext.register(CallContext.current(), ApiCommandResourceType.VirtualMachine);
+        UserVm vm = null;
+        try {
+            vm = userVmService.createAdvancedVirtualMachine(zone, serviceOffering, template, List.of(networkId), owner, server.hostname, sharedFS.getName(),
+                    diskOfferingId, size, null, null, Hypervisor.HypervisorType.External, BaseCmd.HTTPMethod.POST, null,
+                    null, null, new ArrayList<String>(), null, addrs, null, null, null,
+                    customParameterMap, null, null, null, null,
+                    true, UserVmManager.SHAREDFSVM, null, null, null, null);
+            vmContext.setEventResourceId(vm.getId());
+            userVmService.startVirtualMachine(vm, null);
+            return vm;
+        } catch (InsufficientCapacityException | ResourceUnavailableException | RuntimeException e) {
+            if (vm != null) {
+                expungeGateway(vm.getId());
+            }
+            throw e;
+        } finally {
+            CallContext.unregister();
+        }
+    }
+
+    private void expungeGateway(long vmId) {
+        try {
+            userVmService.destroyVm(vmId, true);
+        } catch (Exception e) {
+            logger.warn("Could not remove the gateway VM {} after a failed deployment: {}", vmId, e.getMessage());
+        }
+    }
+
+    @Override
+    public void startSharedFS(SharedFS sharedFS) throws OperationTimedoutException, ResourceUnavailableException, InsufficientCapacityException {
+        super.startSharedFS(sharedFS);
+        service.resyncAsync(sharedFS.getId());
+    }
+}
