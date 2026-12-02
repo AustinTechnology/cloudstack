@@ -24,4 +24,6 @@
     <!-- Core context: the external billing-meter registry is visible to every module, so Voice (parent=api) can register a source whether or not
          HaloPSA is loaded, and HaloPSA reads the sources that did. -->
     <bean id="haloBillingMeterRegistry" class="org.apache.cloudstack.halopsa.spi.BillingMeterRegistryImpl" />
+    <!-- TicketLinks and FeatureModes for sibling modules (Recovery Labs): HaloPSA fills this holder when its own context starts (SpiExporter). -->
+    <bean id="haloSpiExports" class="org.apache.cloudstack.halopsa.spi.HaloSpiExports" />
 </beans>

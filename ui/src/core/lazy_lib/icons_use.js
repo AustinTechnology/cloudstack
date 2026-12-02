@@ -17,6 +17,7 @@
 
 import {
   AimOutlined,
+  AlertOutlined,
   ApartmentOutlined,
   ApiOutlined,
   AppstoreAddOutlined,
@@ -61,6 +62,7 @@ import {
   ControlOutlined,
   CopyOutlined,
   CreditCardOutlined,
+  CustomerServiceOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   DeleteOutlined,
@@ -154,6 +156,7 @@ import {
   RightCircleOutlined,
   RightSquareOutlined,
   RocketOutlined,
+  RollbackOutlined,
   SafetyCertificateOutlined,
   SecurityScanOutlined,
   HistoryOutlined,
@@ -165,12 +168,14 @@ import {
   SearchOutlined,
   SettingOutlined,
   ShareAltOutlined,
+  ShoppingCartOutlined,
   ShoppingOutlined,
   SplitCellsOutlined,
   StopOutlined,
   SwapOutlined,
   SyncOutlined,
   TagOutlined,
+  TagsOutlined,
   TeamOutlined,
   ThunderboltOutlined,
   ToolOutlined,
@@ -200,6 +205,7 @@ import renderIcon from '@/utils/renderIcon'
 export default {
   install: (app) => {
     app.component('AimOutlined', AimOutlined)
+    app.component('AlertOutlined', AlertOutlined)
     app.component('ApartmentOutlined', ApartmentOutlined)
     app.component('ApiOutlined', ApiOutlined)
     app.component('AppstoreAddOutlined', AppstoreAddOutlined)
@@ -244,6 +250,7 @@ export default {
     app.component('CompassOutlined', CompassOutlined)
     app.component('CopyOutlined', CopyOutlined)
     app.component('CreditCardOutlined', CreditCardOutlined)
+    app.component('CustomerServiceOutlined', CustomerServiceOutlined)
     app.component('DashboardOutlined', DashboardOutlined)
     app.component('DatabaseOutlined', DatabaseOutlined)
     app.component('DeleteOutlined', DeleteOutlined)
@@ -337,6 +344,7 @@ export default {
     app.component('RightCircleOutlined', RightCircleOutlined)
     app.component('RightSquareOutlined', RightSquareOutlined)
     app.component('RocketOutlined', RocketOutlined)
+    app.component('RollbackOutlined', RollbackOutlined)
     app.component('SafetyCertificateOutlined', SafetyCertificateOutlined)
     app.component('SecurityScanOutlined', SecurityScanOutlined)
     app.component('HistoryOutlined', HistoryOutlined)
@@ -348,12 +356,14 @@ export default {
     app.component('SearchOutlined', SearchOutlined)
     app.component('SettingOutlined', SettingOutlined)
     app.component('ShareAltOutlined', ShareAltOutlined)
+    app.component('ShoppingCartOutlined', ShoppingCartOutlined)
     app.component('ShoppingOutlined', ShoppingOutlined)
     app.component('SplitCellsOutlined', SplitCellsOutlined)
     app.component('StopOutlined', StopOutlined)
     app.component('SwapOutlined', SwapOutlined)
     app.component('SyncOutlined', SyncOutlined)
     app.component('TagOutlined', TagOutlined)
+    app.component('TagsOutlined', TagsOutlined)
     app.component('TeamOutlined', TeamOutlined)
     app.component('ThunderboltOutlined', ThunderboltOutlined)
     app.component('ToolOutlined', ToolOutlined)

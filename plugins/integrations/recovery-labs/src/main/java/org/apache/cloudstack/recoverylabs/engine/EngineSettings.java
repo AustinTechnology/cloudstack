@@ -25,7 +25,7 @@ public class EngineSettings {
     public int runMaxMinutes = 240;
     public int bootTimeoutMinutes = 15;
     public double ramFactor = 1.2;
-    public String failoverReserve = "vcpu=70,ramgb=124,diskgb=8000";
+    public String failoverReserve = "vcpu=0,ramgb=0,diskgb=0";
     public String sweeperMode = "alert";
     public int sweeperGraceMinutes = 60;
     /** Pause between polls of a restore or of a boot group's checks. */
