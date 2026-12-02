@@ -38,5 +38,9 @@
     <bean id="uniFiOSPurger" class="org.apache.cloudstack.unifios.reconcile.Purger" />
     <bean id="uniFiOSClusterAdmin" class="org.apache.cloudstack.unifios.cluster.ClusterAdmin" />
     <bean id="uniFiOSReconciler" class="org.apache.cloudstack.unifios.reconcile.Reconciler" />
+    <!-- Billing lane: the meter source and its registration with the HaloPSA registry (optional), and command 19. -->
+    <bean id="uniFiOSBillingSnapshotStore" class="org.apache.cloudstack.unifios.billing.JdbcSnapshotStore" />
+    <bean id="uniFiOSMeterSource" class="org.apache.cloudstack.unifios.billing.UniFiOSMeterSource" />
+    <bean id="uniFiOSBillingManager" class="org.apache.cloudstack.unifios.billing.UniFiOSBillingManagerImpl" />
     <bean id="uniFiOSManager" class="org.apache.cloudstack.unifios.core.UniFiOSManagerImpl" />
 </beans>

@@ -56,7 +56,7 @@ public class SchemaAndSqlTest {
                 seeds++;
             }
         }
-        assertEquals(9, tables);
+        assertEquals(10, tables); // nine core tables and the billing lane's uos_billing_snapshot
         assertEquals(1, seeds);
     }
 
@@ -73,7 +73,12 @@ public class SchemaAndSqlTest {
 
     @Test
     public void theSeedOfferingsCarryTheApprovedSizesAndPrices() {
-        String seed = schema().get(schema().size() - 1);
+        String seed = null;
+        for (String st : schema()) {
+            if (st.contains("INSERT INTO `cloud`.`uos_offering`")) {
+                seed = st;
+            }
+        }
         for (String v : new String[] {"'Small'", "'Medium'", "'Large'", "20.000000", "30.000000", "40.000000", "2048", "3072", "4096", "20 AS volume_gb", "80"}) {
             assertTrue(v, seed.contains(v));
         }
