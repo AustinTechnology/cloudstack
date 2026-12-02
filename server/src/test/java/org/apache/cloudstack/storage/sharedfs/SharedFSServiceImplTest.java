@@ -746,8 +746,8 @@ public class SharedFSServiceImplTest {
     @Test
     public void testOwnCreateCommandIsNotSubjectToTheRootAdminGuard() {
         prepareAlloc();
-        when(accountMgr.isRootAdmin(anyLong())).thenReturn(false);
         sharedFSServiceImpl.allocSharedFS(new OwnCreateCmd());
+        verify(accountMgr, never()).isRootAdmin(anyLong());
         verify(sharedFSDao).persist(any(SharedFSVO.class));
     }
 
