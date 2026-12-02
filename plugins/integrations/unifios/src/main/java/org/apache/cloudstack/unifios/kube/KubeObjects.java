@@ -222,8 +222,13 @@ public final class KubeObjects {
         JsonArray ingress = a(
                 o("from", a(o("namespaceSelector", o("matchLabels", o("kubernetes.io/metadata.name", "uos-system")),
                         "podSelector", o("matchLabels", o("app", "uos-ingress")))), "ports", ingressPorts));
+        // nodeCidr holds a comma-separated list: the node network and the control-plane tunnel addresses
+        JsonArray proxyFrom = new JsonArray();
         if (c.nodeCidr != null) {
-            ingress.add(o("from", a(o("ipBlock", o("cidr", c.nodeCidr))), "ports", a(o("protocol", "TCP", "port", 443))));
+            for (String cidr : c.nodeCidr.split(",")) {
+                proxyFrom.add(o("ipBlock", o("cidr", cidr.trim())));
+            }
+            ingress.add(o("from", proxyFrom, "ports", a(o("protocol", "TCP", "port", 443))));
         }
         ingress.add(o("from", a(o("ipBlock", o("cidr", "0.0.0.0/0"))), "ports", a(o("protocol", "UDP", "port", c.stunPort))));
         JsonArray egress = a(
@@ -231,7 +236,7 @@ public final class KubeObjects {
                         "podSelector", o("matchLabels", o("k8s-app", "kube-dns")))),
                         "ports", a(o("protocol", "UDP", "port", 53), o("protocol", "TCP", "port", 53))));
         if (c.nodeCidr != null) {
-            egress.add(o("to", a(o("ipBlock", o("cidr", c.nodeCidr))), "ports", a(o("protocol", "TCP", "port", 6443))));
+            egress.add(o("to", a(o("ipBlock", o("cidr", c.nodeCidr.split(",")[0].trim()))), "ports", a(o("protocol", "TCP", "port", 6443))));
         }
         egress.add(o("to", a(o("ipBlock", o("cidr", "0.0.0.0/0", "except", except)))));
         return o("apiVersion", "networking.k8s.io/v1", "kind", "NetworkPolicy", "metadata", meta(c, "uos", true, false),
