@@ -143,6 +143,11 @@ public final class LinePlanner {
                 out.add(claimedPriced(in, c, sku, ext.get(k)));
                 continue;
             }
+            if (sku.isExternal()) {
+                handled.add(k);
+                out.add(claimedExternalQuantity(in, c, sku, ext.get(k)));
+                continue;
+            }
             ClientSkuQty q = byKey.get(k);
             BigDecimal proposed = q == null ? Meters.round(sku, BigDecimal.ZERO) : q.getProposedQty();
             BigDecimal raw = q == null ? BigDecimal.ZERO : q.getRawQty();
@@ -162,7 +167,11 @@ public final class LinePlanner {
         }
         for (Map.Entry<String, ExternalQty> e : ext.entrySet()) {
             if (!handled.contains(e.getKey())) {
-                unclaimedPriced(in, e.getValue(), out);
+                if (e.getValue().isQuantityOnly()) {
+                    unclaimedExternalQuantity(in, e.getValue(), out);
+                } else {
+                    unclaimedPriced(in, e.getValue(), out);
+                }
             }
         }
         return out;
@@ -179,6 +188,86 @@ public final class LinePlanner {
             p.setRawQty(q).setProposedQty(q).setProposedPrice(e == null ? BigDecimal.ZERO : e.getUnitPrice()).setDescription(e == null ? "no charges this period" : e.getDescription());
         }
         return p;
+    }
+
+    /** The planned line of a quantity-only external proposal: a QUANTITY line carrying the source and snapshot, so apply can freeze it. Price and description stay Halo's. */
+    private static PlannedLine quantityBase(ExternalQty e, long clientId, String name, Sku sku) {
+        PlannedLine p = new PlannedLine().setHaloClientId(clientId).setHaloClientName(name).setItemId(sku.getHaloItemId()).setSkuMapId(sku.getId()).setKind(Kind.QUANTITY)
+                .setSourceKey(e == null ? null : e.getSourceKey()).setSnapshotKey(e == null ? null : e.getSnapshotKey());
+        if (e != null) {
+            p.setDomainIds(e.getDomainIds());
+        }
+        if (e != null && !e.isBlocked()) {
+            p.setRawQty(e.getQty()).setProposedQty(e.getQty());
+        }
+        return p;
+    }
+
+    /**
+     * A claimed EXTERNAL/subscription line: the source's quantity only. The conflict rule is on quantity (what the plugin last wrote); the unit price
+     * and description are never proposed, compared or written. Without a proposal the line is blocked, never set to 0.
+     */
+    private static PlannedLine claimedExternalQuantity(Input in, Claim c, Sku sku, ExternalQty e) {
+        String name = e != null ? e.getHaloClientName() : in.clientNames.get(c.getHaloClientId());
+        PlannedLine p = quantityBase(e, c.getHaloClientId(), name, sku).setClaimId(c.getId()).setRecurringInvoiceId(c.getRecurringInvoiceId()).setLineId(c.getLineId());
+        RiSnapshot ri = invoice(in, c.getHaloClientId(), c.getRecurringInvoiceId());
+        RiSnapshot.Line line = ri == null ? null : ri.line(c.getLineId());
+        if (ri == null || line == null || ri.isDisabled()) {
+            return p.setState(State.MISSING_LINE).setNote(ri == null ? "the claimed recurring invoice was not found for this client" : ri.isDisabled()
+                    ? "the claimed recurring invoice is disabled" : "the claimed line is no longer on the recurring invoice");
+        }
+        p.setHaloQty(line.getQty()).setUnitPrice(line.getUnitPrice()).setItemDecimals(line.getDecimals()).setRiNextCreation(ri.getNextCreation());
+        BigDecimal last = in.lastWrittenByClaim.get(c.getId());
+        p.setLastWrittenQty(last);
+        if (e == null) {
+            return p.setState(State.BLOCKED).setNote("blocked, not written: the source gave no proposal for this line");
+        }
+        if (e.isBlocked()) {
+            return p.setState(State.BLOCKED).setNote(blockedNote(e));
+        }
+        StringBuilder note = new StringBuilder();
+        decimalsNote(sku, line, e.getQty(), note);
+        if (last != null && last.compareTo(line.getQty()) != 0) {
+            return p.setState(State.CONFLICT).setNote(note + "Halo quantity " + plain(line.getQty()) + " is not the " + plain(last) + " this plugin last wrote: edited in Halo, not overwritten");
+        }
+        if (e.getQty().compareTo(line.getQty()) == 0) {
+            return p.setState(State.NO_CHANGE).setNote(note.toString().trim());
+        }
+        if (isLate(in.now, ri)) {
+            return p.setState(State.LATE).setNote(note + lateReason(in.now, ri));
+        }
+        return p.setState(State.PLANNED).setNote(note.toString().trim());
+    }
+
+    /** A quantity-only proposal for a client with no claimed line: candidate lines on its recurring invoices, or a blocked or missing-line row. */
+    private static void unclaimedExternalQuantity(Input in, ExternalQty e, List<PlannedLine> out) {
+        Sku sku = e.getSku();
+        if (e.isBlocked()) {
+            out.add(quantityBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setState(State.BLOCKED).setNote(blockedNote(e)));
+            return;
+        }
+        List<PlannedLine> cands = new ArrayList<>();
+        for (RiSnapshot ri : in.invoicesByClient.getOrDefault(e.getHaloClientId(), new ArrayList<>())) {
+            if (!ri.isLive(in.now)) {
+                continue;
+            }
+            for (RiSnapshot.Line l : ri.getLines()) {
+                if (l.getItemId() == sku.getHaloItemId() && !l.isInactive()) {
+                    cands.add(quantityBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setRecurringInvoiceId(ri.getId()).setLineId(l.getId()).setHaloQty(l.getQty())
+                            .setUnitPrice(l.getUnitPrice()).setItemDecimals(l.getDecimals()).setRiNextCreation(ri.getNextCreation()).setState(State.UNCLAIMED));
+                }
+            }
+        }
+        if (cands.isEmpty()) {
+            if (e.getQty().signum() > 0) {
+                out.add(quantityBase(e, e.getHaloClientId(), e.getHaloClientName(), sku).setState(State.MISSING_LINE)
+                        .setNote("no recurring-invoice line for item " + sku.getHaloItemId() + ": a person adds the line in Halo, then it is claimed"));
+            }
+            return;
+        }
+        for (PlannedLine p : cands) {
+            out.add(p.setNote(cands.size() > 1 ? cands.size() + " candidate lines for this item: claim the right one" : "candidate line, not claimed"));
+        }
     }
 
     private static String blockedNote(ExternalQty e) {

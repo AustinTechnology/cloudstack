@@ -18,14 +18,32 @@ package org.apache.cloudstack.halopsa.spi;
 
 import java.util.Objects;
 
-/** One meter of an external source, for example {@code voice.calls}. Every external meter is PRICED: the source supplies quantity and unit price. */
+/**
+ * One meter of an external source, for example {@code voice.calls}. A {@link Kind#PRICED} meter supplies quantity, unit price and description
+ * (it is billed by an {@code EXTERNAL/PRICED} SKU); a {@link Kind#QUANTITY} meter supplies quantity only (an {@code EXTERNAL/SUBSCRIPTION} SKU):
+ * Halo owns the price and the line text, and HaloPSA writes only the quantity.
+ */
 public final class MeterDef {
+    /** What a meter's rows carry. */
+    public enum Kind { QUANTITY, PRICED }
+
     private final String meterKey;
     private final String label;
+    private final Kind kind;
 
+    /** A PRICED meter (the original constructor, so existing sources such as Voice are unchanged). */
     public MeterDef(String meterKey, String label) {
+        this(meterKey, label, Kind.PRICED);
+    }
+
+    public MeterDef(String meterKey, String label, Kind kind) {
         this.meterKey = Objects.requireNonNull(meterKey);
         this.label = label == null ? meterKey : label;
+        this.kind = Objects.requireNonNull(kind);
+    }
+
+    public Kind kind() {
+        return kind;
     }
 
     public String meterKey() {

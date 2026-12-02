@@ -40,10 +40,10 @@ public class CreateHaloSkuMapCmd extends BaseCmd {
     @Parameter(name = "haloitemid", type = CommandType.LONG, required = true, description = "Halo catalogue item id")
     private Long haloItemId;
 
-    @Parameter(name = "model", type = CommandType.STRING, required = true, description = "subscription (quantity at the last usage day, in advance), metered (average over the period) or priced (quantity and unit price from an external source; source EXTERNAL only)")
+    @Parameter(name = "model", type = CommandType.STRING, required = true, description = "subscription (quantity at the last usage day, in advance), metered (average over the period) or priced (quantity and unit price from an external source; source EXTERNAL only). Source EXTERNAL takes priced or subscription (quantity only from the source, Halo keeps the price)")
     private String model;
 
-    @Parameter(name = "source", type = CommandType.STRING, required = true, description = "VCPU, RAM_GB, VOLUME_GB, SPLA_VCPU, PUBLIC_IP, VPC, BACKUP_GB, VM_SNAPSHOT_GB, VOLUME_SNAPSHOT_GB, BANDWIDTH_GB, VM_COUNT or EXTERNAL (an external priced meter)")
+    @Parameter(name = "source", type = CommandType.STRING, required = true, description = "VCPU, RAM_GB, VOLUME_GB, SPLA_VCPU, PUBLIC_IP, VPC, BACKUP_GB, VM_SNAPSHOT_GB, VOLUME_SNAPSHOT_GB, BANDWIDTH_GB, VM_COUNT or EXTERNAL (an external meter: priced, or quantity-only with model subscription)")
     private String source;
 
     @Parameter(name = "filter", type = CommandType.STRING, required = false, description = "Filter JSON: offeringUuids, hypervisors, excludeSourceNat; for EXTERNAL the meter, for example {\"meter\":\"voice.calls\"}", length = 2000)
