@@ -213,3 +213,38 @@ Design: DESIGN 3.5 and 12.2 (Overview). As built: DESIGN section 18. Package `sc
 **UI.** The job's Schedules tab and the Schedules page share one table (`schedule/ScheduleTable.vue`): readable cron ("Every day at 02:00") with the raw cron beside it, next and last run in `recoverylabs.timezone` (the server formats them, so a customer in another zone still sees AWST), create/edit/pause/resume/delete when the caller has the create API. The Overview reads `listRecoveryLabRuns` (newest 1000), plus `listRecoveryLabCapacity` and `listAlerts` (type 125) only for a caller who has those APIs, and works out the 7-day counts, the verified percentage per customer (dry runs and Cancelled runs are not counted) and what is running or queued in the browser (`overview/stats.js`). `en.json` keys are inserted after `label.recoverylabs.source.delete`.
 
 Run `tools/db_check_schedule.sh` after changing the SQL (own container name, so it never removes another lane's `rlcheck`).
+
+## Reports lane
+
+Design: DESIGN 3.7 and 8. As built: DESIGN section 19. Package `reports/`, schema `60-report.sql` (`rl_report`), context `spring-recovery-labs-reports-context.xml`, UI `ui/src/views/recoverylabs/Reports.vue` (the Reports page), `ReportTab.vue` (the Report tab of a run) and `reports/` (table, viewer, logic).
+
+**What it implements for core**: one bean, `ReportManagerImpl`, which is the `spi.RunListener` core calls from `REPORTING`, the `ReportService` behind the four commands, and the owner of one single-thread timer (a `ManagedContextRunnable`, every 5 minutes after a 2 minute delay).
+
+| Command | Who | What |
+|---|---|---|
+| `listRecoveryLabReports` | all roles, scoped to the caller's domain (`recoverylabs.enabled` for a customer) | rows without their bodies; the Halo columns and the bucket key only for a Root Admin |
+| `generateRecoveryLabReport` | Root Admin | `runid` writes the run report of a finished, non-dry run; `domainid` (and `period`, default last month in AWST) writes a monthly report. Always a new row. |
+| `downloadRecoveryLabReport` | all roles, scoped | the stored page, checked against its SHA-256, with each `rl-evidence:<id>` link replaced by a presigned URL valid for 10 minutes; `url` (the report object itself) for a Root Admin only |
+| `sendRecoveryLabReportToHalo` | Root Admin | sends one report again as a private note, whatever the job's `halo_notes` says |
+
+**Run report** (`ReportRenderer.run`, one self-contained HTML page with a print stylesheet): customer (Halo client name, else the domain), job, lab, trigger, start and end in AWST, result; per VM the restore point and its age (RPO), boot time, every check with its timing, the screenshot as a thumbnail linking the full size, each file proof with hash, size and method, and the VM's warnings and error; footer with the run id, the evidence manifest hash (`rl_run.manifest_sha256`), the worker package hash and the generation time. It is written when the run finishes (core calls `finished`), not for a dry run, and goes into the evidence bucket through `EvidenceStore.putReport` (key `reports/<domain uuid>/<name>`). A report names artefacts by key and hash only and never pins one. It also keeps its body in `rl_report.body`: `EvidenceStore` has no read call, and a bucket with no public endpoint gives no presigned URL, so the page must be showable without the bucket. If the evidence lane is missing or the bucket refuses the put, the row says so in `storage` and the report still exists.
+
+**Monthly report** (`ReportRenderer.monthly`): per customer and calendar month in AWST: runs and pass rate (verified plus verified with warnings, over runs that reached a verdict; cancelled runs and dry runs are not counted), the latest verified restore point of each VM (a VM that came up healthy counts even when another VM failed the run, but not in a cancelled run or one that ended in a machinery error), VMs never verified that month with the reason, stale backups (`Failed (stale backup)`), and open failures (a job whose newest counted run failed). It is written on the 1st at 09:00 AWST for last month, for every customer with an enabled job or a run in that month, and a management server that was down at 09:00 still writes it for 3 days. `rl_report.sched_key` (`monthly:<domain id>:<yyyy-mm>`, unique) stops two management servers writing the same month twice; an on-demand report has no key.
+
+**Halo** (`HaloGatewayImpl` is the only class that touches HaloPSA; both HaloPSA beans are `@Autowired(required=false)`, so the module runs without HaloPSA and then says "HaloPSA is not installed"):
+
+| Setting | Value |
+|---|---|
+| `recoverylabs.halo.mode` | `off`, `dryrun` (default) or `live`. The effective mode is the lower of this and HaloPSA's tickets mode (`FeatureModes.modeFor(TICKETS)`, itself capped by `halopsa.write.mode`). |
+| `recoverylabs.retention.report.days` | 400. Removes the report row and its own bucket object, never the evidence it names. Zero turns the purge off. |
+| job `halo_notes` `off` | nothing is sent automatically |
+| job `halo_notes` `on_failure` | a run that ends Not verified or Error: ticket per job per month plus a private note. A run that passes after such a failure was noted the same month: a note saying it verified again. The ticket is left for the technician. |
+| job `halo_notes` `always` | the same as `on_failure`, and the scheduled monthly report is added as a private note to that month's ticket (opened if there is none) |
+
+The ticket is `openOrCorrelate(TicketIntent(dedupe="recoverylabs:<job uuid>:<yyyy-mm>", haloClientId, summary, details, customerVisible=false, originTag="recoverylabs"))` and the text goes in with `addNote(ref, text, publicNote=false)`. In `dryrun` nothing is sent and the report row records `dry run: nothing sent` and the exact text it would have sent; `off` records that nothing was sent; a failed send is recorded as `failed` with the reason and never reaches the run engine. Every text says "Austin Cloud" and names the report by id and SHA-256. A manual `sendRecoveryLabReportToHalo` re-sends one row; for a monthly report it notes every job of the customer that has a Halo client.
+
+**Table**: `rl_report` is never edited after it is written except the `halo_*` columns. `tools/db_check_report.sh` (container `rlcheck-reports`) applies every schema file twice on MariaDB 10.11, `EXPLAIN`s every `Q_*` statement of `JdbcReportStore`, `JdbcEvidenceIndex` and `CloudNames`, and runs the insert, the unique scheduled key, the list filters, the failure lookup, the Halo update, retention and a 1 MiB body as a scenario. `rl_evidence`, `rl_worker` and `halo_client_cache` are read only (stand-ins in the audit, with the columns the lane selects).
+
+**UI**: the Reports page lists run and monthly reports (kind filter), shows them in a sandboxed frame (`sandbox="allow-same-origin"`, no scripts) with Print and Download, and for a Root Admin offers Generate and Send to Halo; the Report tab on a run lists that run's reports and polls every 15 s until the run's report exists. Print is the browser's: the stored page carries its own print stylesheet.
+
+**Verification of this lane**: unit tests under `src/test/java/.../reports/` over scripted fakes (a recording Halo, a recording evidence store, an in-memory report store and core's in-memory run store); `ui/tests/unit/views/RecoveryLabsReports.spec.js`. No real Halo, bucket, VBR or Proxmox was called.
