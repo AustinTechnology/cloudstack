@@ -85,3 +85,12 @@ Explorer is the only file-level restore; restore copies a share or a folder into
 * **Tables** (`schema/fileshare-snapshots.sql`): `fileshare_snapshot`, `fileshare_snapshot_policy`. Reads `fileshare_share` (shares lane) for restore.
 * **Alert 127:** two consecutive failed scheduled snapshots (`snapshot:<server uuid>` through `raiseOnTransition`, so never on the first evaluation after a restart).
 * The health lane's `fileshares_snapshot_last_success_timestamp` is `SnapshotStore.lastSuccess(serverId)` (newest ready snapshot of any kind).
+
+## Health lane (DESIGN 9.4)
+
+Package `...smb.health`, context `spring-sharedfs-provider-smb-health-context.xml`. `FileSharesHealthManager` polls each running gateway with
+`FileServerAgent.refreshStatus` (not a job: no `fileshare_job` rows), raises alert 127 on transitions through `FileSharesAlerts` (`down:`, `directory:`,
+`capacity:` keys; never on the first evaluation, "Recovered" on the way back) and serves Prometheus `/metrics` on `fileshares.metrics.port` (0 = off) to
+`fileshares.metrics.allowed`. Other lanes add gauges and alert conditions by declaring a `HealthContributor` bean. Keys: `fileshares.health.interval`,
+`fileshares.health.down.failures`, `fileshares.capacity.alert.percent`, `fileshares.metrics.port`, `fileshares.metrics.allowed`. The flavour should report
+`smb_sessions` (a number) in its status JSON for `fileshares_smb_sessions`.
