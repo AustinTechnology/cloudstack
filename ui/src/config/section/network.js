@@ -1814,6 +1814,168 @@ export default {
           dataView: true
         }
       ]
+    },
+    {
+      // UniFi OS Controllers (DESIGN 7). Gated on the list API, so the entry is absent on a cloud without the plugin and for roles whose
+      // deny rules hide it (DESIGN 10.3). Pages live in views/network/unifios. Clusters and Offerings below are root-admin pages, each
+      // gated by an admin-only API.
+      name: 'unifioscontroller',
+      title: 'label.unifios.controllers',
+      icon: 'wifi-outlined',
+      permission: ['listUniFiOSControllers'],
+      resourceType: 'UniFiOSController',
+      filters: () => {
+        return 'restoreUniFiOSController' in store.getters.apis ? ['active', 'deleted'] : []
+      },
+      columns: () => {
+        const fields = ['name', 'hostname', 'status', 'version', 'informurl', 'weburl', 'stunport']
+        fields.push({ field: 'unifiosoffering', customTitle: 'unifios.size', unifiosoffering: (record) => record.offeringname })
+        if (isAdminOrDomainAdmin()) {
+          fields.push('account', 'domain')
+        }
+        if (isAdmin()) {
+          fields.push('purgeafter')
+        }
+        fields.push('created')
+        return fields
+      },
+      details: [
+        'name', 'id', 'hostname', 'status', 'statusdetail', 'state', 'version', 'networkversion', 'updatestatus', 'informurl', 'weburl', 'stunport',
+        'setupmode', 'setupstate', 'restoreprogress', 'offeringname', 'account', 'domain', 'created', 'createdby',
+        'clustername', 'nodename', 'uosuuid', 'published', 'purgeafter', 'billingmapped'
+      ],
+      tabs: [{
+        name: 'details',
+        component: shallowRef(defineAsyncComponent(() => import('@/components/view/DetailsTab.vue')))
+      }, {
+        name: 'unifios.nextsteps',
+        component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/UniFiOSNextStepsTab.vue')))
+      }, {
+        name: 'unifios.history',
+        component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/UniFiOSHistoryTab.vue')))
+      }],
+      actions: [
+        {
+          api: 'createUniFiOSController',
+          icon: 'plus-outlined',
+          label: 'label.unifios.create',
+          listView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/CreateUniFiOSController.vue')))
+        },
+        {
+          api: 'restartUniFiOSController',
+          icon: 'reload-outlined',
+          label: 'label.unifios.restart',
+          message: 'message.unifios.restart',
+          dataView: true,
+          show: (record) => record.state === 'active'
+        },
+        {
+          api: 'deleteUniFiOSController',
+          icon: 'delete-outlined',
+          label: 'label.unifios.delete',
+          message: 'message.unifios.delete',
+          dataView: true,
+          args: ['confirmname'],
+          show: (record) => record.state === 'active'
+        },
+        {
+          api: 'restoreUniFiOSController',
+          icon: 'undo-outlined',
+          label: 'label.unifios.restore',
+          message: 'message.unifios.restore',
+          dataView: true,
+          show: (record) => record.state === 'retained'
+        },
+        {
+          api: 'purgeUniFiOSController',
+          icon: 'delete-outlined',
+          label: 'label.unifios.purge',
+          message: 'message.unifios.purge',
+          dataView: true,
+          args: ['confirmname'],
+          show: (record) => record.state === 'retained'
+        }
+      ]
+    },
+    {
+      name: 'unifioscluster',
+      title: 'label.unifios.clusters',
+      icon: 'cluster-outlined',
+      permission: ['listUniFiOSClusters'],
+      resourceType: 'UniFiOSCluster',
+      columns: ['name', 'kubernetesclustername', 'apiurl', 'ingressipaddress', 'stunportstart', 'freestunports', 'health', 'aclok', 'controllers'],
+      details: ['name', 'id', 'kubernetesclustername', 'kubernetesclusterid', 'apiurl', 'ingressipaddress', 'basedomain', 'stunportstart', 'stunportend', 'freestunports', 'placement', 'health', 'healthdetail', 'aclok', 'controllers', 'nodepods', 'lastreconcile'],
+      actions: [
+        {
+          api: 'registerUniFiOSCluster',
+          icon: 'plus-outlined',
+          label: 'label.unifios.cluster.register',
+          listView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/RegisterUniFiOSCluster.vue')))
+        },
+        {
+          api: 'updateUniFiOSCluster',
+          icon: 'edit-outlined',
+          label: 'label.unifios.cluster.update',
+          dataView: true,
+          args: ['name', 'placement', 'stunportend', 'rebootstrap']
+        },
+        {
+          api: 'deleteUniFiOSCluster',
+          icon: 'delete-outlined',
+          label: 'label.unifios.cluster.delete',
+          message: 'message.unifios.cluster.delete',
+          dataView: true
+        }
+      ]
+    },
+    {
+      // The list API is open to every role (customers see prices), so the page also requires an admin-only API (all permissions must be present).
+      name: 'unifiosoffering',
+      title: 'label.unifios.offerings',
+      icon: 'tags-outlined',
+      permission: ['listUniFiOSControllerOfferings', 'createUniFiOSControllerOffering'],
+      resourceType: 'UniFiOSOffering',
+      columns: ['name', 'meterkey', 'ramlimit', 'volumegb', 'pricemonthlyex', 'domainids', 'active', 'inuse'],
+      details: ['name', 'id', 'displaytext', 'meterkey', 'ramlimit', 'ramrequest', 'cpulimit', 'cpurequest', 'volumegb', 'pricemonthlyex', 'sortkey', 'active', 'domainids', 'inuse'],
+      actions: [
+        {
+          api: 'createUniFiOSControllerOffering',
+          icon: 'plus-outlined',
+          label: 'label.unifios.offering.create',
+          listView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/UniFiOSOfferingForm.vue')))
+        },
+        {
+          api: 'updateUniFiOSControllerOffering',
+          icon: 'edit-outlined',
+          label: 'label.unifios.offering.update',
+          dataView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/UniFiOSOfferingForm.vue')))
+        },
+        {
+          api: 'createUniFiOSControllerOffering',
+          icon: 'copy-outlined',
+          label: 'label.unifios.offering.copy',
+          dataView: true,
+          popup: true,
+          copy: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/network/unifios/UniFiOSOfferingForm.vue')))
+        },
+        {
+          api: 'deleteUniFiOSControllerOffering',
+          icon: 'delete-outlined',
+          label: 'label.unifios.offering.delete',
+          message: 'message.unifios.offering.delete',
+          dataView: true,
+          show: (record) => record.inuse !== true
+        }
+      ]
     }
   ]
 }

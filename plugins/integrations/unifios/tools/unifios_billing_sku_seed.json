@@ -1,0 +1,35 @@
+{
+ "_note": "Seed for the HaloPSA SKU map (DESIGN 8.2). Apply with createHaloSkuMap (model priced, source EXTERNAL, filter as given) after the Halo admin creates the three catalogue items and fills in haloItemId. Prices are not here: the unit price comes from the size offering. Not written by the plugin.",
+ "skus": [
+  {
+   "name": "UniFi OS Controller (hosted) – Small",
+   "haloItemId": null,
+   "model": "priced",
+   "source": "EXTERNAL",
+   "filter": {
+    "meter": "unifios.controller.small"
+   },
+   "enabled": true
+  },
+  {
+   "name": "UniFi OS Controller (hosted) – Medium",
+   "haloItemId": null,
+   "model": "priced",
+   "source": "EXTERNAL",
+   "filter": {
+    "meter": "unifios.controller.medium"
+   },
+   "enabled": true
+  },
+  {
+   "name": "UniFi OS Controller (hosted) – Large",
+   "haloItemId": null,
+   "model": "priced",
+   "source": "EXTERNAL",
+   "filter": {
+    "meter": "unifios.controller.large"
+   },
+   "enabled": true
+  }
+ ]
+}
