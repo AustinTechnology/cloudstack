@@ -101,6 +101,7 @@
         <module>integrations/hyperv-migration</module>
         <module>integrations/voice</module>
         <module>integrations/licensing</module>
+        <module>integrations/recovery-labs</module>
         <module>integrations/veeam-control-service</module>
 
         <module>kms</module>
