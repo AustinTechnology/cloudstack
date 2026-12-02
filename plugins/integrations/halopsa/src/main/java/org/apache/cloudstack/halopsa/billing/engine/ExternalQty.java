@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** What an external source proposes for one Halo client and one {@code EXTERNAL/PRICED} SKU, or the reasons it is blocked. */
+/** What an external source proposes for one Halo client and one {@code EXTERNAL} SKU (quantity, price and description for PRICED; quantity only otherwise), or the reasons it is blocked. */
 public final class ExternalQty {
     private final long haloClientId;
     private final String haloClientName;
@@ -54,8 +54,18 @@ public final class ExternalQty {
         return new ExternalQty(client, name, sku, sourceKey, snapshotKey, domainIds, qty, unitPrice, description, Collections.<String>emptyList());
     }
 
+    /** A proposal of a QUANTITY meter: quantity only, the price and description stay Halo's. */
+    public static ExternalQty readyQuantity(long client, String name, Sku sku, String sourceKey, String snapshotKey, Set<Long> domainIds, BigDecimal qty) {
+        return new ExternalQty(client, name, sku, sourceKey, snapshotKey, domainIds, qty, null, null, Collections.<String>emptyList());
+    }
+
     public static ExternalQty blocked(long client, String name, Sku sku, String sourceKey, String snapshotKey, Set<Long> domainIds, List<String> reasons) {
         return new ExternalQty(client, name, sku, sourceKey, snapshotKey, domainIds, null, null, null, reasons);
+    }
+
+    /** True for a proposal of a QUANTITY meter (an {@code EXTERNAL/SUBSCRIPTION} SKU): the price is never set. */
+    public boolean isQuantityOnly() {
+        return sku.getModel() != Sku.Model.PRICED;
     }
 
     public boolean isBlocked() {
