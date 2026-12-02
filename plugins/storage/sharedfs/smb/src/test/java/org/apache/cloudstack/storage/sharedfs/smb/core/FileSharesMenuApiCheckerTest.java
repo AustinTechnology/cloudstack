@@ -19,9 +19,11 @@ package org.apache.cloudstack.storage.sharedfs.smb.core;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 
+import org.apache.cloudstack.acl.APIAclChecker;
 import org.apache.cloudstack.acl.Role;
 import org.apache.cloudstack.acl.RoleType;
 import org.junit.Before;
@@ -61,6 +63,17 @@ public class FileSharesMenuApiCheckerTest {
         Mockito.when(account.getDomainId()).thenReturn(7L);
         Mockito.when(user.getAccountId()).thenReturn(42L);
         Mockito.when(accountDao.findById(42L)).thenReturn(account);
+    }
+
+    @Test
+    public void itIsAnAclCheckerSoListApisConsultsIt() {
+        assertTrue(APIAclChecker.class.isAssignableFrom(FileSharesMenuApiChecker.class));
+    }
+
+    @Test
+    public void itNeverNarrowsTheAccountListUsedByTheRoleEscalationCheck() {
+        List<String> names = List.of("listFileServers", "listVirtualMachines");
+        assertEquals(names, checker.getApisAllowedToAccount(Mockito.mock(com.cloud.user.Account.class), names));
     }
 
     @Test
