@@ -1,0 +1,2 @@
+-- Licensing windows lane tables. Owned by the windows lane; core ships this file empty so SchemaInstaller can apply it (it must exist and apply twice).
+-- Same installer rules as spla-core.sql: plain CREATE TABLE IF NOT EXISTS statements, no semicolon in a literal or a comment.

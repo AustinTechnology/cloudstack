@@ -299,6 +299,9 @@ def choose_category(fn):
     # HaloPSA commands also contain generic resource names (e.g. Provider).
     if 'Halo' in fn:
         return 'HaloPSA'
+    # Licensing (SPLA) plugin commands all contain 'Spla' (case-sensitive: no 4.23 command has 'Spla' elsewhere).
+    if 'Spla' in fn:
+        return 'Licensing (SPLA)'
     # Voice plugin commands (all contain 'Voice'); without this, e.g. createVoiceAtaConfig has no category.
     if 'Voice' in fn:
         return 'Voice'
