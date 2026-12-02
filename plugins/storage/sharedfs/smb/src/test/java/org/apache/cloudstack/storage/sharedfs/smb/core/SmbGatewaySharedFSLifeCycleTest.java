@@ -189,6 +189,27 @@ public class SmbGatewaySharedFSLifeCycleTest {
     }
 
     @Test
+    public void aFailureAfterTheGatewayIsDeployedRemovesTheGateway() throws Exception {
+        SmbGatewaySharedFSLifeCycle lc = org.mockito.Mockito.spy(lifeCycle);
+        SharedFS fs = mock(SharedFS.class);
+        when(fs.getId()).thenReturn(42L);
+        when(fs.getDataCenterId()).thenReturn(1L);
+        FileServer s = new FileServer();
+        s.id = 5;
+        s.flavor = "samba";
+        when(servers.findBySharedFs(42L)).thenReturn(s);
+        ReflectionTestUtils.setField(lc, "smbAccountMgr", mock(com.cloud.user.AccountManager.class));
+        org.mockito.Mockito.doReturn(mock(com.cloud.storage.VMTemplateVO.class)).when(lc).templateOf("samba", 1L);
+        com.cloud.uservm.UserVm vm = mock(com.cloud.uservm.UserVm.class);
+        when(vm.getId()).thenReturn(31L);
+        org.mockito.Mockito.doReturn(vm).when(lc).deployGatewayVm(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        org.mockito.Mockito.doThrow(new CloudRuntimeException("No host found for the instance")).when(lc).placeInGatewayPool(vm, 1L, 5L, 10L);
+        org.mockito.Mockito.doNothing().when(lc).expungeGateway(31L);
+        assertThrows(CloudRuntimeException.class, () -> lc.deploySharedFS(fs, 1L, 2L, 10L, null, null));
+        verify(lc).expungeGateway(31L);
+    }
+
+    @Test
     public void aReadyDataDiskIsLeftAloneAndAFailedAttachStopsTheDeployment() {
         com.cloud.storage.dao.VolumeDao volumeDao = mock(com.cloud.storage.dao.VolumeDao.class);
         com.cloud.storage.VolumeApiService volumeApi = mock(com.cloud.storage.VolumeApiService.class);

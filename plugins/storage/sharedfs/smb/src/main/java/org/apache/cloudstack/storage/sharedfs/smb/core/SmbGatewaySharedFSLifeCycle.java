@@ -152,28 +152,34 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
         Account owner = smbAccountMgr.getActiveAccountById(sharedFS.getAccountId());
 
         UserVm vm = deployGatewayVm(sharedFS, server, owner, template, networkId, diskOfferingId, size, minIops, maxIops);
-        placeInGatewayPool(vm, sharedFS.getDataCenterId(), server.id, userId);
-        VolumeVO dataVol = null;
-        for (VolumeVO vol : smbVolumeDao.findByInstance(vm.getId())) {
-            vol.setName(SharedFS.SharedFSVmNamePrefix + "-" + vol.getName());
-            smbVolumeDao.update(vol.getId(), vol);
-            if (vol.getVolumeType() == Volume.Type.DATADISK) {
-                dataVol = vol;
-            }
-        }
-        if (dataVol == null) {
-            throw new CloudRuntimeException("The gateway VM has no data disk");
-        }
-        dataVol = attachDataDiskIfAllocated(vm.getId(), dataVol);
-        history.record(server.id, null, "SERVER.DEPLOY", "Gateway VM deployed (flavour " + server.flavor + ")", userId);
+        // From here a failure leaves the shared filesystem in Error with no VM id, so nothing would ever remove the gateway: remove it now.
         try {
-            agent.run(server.id, "bootstrap", "{\"flavor\":\"" + server.flavor + "\"}", userId, null, job -> agent.bootstrap(server, vm.getId()));
-            history.record(server.id, null, "SERVER.BOOTSTRAP", "Agent installed and desired state applied", userId);
+            placeInGatewayPool(vm, sharedFS.getDataCenterId(), server.id, userId);
+            VolumeVO dataVol = null;
+            for (VolumeVO vol : smbVolumeDao.findByInstance(vm.getId())) {
+                vol.setName(SharedFS.SharedFSVmNamePrefix + "-" + vol.getName());
+                smbVolumeDao.update(vol.getId(), vol);
+                if (vol.getVolumeType() == Volume.Type.DATADISK) {
+                    dataVol = vol;
+                }
+            }
+            if (dataVol == null) {
+                throw new CloudRuntimeException("The gateway VM has no data disk");
+            }
+            dataVol = attachDataDiskIfAllocated(vm.getId(), dataVol);
+            history.record(server.id, null, "SERVER.DEPLOY", "Gateway VM deployed (flavour " + server.flavor + ")", userId);
+            try {
+                agent.run(server.id, "bootstrap", "{\"flavor\":\"" + server.flavor + "\"}", userId, null, job -> agent.bootstrap(server, vm.getId()));
+                history.record(server.id, null, "SERVER.BOOTSTRAP", "Agent installed and desired state applied", userId);
+            } catch (RuntimeException e) {
+                history.record(server.id, null, "SERVER.BOOTSTRAP.FAILED", "Bootstrap failed: " + e.getMessage(), userId);
+                throw e;
+            }
+            return new Pair<>(dataVol.getId(), vm.getId());
         } catch (RuntimeException e) {
-            history.record(server.id, null, "SERVER.BOOTSTRAP.FAILED", "Bootstrap failed: " + e.getMessage(), userId);
+            expungeGateway(vm.getId());
             throw e;
         }
-        return new Pair<>(dataVol.getId(), vm.getId());
     }
 
     /**
@@ -216,7 +222,8 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
         return attached;
     }
 
-    private UserVm deployGatewayVm(SharedFS sharedFS, FileServer server, Account owner, VMTemplateVO template, Long networkId, Long diskOfferingId, Long size,
+    /** Package-private: a seam for tests. */
+    UserVm deployGatewayVm(SharedFS sharedFS, FileServer server, Account owner, VMTemplateVO template, Long networkId, Long diskOfferingId, Long size,
             Long minIops, Long maxIops) throws ResourceUnavailableException, InsufficientCapacityException, ResourceAllocationException, OperationTimedoutException {
         ServiceOffering serviceOffering = smbServiceOfferingDao.findById(sharedFS.getServiceOfferingId());
         DataCenter zone = smbDataCenterDao.findById(sharedFS.getDataCenterId());
@@ -242,7 +249,9 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
                     true, UserVmManager.SHAREDFSVM, null, null, null, null);
             vmContext.setEventResourceId(vm.getId());
             userVmService.startVirtualMachine(vm, null);
-            return vm;
+            // Re-read: the object from create has no host yet, and extension actions (setpool) find the host from it (lab, 2 Dec 2026).
+            UserVm started = userVmService.getUserVm(vm.getId());
+            return started != null ? started : vm;
         } catch (InsufficientCapacityException | ResourceUnavailableException | RuntimeException e) {
             if (vm != null) {
                 expungeGateway(vm.getId());
@@ -253,7 +262,7 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
         }
     }
 
-    private void expungeGateway(long vmId) {
+    void expungeGateway(long vmId) {
         try {
             userVmService.destroyVm(vmId, true);
         } catch (Exception e) {
