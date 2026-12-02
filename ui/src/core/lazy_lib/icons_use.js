@@ -155,6 +155,8 @@ import {
   RightSquareOutlined,
   RocketOutlined,
   SafetyCertificateOutlined,
+  SecurityScanOutlined,
+  HistoryOutlined,
   SafetyOutlined,
   SaveOutlined,
   ScheduleOutlined,
@@ -336,6 +338,8 @@ export default {
     app.component('RightSquareOutlined', RightSquareOutlined)
     app.component('RocketOutlined', RocketOutlined)
     app.component('SafetyCertificateOutlined', SafetyCertificateOutlined)
+    app.component('SecurityScanOutlined', SecurityScanOutlined)
+    app.component('HistoryOutlined', HistoryOutlined)
     app.component('SafetyOutlined', SafetyOutlined)
     app.component('SaveOutlined', SaveOutlined)
     app.component('ScheduleOutlined', ScheduleOutlined)
