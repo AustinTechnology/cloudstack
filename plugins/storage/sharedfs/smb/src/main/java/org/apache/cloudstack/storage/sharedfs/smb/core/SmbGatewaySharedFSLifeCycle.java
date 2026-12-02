@@ -46,6 +46,7 @@ import com.cloud.service.dao.ServiceOfferingDao;
 import com.cloud.storage.LaunchPermissionVO;
 import com.cloud.storage.VMTemplateVO;
 import com.cloud.storage.Volume;
+import com.cloud.storage.VolumeApiService;
 import com.cloud.storage.VolumeVO;
 import com.cloud.storage.dao.VMTemplateDao;
 import com.cloud.storage.dao.VolumeDao;
@@ -70,6 +71,8 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
     private VMTemplateDao smbTemplateDao;
     @Inject
     private VolumeDao smbVolumeDao;
+    @Inject
+    private VolumeApiService smbVolumeApiService;
     @Inject
     private NetworkDao smbNetworkDao;
     @Inject
@@ -156,6 +159,7 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
         if (dataVol == null) {
             throw new CloudRuntimeException("The gateway VM has no data disk");
         }
+        dataVol = attachDataDiskIfAllocated(vm.getId(), dataVol);
         history.record(server.id, null, "SERVER.DEPLOY", "Gateway VM deployed (flavour " + server.flavor + ")", userId);
         try {
             agent.run(server.id, "bootstrap", "{\"flavor\":\"" + server.flavor + "\"}", userId, null, job -> agent.bootstrap(server, vm.getId()));
@@ -165,6 +169,27 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
             throw e;
         }
         return new Pair<>(dataVol.getId(), vm.getId());
+    }
+
+    /**
+     * On External (Proxmox) the extension creates only the root disk at deployment, so the data disk given at deploy stays Allocated with no
+     * pool (found in the P3 lab). Attach it through the stock attach path, which creates it on the disk offering's pool and hot-adds it to the
+     * guest (extension adddisk); its create usage event and resource count were already recorded at allocation. Runs before the bootstrap,
+     * which formats the blank data disk.
+     */
+    VolumeVO attachDataDiskIfAllocated(long vmId, VolumeVO dataVol) {
+        if (dataVol.getState() != Volume.State.Allocated) {
+            return dataVol;
+        }
+        dataVol.setInstanceId(null);
+        dataVol.setDeviceId(null);
+        smbVolumeDao.update(dataVol.getId(), dataVol);
+        smbVolumeApiService.attachVolumeToVM(vmId, dataVol.getId(), null, true, false);
+        VolumeVO attached = smbVolumeDao.findById(dataVol.getId());
+        if (attached == null || attached.getState() != Volume.State.Ready || attached.getInstanceId() == null || attached.getInstanceId() != vmId) {
+            throw new CloudRuntimeException("The data disk of the gateway VM could not be attached");
+        }
+        return attached;
     }
 
     private UserVm deployGatewayVm(SharedFS sharedFS, FileServer server, Account owner, VMTemplateVO template, Long networkId, Long diskOfferingId, Long size,

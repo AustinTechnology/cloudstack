@@ -152,4 +152,41 @@ public class SmbGatewaySharedFSLifeCycleTest {
         assertThrows(CloudRuntimeException.class, () -> lifeCycle.deploySharedFS(fs, 1L, 2L, 10L, null, null));
         verify(history, never()).record(org.mockito.ArgumentMatchers.anyLong(), any(), org.mockito.ArgumentMatchers.eq("SERVER.DEPLOY"), any(), any());
     }
+
+    @Test
+    public void anAllocatedDataDiskIsAttachedThroughTheStockPathBeforeTheBootstrap() {
+        com.cloud.storage.dao.VolumeDao volumeDao = mock(com.cloud.storage.dao.VolumeDao.class);
+        com.cloud.storage.VolumeApiService volumeApi = mock(com.cloud.storage.VolumeApiService.class);
+        ReflectionTestUtils.setField(lifeCycle, "smbVolumeDao", volumeDao);
+        ReflectionTestUtils.setField(lifeCycle, "smbVolumeApiService", volumeApi);
+        com.cloud.storage.VolumeVO allocated = mock(com.cloud.storage.VolumeVO.class);
+        when(allocated.getId()).thenReturn(7L);
+        when(allocated.getState()).thenReturn(com.cloud.storage.Volume.State.Allocated);
+        com.cloud.storage.VolumeVO ready = mock(com.cloud.storage.VolumeVO.class);
+        when(ready.getState()).thenReturn(com.cloud.storage.Volume.State.Ready);
+        when(ready.getInstanceId()).thenReturn(31L);
+        when(volumeDao.findById(7L)).thenReturn(ready);
+        assertEquals(ready, lifeCycle.attachDataDiskIfAllocated(31L, allocated));
+        verify(allocated).setInstanceId(null);
+        verify(volumeDao).update(7L, allocated);
+        verify(volumeApi).attachVolumeToVM(31L, 7L, null, true, false);
+    }
+
+    @Test
+    public void aReadyDataDiskIsLeftAloneAndAFailedAttachStopsTheDeployment() {
+        com.cloud.storage.dao.VolumeDao volumeDao = mock(com.cloud.storage.dao.VolumeDao.class);
+        com.cloud.storage.VolumeApiService volumeApi = mock(com.cloud.storage.VolumeApiService.class);
+        ReflectionTestUtils.setField(lifeCycle, "smbVolumeDao", volumeDao);
+        ReflectionTestUtils.setField(lifeCycle, "smbVolumeApiService", volumeApi);
+        com.cloud.storage.VolumeVO ready = mock(com.cloud.storage.VolumeVO.class);
+        when(ready.getState()).thenReturn(com.cloud.storage.Volume.State.Ready);
+        assertEquals(ready, lifeCycle.attachDataDiskIfAllocated(31L, ready));
+        verify(volumeApi, never()).attachVolumeToVM(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+
+        com.cloud.storage.VolumeVO allocated = mock(com.cloud.storage.VolumeVO.class);
+        when(allocated.getId()).thenReturn(8L);
+        when(allocated.getState()).thenReturn(com.cloud.storage.Volume.State.Allocated);
+        when(volumeDao.findById(8L)).thenReturn(allocated);
+        assertThrows(CloudRuntimeException.class, () -> lifeCycle.attachDataDiskIfAllocated(31L, allocated));
+    }
 }
