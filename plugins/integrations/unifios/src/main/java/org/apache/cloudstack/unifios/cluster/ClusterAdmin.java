@@ -45,6 +45,7 @@ import com.cloud.kubernetes.cluster.dao.KubernetesClusterDao;
 import com.cloud.kubernetes.cluster.dao.KubernetesClusterDetailsDao;
 import com.cloud.utils.crypt.DBEncryptionUtil;
 import com.cloud.utils.exception.CloudRuntimeException;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -70,6 +71,8 @@ public class ClusterAdmin {
         String token;
         String podCidr;
         String serviceCidr;
+        /** Where the API server's pod-proxy traffic comes from: the node network plus the control-plane tunnel addresses. */
+        String proxySources;
     }
 
     /**
@@ -122,7 +125,7 @@ public class ClusterAdmin {
         String uuid = UUID.randomUUID().toString();
         String enc = DBEncryptionUtil.encrypt(b.token);
         long id = Db.insert(Sql.CLUSTER_INSERT, uuid, name, k8s.getId(), b.apiUrl, b.caPem, enc, networkId, ingressIpId, b.podCidr, b.serviceCidr, vpcCidr,
-                net.str("cidr"), stunStart, stunEnd);
+                proxySources(net.str("cidr"), b.proxySources), stunStart, stunEnd);
         for (int p = stunStart; p <= stunEnd; p++) {
             Db.update(Sql.STUN_SEED, id, p);
         }
@@ -198,10 +201,14 @@ public class ClusterAdmin {
         throw new CloudRuntimeException("The ServiceAccount token was not issued in time");
     }
 
-    /** The pod and service subnets from the kubeadm ClusterConfiguration, with the CKS defaults when they cannot be read. */
+    /**
+     * The pod and service subnets, and the control-plane tunnel addresses. CKS clusters carry no podSubnet in the kubeadm
+     * config (Calico's pool is used), so the pod subnet falls back to the Calico IPPool and then to the CKS default.
+     */
     private static void readCidrs(KubeApi admin, Bootstrap b) {
-        b.podCidr = "10.244.0.0/16";
+        b.podCidr = "192.168.0.0/16";
         b.serviceCidr = "10.96.0.0/12";
+        boolean podFound = false;
         try {
             JsonObject cm = admin.get("/api/v1/namespaces/kube-system/configmaps/kubeadm-config");
             String cfg = cm.getAsJsonObject("data").get("ClusterConfiguration").getAsString();
@@ -209,13 +216,53 @@ public class ClusterAdmin {
             Matcher svc = Pattern.compile("(?m)^\\s*serviceSubnet:\\s*(\\S+)\\s*$").matcher(cfg);
             if (pod.find()) {
                 b.podCidr = pod.group(1);
+                podFound = true;
             }
             if (svc.find()) {
                 b.serviceCidr = svc.group(1);
             }
         } catch (RuntimeException e) {
-            LOG.debug("Using the default pod and service CIDRs: {}", e.getMessage());
+            LOG.debug("Using the default service CIDR: {}", e.getMessage());
         }
+        if (!podFound) {
+            try {
+                JsonArray pools = admin.get("/apis/crd.projectcalico.org/v1/ippools").getAsJsonArray("items");
+                if (pools.size() > 0) {
+                    b.podCidr = pools.get(0).getAsJsonObject().getAsJsonObject("spec").get("cidr").getAsString();
+                }
+            } catch (RuntimeException e) {
+                LOG.debug("Using the default pod CIDR: {}", e.getMessage());
+            }
+        }
+        // The API server reaches a pod on another node through the overlay, so the source is the control-plane node's tunnel
+        // address, not its node IP (Calico IPIP/VXLAN).
+        StringBuilder src = new StringBuilder();
+        try {
+            for (JsonElement e : admin.list(KubePaths.NODES, "node-role.kubernetes.io/control-plane").getAsJsonArray("items")) {
+                JsonObject ann = e.getAsJsonObject().getAsJsonObject("metadata").getAsJsonObject("annotations");
+                for (String key : new String[] {"projectcalico.org/IPv4IPIPTunnelAddr", "projectcalico.org/IPv4VXLANTunnelAddr"}) {
+                    if (ann != null && ann.has(key) && !ann.get(key).getAsString().isEmpty()) {
+                        src.append(src.length() == 0 ? "" : ",").append(ann.get(key).getAsString()).append("/32");
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            LOG.debug("No control-plane tunnel addresses: {}", e.getMessage());
+        }
+        b.proxySources = src.toString();
+    }
+
+    /** The node network plus the tunnel addresses, as stored in {@code node_cidr} (varchar(64): addresses that do not fit are dropped). */
+    static String proxySources(String nodeCidr, String tunnels) {
+        StringBuilder out = new StringBuilder(nodeCidr == null ? "" : nodeCidr);
+        if (tunnels != null && !tunnels.isEmpty()) {
+            for (String t : tunnels.split(",")) {
+                if (out.length() + t.length() + 1 <= 64) {
+                    out.append(out.length() == 0 ? "" : ",").append(t);
+                }
+            }
+        }
+        return out.toString();
     }
 
     /** Rotates the ServiceAccount token from the current CKS kubeconfig ({@code updateUniFiOSCluster rebootstrap=true}). */
@@ -238,6 +285,10 @@ public class ClusterAdmin {
         }
         Bootstrap b = bootstrap(k8s);
         Db.update(Sql.CLUSTER_UPDATE_TOKEN, b.apiUrl, b.caPem, DBEncryptionUtil.encrypt(b.token), c.id);
+        Row net = Db.queryOne(Sql.CS_NETWORK, c.networkId);
+        if (net != null) {
+            Db.update(Sql.CLUSTER_UPDATE_CIDRS, b.podCidr, proxySources(net.str("cidr"), b.proxySources), c.id);
+        }
     }
 
     /** Removes the plugin's ServiceAccount and RBAC from the cluster, best effort (the CKS cluster may be gone). */
