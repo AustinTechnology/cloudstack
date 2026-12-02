@@ -51,7 +51,7 @@ const jobMapping = {
 export default {
   name: 'recoverylabs',
   title: 'label.recoverylabs',
-  icon: 'experiment-outlined',
+  icon: 'security-scan-outlined',
   children: [
     { name: 'recoverylabsoverview', title: 'label.recoverylabs.overview', icon: 'dashboard-outlined', permission: ['listRecoveryLabRuns'], component: page('Overview') },
     {
