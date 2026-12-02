@@ -237,7 +237,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         return obj != null && obj.has(key) && obj.get(key).isJsonObject() ? obj.getAsJsonObject(key) : new JsonObject();
     }
 
-    private static String nativeOperation(String action) {
+    static String nativeOperation(String action) {
         switch (action) {
             case "getconsole": return "console";
             case "CreateSnapshot": return "create_snapshot";

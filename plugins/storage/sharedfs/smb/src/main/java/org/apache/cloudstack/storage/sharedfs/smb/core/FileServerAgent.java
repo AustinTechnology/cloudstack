@@ -139,6 +139,16 @@ public class FileServerAgent {
         }
     }
 
+    /**
+     * One ping, no waiting: for background work (the snapshot scheduler) that must not hold its thread for {@code fileshares.job.timeout} on
+     * a gateway whose guest agent does not answer.
+     */
+    public void requireGuestAgent(long vmId) throws GuestAgentChannel.GuestAgentException {
+        if (!channel().ping(vmId)) {
+            throw new GuestAgentChannel.GuestAgentException("The guest agent is not answering");
+        }
+    }
+
     /** Writes the payload's files, then runs its command; returns stdout. A non-zero exit code is a failure. */
     public String execute(long vmId, AgentPayload payload) throws GuestAgentChannel.GuestAgentException {
         for (AgentPayload.FileWrite w : payload.writes) {

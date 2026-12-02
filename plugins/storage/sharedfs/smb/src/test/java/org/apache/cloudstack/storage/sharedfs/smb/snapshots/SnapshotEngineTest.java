@@ -131,6 +131,13 @@ public class SnapshotEngineTest {
     }
 
     @Test
+    public void aScheduledSnapshotPingsOnceInsteadOfWaitingForTheGuestAgent() throws Exception {
+        engine.create(server, VM, FileSnapshot.SCHEDULED, null, null, NOW);
+        verify(agent).requireGuestAgent(VM);
+        verify(agent, org.mockito.Mockito.never()).waitForGuestAgent(VM);
+    }
+
+    @Test
     public void aServerWithoutSharesGetsNoScheduledSnapshotAndRefusesAManualOne() {
         createOutput = "{\"token\":\"x\",\"shares\":[]}";
         assertNull(engine.create(server, VM, FileSnapshot.SCHEDULED, null, null, NOW));

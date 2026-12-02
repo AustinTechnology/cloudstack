@@ -725,6 +725,8 @@ export default {
           label: 'label.create.sharedfs',
           listView: true,
           popup: true,
+          // fork guard: the stock create is root-admin only (customers use File Servers)
+          show: (record, store) => { return ['Admin'].includes(store.userInfo.roletype) },
           component: shallowRef(defineAsyncComponent(() => import('@/views/storage/CreateSharedFS.vue')))
         },
         {

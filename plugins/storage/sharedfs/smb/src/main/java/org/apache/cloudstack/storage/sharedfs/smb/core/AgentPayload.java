@@ -44,9 +44,32 @@ public class AgentPayload {
         return this;
     }
 
+    /**
+     * The command line. Every argument after the program that is not printable ASCII (or already starts with {@value #B64}) is sent as
+     * {@value #B64}base64(UTF-8): the Proxmox guest agent stalled twice in the lab right after an exec with a non-ASCII argument, and AD names,
+     * OUs and folder names may be anything. The agent decodes the prefix in its option parser.
+     */
     public AgentPayload command(int timeoutSeconds, String... argv) {
-        this.argv = List.of(argv);
+        List<String> out = new ArrayList<>(argv.length);
+        for (int i = 0; i < argv.length; i++) {
+            out.add(i == 0 ? argv[i] : asciiArg(argv[i]));
+        }
+        this.argv = List.copyOf(out);
         this.timeoutSeconds = timeoutSeconds;
         return this;
+    }
+
+    public static final String B64 = "b64:";
+
+    public static String asciiArg(String v) {
+        if (v == null) {
+            return null;
+        }
+        boolean plain = !v.startsWith(B64);
+        for (int i = 0; plain && i < v.length(); i++) {
+            char c = v.charAt(i);
+            plain = c >= 0x20 && c < 0x7f;
+        }
+        return plain ? v : B64 + java.util.Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8));
     }
 }

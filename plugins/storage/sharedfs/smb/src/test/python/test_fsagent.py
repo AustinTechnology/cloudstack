@@ -129,6 +129,12 @@ class AgentTest(unittest.TestCase):
         with self.assertRaises(fa.AgentError):
             fa.parse_opts(["--password", "x"], {"--realm"})
 
+    def test_options_decode_b64_values_from_core(self):
+        o = fa.parse_opts(["--share", "Finance", "--token", "t", "--dest", "Restored-1", "--path", "b64:Q2Fmw6kvUmVwb3J0cw=="],
+                          {"--share", "--token", "--dest", "--path"})
+        self.assertEqual("Caf\u00e9/Reports", o["--path"])
+        self.assertEqual("Finance", o["--share"])
+
     def test_the_agent_fits_one_guest_file_write(self):
         self.assertLess(os.path.getsize(PATH), 46080)
 

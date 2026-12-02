@@ -18,6 +18,7 @@
 package org.apache.cloudstack.storage.sharedfs;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -709,10 +710,43 @@ public class SharedFSServiceImplTest {
         // exactly the generic command (not a subclass, not a mock)
         CreateSharedFSCmd cmd = new CreateSharedFSCmd();
         ReflectionTestUtils.setField(cmd, "sharedFSProviderName", s_providerName);
+        when(accountMgr.isRootAdmin(anyLong())).thenReturn(true);
         when(provider.isGenericCreateAllowed()).thenReturn(false);
         Assert.assertThrows(InvalidParameterValueException.class, () -> sharedFSServiceImpl.allocSharedFS(cmd));
         verify(lifeCycle, never()).checkPrerequisites(any(), any());
         verify(sharedFSDao, never()).persist(any(SharedFSVO.class));
+    }
+
+    @Test
+    public void testGenericCreateIsRootAdminOnly() {
+        CreateSharedFSCmd cmd = new CreateSharedFSCmd();
+        ReflectionTestUtils.setField(cmd, "sharedFSProviderName", s_providerName);
+        when(owner.getId()).thenReturn(s_ownerId);
+        when(accountMgr.isRootAdmin(s_ownerId)).thenReturn(false);
+        PermissionDeniedException e = Assert.assertThrows(PermissionDeniedException.class, () -> sharedFSServiceImpl.allocSharedFS(cmd));
+        Assert.assertTrue(e.getMessage(), e.getMessage().contains("Only root administrators"));
+        verify(lifeCycle, never()).checkPrerequisites(any(), any());
+        verify(sharedFSDao, never()).persist(any(SharedFSVO.class));
+    }
+
+    @Test
+    public void testGenericCreateIsAllowedForRootAdmin() {
+        CreateSharedFSCmd cmd = new CreateSharedFSCmd();
+        ReflectionTestUtils.setField(cmd, "sharedFSProviderName", s_providerName);
+        when(owner.getId()).thenReturn(s_ownerId);
+        when(accountMgr.isRootAdmin(s_ownerId)).thenReturn(true);
+        when(provider.isGenericCreateAllowed()).thenReturn(false);
+        // passes the root-admin guard and reaches the provider's own refusal
+        InvalidParameterValueException e = Assert.assertThrows(InvalidParameterValueException.class, () -> sharedFSServiceImpl.allocSharedFS(cmd));
+        Assert.assertTrue(e.getMessage(), e.getMessage().contains("can not be created with this command"));
+    }
+
+    @Test
+    public void testOwnCreateCommandIsNotSubjectToTheRootAdminGuard() {
+        prepareAlloc();
+        when(accountMgr.isRootAdmin(anyLong())).thenReturn(false);
+        sharedFSServiceImpl.allocSharedFS(new OwnCreateCmd());
+        verify(sharedFSDao).persist(any(SharedFSVO.class));
     }
 
     /** A command of a provider with its own create command: a subclass of the generic one. */

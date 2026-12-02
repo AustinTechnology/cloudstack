@@ -1570,4 +1570,17 @@ public class ExternalPathPayloadProvisionerTest {
         assertEquals("unknown", ExternalPathPayloadProvisioner.parseHostHealth(new Pair<>(true, "{\"status\":\"success\",\"health\":\"maybe\"}")));
         assertEquals("unknown", ExternalPathPayloadProvisioner.parseHostHealth(new Pair<>(true, "not json")));
     }
+
+    @Test
+    public void guestAgentActionsMapToTheLeaseFreeNativeOperation() {
+        for (String action : new String[] {"guestping", "guestfilewrite", "guestexec"}) {
+            assertEquals(action, "", ExternalPathPayloadProvisioner.nativeOperation(action));
+        }
+        try {
+            ExternalPathPayloadProvisioner.nativeOperation("guestshell");
+            org.junit.Assert.fail("an unknown guest action must not map");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("guestshell"));
+        }
+    }
 }

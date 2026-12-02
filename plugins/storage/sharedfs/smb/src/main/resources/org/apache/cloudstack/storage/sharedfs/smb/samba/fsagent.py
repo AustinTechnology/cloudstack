@@ -25,6 +25,7 @@ document on stdout; a failure is a message on stderr and exit 1. No secret is ev
   leave <request.json> | preflight <request.json>
   snapshot create|delete --token T | restore --share S --token T --dest D [--path REL]
 """
+import base64
 import json
 import os
 import re
@@ -852,7 +853,9 @@ def parse_opts(args, known):
     while i < len(args):
         if args[i] not in known or i + 1 >= len(args):
             raise AgentError("Unknown or incomplete option %s" % args[i])
-        o[args[i]] = args[i + 1]
+        v = args[i + 1]
+        # core sends non-ASCII values as b64:<base64 of UTF-8> (guest-agent argv is kept ASCII)
+        o[args[i]] = base64.b64decode(v[4:]).decode("utf-8") if v.startswith("b64:") else v
         i += 2
     for k in known:
         if k in ("--ou", "--admin-group", "--path"):

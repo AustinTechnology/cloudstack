@@ -255,6 +255,11 @@ public class SharedFSServiceImpl extends ManagerBase implements SharedFSService,
     @Override
     @ActionEvent(eventType = EventTypes.EVENT_SHAREDFS_CREATE, eventDescription = "Allocating Shared FileSystem", create = true)
     public SharedFS allocSharedFS(CreateSharedFSCmd cmd) {
+        // Fork guard (File Shares release): the stock create is root-admin only, whatever the provider. Customers create SMB file servers
+        // with createFileServer; the stock NFS path is not offered to them (it fails on External clusters, see Docs/FileShares DESIGN 13).
+        if (CreateSharedFSCmd.class.equals(cmd.getClass()) && !accountMgr.isRootAdmin(CallContext.current().getCallingAccount().getId())) {
+            throw new PermissionDeniedException("Only root administrators can create a Shared FileSystem with createSharedFileSystem");
+        }
         SharedFSProvider provider = getSharedFSProvider(cmd.getSharedFSProviderName());
         if (!provider.isGenericCreateAllowed() && CreateSharedFSCmd.class.equals(cmd.getClass())) {
             throw new InvalidParameterValueException(String.format("Shared FileSystems of the provider %s can not be created with this command", cmd.getSharedFSProviderName()));

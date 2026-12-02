@@ -126,7 +126,11 @@ public class SnapshotEngine {
         List<String> shares;
         try {
             String result = agent.run(s.id, "snapshot-create", json("token", token, "kind", kind), userId, null, job -> {
-                agent.waitForGuestAgent(vmId);
+                if (FileSnapshot.SCHEDULED.equals(kind)) {
+                    agent.requireGuestAgent(vmId);
+                } else {
+                    agent.waitForGuestAgent(vmId);
+                }
                 return agent.execute(vmId, cmds.create(token));
             });
             shares = sharesOf(parse(result, "the snapshot"));
