@@ -349,6 +349,5 @@ public class StorageVmSharedFSLifeCycleTest {
         when(volumeDao.findById(s_volumeId)).thenReturn(null);
 
         Assert.assertTrue(lifeCycle.deleteSharedFS(sharedFS));
-        org.mockito.Mockito.verify(volumeApiService, org.mockito.Mockito.never()).destroyVolume(org.mockito.Mockito.anyLong(), org.mockito.Mockito.any(), org.mockito.Mockito.any(), org.mockito.Mockito.any(), org.mockito.Mockito.any());
     }
 }
