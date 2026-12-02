@@ -39,6 +39,8 @@ public class ConsoleClient {
     public static final String NULL_USER = "00000000-0000-0000-0000-000000000000";
     private static final int SHORT = 30;
     private static final int UPLOAD = 120;
+    /** {@code /api/setup} and the restore start return only after the console has built the owner and restarted its applications (about 60 s on a Small console). */
+    private static final int SETUP = 240;
 
     private final KubeApi api;
     private final String namespace;
@@ -69,10 +71,14 @@ public class ConsoleClient {
         return s != null && s.has("isSetup") && !s.get("isSetup").getAsBoolean();
     }
 
-    /** True when the console answered and reports {@code isSetup:true}. */
+    /**
+     * True when the console answered and no longer reports {@code isSetup:false}. A real console (Network 10.5.67 / UniFi OS Server) puts
+     * {@code isSetup:false} in {@code /api/system} only while it is unclaimed; after setup the field is gone (a configured prototype answers without it
+     * too), so a missing field means claimed. [Lab, DESIGN 10.4 item 8: observed on cks-test-137]
+     */
     public boolean isClaimed() {
         JsonObject s = system();
-        return s != null && s.has("isSetup") && s.get("isSetup").getAsBoolean();
+        return s != null && !(s.has("isSetup") && !s.get("isSetup").getAsBoolean());
     }
 
     /** The setupData object used by {@code /api/setup} and the restore call. {@code autoUpdates} must stay out (BACKUP-IMPORT). */
@@ -90,7 +96,7 @@ public class ConsoleClient {
 
     /** {@code POST /api/setup}: creates the local owner. */
     public void claim(JsonObject setupData) {
-        Reply r = call("POST", "/api/setup", "application/json", setupData.toString(), SHORT);
+        Reply r = call("POST", "/api/setup", "application/json", setupData.toString(), SETUP);
         if (!r.ok()) {
             throw new KubeException(r.status, "The console refused setup with HTTP " + r.status);
         }
@@ -130,7 +136,7 @@ public class ConsoleClient {
         JsonObject b = new JsonObject();
         b.addProperty("restoreSettings", true);
         b.add("setupData", setupData);
-        Reply r = call("POST", "/api/backup/setup/restore/" + uploadId, "application/json", b.toString(), SHORT);
+        Reply r = call("POST", "/api/backup/setup/restore/" + uploadId, "application/json", b.toString(), SETUP);
         if (!r.ok()) {
             throw new KubeException(r.status, "The console refused the restore with HTTP " + r.status);
         }

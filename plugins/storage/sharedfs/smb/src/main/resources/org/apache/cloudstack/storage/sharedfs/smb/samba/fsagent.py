@@ -949,6 +949,7 @@ def cmd_snapshot(args):
             raise AgentError("Cannot read the permissions of %s" % share)
         os.makedirs(target)
         try:  # the Restored folder inherits the share root's permissions, as if made in Explorer
+            os.chmod(target, 0o777)  # as the share root: the NT ACL decides; a 0755 folder refuses the users' writes in the kernel (lab)
             must(["samba-tool", "ntacl", "set", inherited_sddl(cur.strip()), target], 60, "setting the folder permissions")
         except AgentError:
             os.rmdir(target)

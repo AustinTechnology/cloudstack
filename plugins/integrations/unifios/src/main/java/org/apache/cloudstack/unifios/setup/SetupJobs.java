@@ -129,7 +129,15 @@ public class SetupJobs extends ManagerBase {
             awaitUnclaimed(console, deadline);
             if ("new".equals(c.setupMode)) {
                 detail(c.id, "Creating the owner account");
-                console.claim(ConsoleClient.setupData(c.setupConsoleName == null ? c.name : c.setupConsoleName, c.setupUsername, password(c)));
+                try {
+                    console.claim(ConsoleClient.setupData(c.setupConsoleName == null ? c.name : c.setupConsoleName, c.setupUsername, password(c)));
+                } catch (KubeException e) {
+                    // The console keeps working after the proxy gives up on a slow reply; isSetup tells whether it took.
+                    if (!e.isUnreachable()) {
+                        throw e;
+                    }
+                    LOG.debug("Setup call of {} got no reply; waiting for isSetup", c.name);
+                }
             } else {
                 restore(c, console, deadline);
             }
@@ -155,7 +163,14 @@ public class SetupJobs extends ManagerBase {
             int chunks = up.integer("chunks", 0);
             String remoteId = console.upload(up.str("filename"), up.lng("size_bytes", 0), () -> staging.open(upId, chunks));
             detail(c.id, "Starting the restore");
-            console.restore(remoteId, ConsoleClient.setupData(c.setupConsoleName == null ? c.name : c.setupConsoleName, c.setupUsername, password(c)));
+            try {
+                console.restore(remoteId, ConsoleClient.setupData(c.setupConsoleName == null ? c.name : c.setupConsoleName, c.setupUsername, password(c)));
+            } catch (KubeException e) {
+                if (!e.isUnreachable()) {
+                    throw e;
+                }
+                LOG.debug("Restore call of {} got no reply; following the progress", c.name);
+            }
         }
         int last = c.restoreProgress;
         while (Instant.now().isBefore(deadline)) {
