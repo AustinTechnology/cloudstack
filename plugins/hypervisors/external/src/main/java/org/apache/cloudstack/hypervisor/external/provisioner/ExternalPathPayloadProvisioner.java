@@ -23,19 +23,27 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -188,10 +196,14 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     private String extensionsDataDirectory;
     private ExecutorService payloadCleanupExecutor;
     private ScheduledExecutorService payloadCleanupScheduler;
+    private static final Set<PosixFilePermission> PAYLOAD_FILE_PERMISSIONS = PosixFilePermissions.fromString("rw-------");
     private static final List<String> TRIVIAL_ACTIONS = Arrays.asList(
             // Read-only actions that run every minute or so: their payload (with the cluster's credentials) is
             // removed as soon as they answer instead of being kept for a day.
-            "status", "statuses", "getipaddress", "health", "hoststats", "vmstats", "liststorage"
+            "status", "statuses", "getipaddress", "health", "hoststats", "vmstats", "liststorage",
+            // Guest agent actions (Managed File Shares): their payload can carry a customer secret (a join password as file content or
+            // stdin), so it is never kept for the day-long debugging window (found by the P3 lab secret canary).
+            "guestping", "guestfilewrite", "guestexec"
     );
 
     // This is deliberately a status-only switch, not a lifecycle cutover.
@@ -205,7 +217,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     static final String HELD = "Rejected: the VM is under a migration hold";
     /** Read-only actions: a held VM may still be looked at. Everything else changes the guest at the provider. */
     private static final List<String> READ_ACTIONS = Arrays.asList("status", "statuses", "getipaddress", "health", "hoststats", "vmstats",
-            "liststorage", "getconfig", "console");
+            "liststorage", "getconfig", "console", "guestping");
 
     /** True when the VM (by UUID) is under a migration hold. Spring always injects the service; null only in unit tests. */
     protected boolean heldByUuid(String vmUuid) {
@@ -237,7 +249,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
         return obj != null && obj.has(key) && obj.get(key).isJsonObject() ? obj.getAsJsonObject(key) : new JsonObject();
     }
 
-    private static String nativeOperation(String action) {
+    static String nativeOperation(String action) {
         switch (action) {
             case "getconsole": return "console";
             case "CreateSnapshot": return "create_snapshot";
@@ -254,6 +266,8 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
             case "status": case "getconfig": case "getipaddress": case "ListSnapshots": return "";
             // Pool membership changes no guest configuration or power state, so it needs no lifecycle lease.
             case "setpool": return "";
+            // Guest agent actions (Managed File Shares): the extension checks ownership of the guest itself; no guest configuration or power state changes.
+            case "guestping": case "guestfilewrite": case "guestexec": return "";
             default: throw new IllegalArgumentException("Native adoption does not support action: " + action);
         }
     }
@@ -1806,8 +1820,25 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
             scheduleExtensionPayloadDirectoryCleanup(extensionName);
         }
         Path payloadFile = payloadDirPath.resolve(fileName);
-        Files.writeString(payloadFile, json, StandardOpenOption.CREATE_NEW);
+        writePayloadFile(payloadFile, json);
         return payloadFile.toAbsolutePath().toString();
+    }
+
+    /**
+     * Creates the payload file owner-only (0600) in the same call that creates it, so there is no moment at which another local user can
+     * read it (a payload can carry a customer secret, e.g. a guest-agent file write). Falls back to the default mode only on a file system
+     * without POSIX permissions.
+     */
+    protected void writePayloadFile(Path payloadFile, String json) throws IOException {
+        Set<StandardOpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        FileAttribute<?>[] attributes = payloadFile.getFileSystem().supportedFileAttributeViews().contains("posix")
+                ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PAYLOAD_FILE_PERMISSIONS)} : new FileAttribute<?>[0];
+        try (SeekableByteChannel channel = Files.newByteChannel(payloadFile, options, attributes)) {
+            ByteBuffer buffer = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
+        }
     }
 
     @Override

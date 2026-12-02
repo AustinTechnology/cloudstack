@@ -66,6 +66,14 @@ public interface ExtensionHelper {
 
     boolean isInstancePoolSupported(long extensionId);
 
+    String INSTANCE_GUEST_AGENT_SUPPORTED = "instanceguestagentsupported";
+
+    /**
+     * Opt-in for the "guestping", "guestfilewrite" and "guestexec" instance actions: the extension can reach the guest agent of its
+     * instances. Managed File Shares uses them as its only control channel to a gateway VM.
+     */
+    boolean isInstanceGuestAgentSupported(long extensionId);
+
     /** Whether this enabled orchestrator reports the disks of its instances and can add, grow, delete and move them. */
     boolean isInstanceStorageSupported(long extensionId);
 

@@ -292,6 +292,10 @@ public class StorageVmSharedFSLifeCycle implements SharedFSLifeCycle {
             return true;
         }
         VolumeVO volume = volumeDao.findById(volumeId);
+        if (volume == null) {
+            // already removed with the VM: an External hypervisor deletes the whole guest, data disk included
+            return true;
+        }
         Boolean expunge = false;
         Boolean forceExpunge = false;
         if (volume.getState() == Volume.State.Allocated) {

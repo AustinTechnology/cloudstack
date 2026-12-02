@@ -335,4 +335,19 @@ public class StorageVmSharedFSLifeCycleTest {
         boolean result = lifeCycle.reDeploySharedFS(sharedFS);
         Assert.assertEquals(result, true);
     }
+
+    @Test
+    public void testDeleteSharedFSWhenTheDataVolumeWentWithTheVm() throws ResourceUnavailableException {
+        SharedFS sharedFS = mock(SharedFS.class);
+        when(sharedFS.getVmId()).thenReturn(s_vmId);
+        when(sharedFS.getVolumeId()).thenReturn(s_volumeId);
+        UserVmVO vm = mock(UserVmVO.class);
+        when(vm.getId()).thenReturn(s_vmId);
+        when(userVmDao.findById(s_vmId)).thenReturn(vm);
+        when(userVmService.destroyVm(s_vmId, true)).thenReturn(vm);
+        when(userVmManager.expunge(vm)).thenReturn(true);
+        when(volumeDao.findById(s_volumeId)).thenReturn(null);
+
+        Assert.assertTrue(lifeCycle.deleteSharedFS(sharedFS));
+    }
 }
