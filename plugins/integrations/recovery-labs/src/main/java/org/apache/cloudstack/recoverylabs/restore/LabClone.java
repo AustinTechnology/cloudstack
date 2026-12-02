@@ -169,8 +169,25 @@ public class LabClone extends PveLabDriver {
         return new RestoreStatus(RestoreStatus.State.COMPLETED, "VM " + vm.vmid + " cloned on " + vm.node);
     }
 
+    /**
+     * A clone still in progress is listed as "VM &lt;id&gt;" and holds the clone lock, so the delete refuses it (L1: a cancel during RESTORING left both
+     * VMs and quarantined the VLAN). Wait for the clone task first, at most as long as a restore may take.
+     */
+    private void waitForClone(RestoreHandle h) {
+        try {
+            PveRest pve = pves.open(targetOf(h));
+            long until = System.currentTimeMillis() + settings.restoreTimeoutMinutes() * 60_000L;
+            while (!PveOps.taskDone(pve, h.state.get(K_NODE), h.sessionId) && System.currentTimeMillis() < until) {
+                pause.sleep(pollMillis);
+            }
+        } catch (RuntimeException e) {
+            note(h, "teardown: the clone task could not be read (" + e.getMessage() + ")");
+        }
+    }
+
     @Override
     public void teardown(RestoreHandle h) {
+        waitForClone(h);
         long targetId = Long.parseLong(h.state.get(K_TARGET));
         int vmid = vmidOf(h);
         boolean gone = cleanup.destroyVm(targetId, vmid);

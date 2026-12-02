@@ -39,6 +39,10 @@ public class FakePve extends PveRest {
     static final ObjectMapper M = new ObjectMapper();
     static final long GIB = 1024L * 1024 * 1024;
 
+    /** Task status answers "running" this many times (a clone in progress). */
+    int taskPolls;
+    final java.util.Map<Integer, String> pendingNames = new java.util.HashMap<>();
+
     static class V {
         int vmid;
         String node;
@@ -191,6 +195,12 @@ public class FakePve extends PveRest {
         }
         m = TASK.matcher(path);
         if (m.matches()) {
+            if (taskPolls > 0) {
+                taskPolls--;
+                return M.createObjectNode().put("status", "running");
+            }
+            pendingNames.forEach((id, n) -> vm(id).name = n);
+            pendingNames.clear();
             return M.createObjectNode().put("status", "stopped").put("exitstatus", "OK");
         }
         m = NET.matcher(path);
@@ -251,6 +261,11 @@ public class FakePve extends PveRest {
             V tpl = vm(Integer.parseInt(m.group(2)));
             V c = addVm(Integer.parseInt(form.get("newid")), tpl.node, form.get("name"));
             c.pool = form.get("pool");
+            if (taskPolls > 0) {
+                // as Proxmox: until the clone task ends the new VM is listed as "VM <id>"
+                pendingNames.put(c.vmid, c.name);
+                c.name = "VM " + c.vmid;
+            }
             c.cfg.putAll(tpl.cfg);
             return M.getNodeFactory().textNode("UPID:" + tpl.node + ":clone:" + c.vmid);
         }

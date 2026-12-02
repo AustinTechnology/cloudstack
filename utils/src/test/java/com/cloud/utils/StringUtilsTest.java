@@ -291,4 +291,13 @@ public class StringUtilsTest {
         final String expected = "{\"clientid\":\"foo\",\"url\":\"foobar\"}";
         assertEquals(expected, StringUtils.cleanString(input));
     }
+
+    @Test
+    public void testCleanAnySecretNamedParameter() {
+        assertEquals("command=addRecoveryLabTarget&tokenid=lab%40pve%21rl&signature=x",
+                StringUtils.cleanString("command=addRecoveryLabTarget&tokenid=lab%40pve%21rl&tokensecret=bar&signature=x"));
+        assertEquals("command=updateX&url=u", StringUtils.cleanString("command=updateX&apisecret=bar&url=u"));
+        assertEquals("{\"tokenid\":\"t\",\"pool\":\"p\"}", StringUtils.cleanString("{\"tokenid\":\"t\",\"tokensecret\":\"bar\",\"pool\":\"p\"}"));
+        assertEquals("a key that only starts with secret is kept", "command=listZ&secretname=keep", StringUtils.cleanString("command=listZ&secretname=keep"));
+    }
 }

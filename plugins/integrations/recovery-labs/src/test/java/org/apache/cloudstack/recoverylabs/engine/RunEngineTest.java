@@ -19,6 +19,7 @@ package org.apache.cloudstack.recoverylabs.engine;
 import static org.apache.cloudstack.recoverylabs.Harness.vm;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -358,6 +359,31 @@ public class RunEngineTest {
         assertTrue(h.reaper.deleted.contains("rl-9-dc"));
         assertTrue(h.driver.calls.contains("release 1105"));
         assertTrue(h.store.openResources(dead.id).isEmpty());
+    }
+
+    @Test
+    public void aShutdownInterruptLeavesTheRunForTheNextStartToTearDown() {
+        Harness h = new Harness();
+        h.seed("stop_dependents", vm("dc", 1, true));
+        h.driver.pollsRunning = 1;
+        Run queued = h.enqueue();
+        h.driver.onPoll = () -> Thread.currentThread().interrupt();
+        try {
+            h.engine.tick();
+        } finally {
+            Thread.interrupted();
+        }
+        Run r = h.run(queued.id);
+        assertNotEquals("not closed while the server stops", "DONE", r.phase);
+        assertFalse("no teardown under an interrupt", h.driver.calls.contains("teardown dc"));
+        assertFalse(h.driver.calls.contains("quarantine 1100"));
+
+        h.engine.recover();
+        Run after = h.run(queued.id);
+        assertEquals("DONE", after.phase);
+        assertEquals("Error", after.result);
+        assertTrue(after.message, after.message.contains("restarted"));
+        assertTrue(h.driver.calls.contains("release 1100"));
     }
 
     @Test

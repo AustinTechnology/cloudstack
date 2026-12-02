@@ -189,6 +189,18 @@ public class OtherDriversTest {
     }
 
     @Test
+    public void aCancelDuringTheCloneWaitsForItAndThenDeletes() {
+        Fixture f = new Fixture();
+        f.settings.labClone = true;
+        LabClone d = f.wire(new LabClone());
+        f.pve.taskPolls = 3;
+        RestoreHandle h = d.start(f.request("9000", "clone:9000", "rl-42-web"));
+        assertEquals("still cloning: Proxmox shows the placeholder name", "VM 990000", f.pve.vm(990000).name);
+        d.teardown(h);
+        assertFalse("deleted once the clone finished", f.pve.has(990000));
+    }
+
+    @Test
     public void labCloneRefusesAnythingThatIsNotATemplate() {
         Fixture f = new Fixture();
         f.settings.labClone = true;
