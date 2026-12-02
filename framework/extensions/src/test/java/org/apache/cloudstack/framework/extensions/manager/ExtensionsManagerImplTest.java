@@ -2466,6 +2466,49 @@ public class ExtensionsManagerImplTest {
     }
 
     @Test
+    public void guestActionIsSentWithTheCallersParametersAndWait() {
+        Extension extension = mock(Extension.class);
+        when(extension.getId()).thenReturn(4L);
+        doReturn(extension).when(extensionsManager).getExtensionForCluster(1L);
+        doReturn(true).when(extensionsManager).isInstanceGuestAgentSupported(4L);
+        VirtualMachine vm = mock(VirtualMachine.class);
+        when(virtualMachineManager.findClusterAndHostIdForVm(vm, false)).thenReturn(new Pair<>(1L, 5L));
+        HostVO host = mock(HostVO.class);
+        when(host.getId()).thenReturn(5L);
+        when(host.getClusterId()).thenReturn(1L);
+        when(hostDao.findById(5L)).thenReturn(host);
+        when(virtualMachineManager.toVmTO(any())).thenReturn(mock(VirtualMachineTO.class));
+        Answer expectedAnswer = mock(Answer.class);
+        ArgumentCaptor<RunCustomActionCommand> captor = ArgumentCaptor.forClass(RunCustomActionCommand.class);
+        when(agentMgr.easySend(eq(5L), captor.capture())).thenReturn(expectedAnswer);
+
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("argv", List.of("true"));
+        Answer result = extensionsManager.runInstanceGuestAction(vm, ExtensionsManager.GUEST_EXEC_ACTION, parameters, 90);
+
+        assertEquals(expectedAnswer, result);
+        assertEquals("guestexec", captor.getValue().getActionName());
+        assertEquals(parameters, captor.getValue().getParameters());
+        assertEquals(90, captor.getValue().getWait());
+    }
+
+    @Test
+    public void guestActionRefusesAnUndeclaredExtensionAndAnUnknownActionBeforeSending() {
+        VirtualMachine vm = mock(VirtualMachine.class);
+        when(virtualMachineManager.findClusterAndHostIdForVm(vm, false)).thenReturn(new Pair<>(1L, 5L));
+        HostVO host = mock(HostVO.class);
+        when(host.getClusterId()).thenReturn(1L);
+        when(hostDao.findById(5L)).thenReturn(host);
+        Extension extension = mock(Extension.class);
+        when(extension.getId()).thenReturn(4L);
+        doReturn(extension).when(extensionsManager).getExtensionForCluster(1L);
+        doReturn(false).when(extensionsManager).isInstanceGuestAgentSupported(4L);
+        assertFalse(extensionsManager.runInstanceGuestAction(vm, ExtensionsManager.GUEST_PING_ACTION, new HashMap<>(), 30).getResult());
+        assertFalse(extensionsManager.runInstanceGuestAction(vm, "delete", new HashMap<>(), 30).getResult());
+        verify(agentMgr, never()).easySend(anyLong(), any());
+    }
+
+    @Test
     public void scaleInstanceRefusesAnUndeclaredHostExtensionBeforeSending() {
         VirtualMachine vm = mock(VirtualMachine.class);
         when(virtualMachineManager.findClusterAndHostIdForVm(vm, false)).thenReturn(new Pair<>(1L, 5L));

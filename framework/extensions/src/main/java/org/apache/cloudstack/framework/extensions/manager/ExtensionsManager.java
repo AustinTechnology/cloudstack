@@ -126,6 +126,19 @@ public interface ExtensionsManager extends Manager {
 
     String SET_POOL_ACTION = "setpool";
 
+    String GUEST_PING_ACTION = "guestping";
+    String GUEST_FILE_WRITE_ACTION = "guestfilewrite";
+    String GUEST_EXEC_ACTION = "guestexec";
+    java.util.List<String> GUEST_ACTIONS = java.util.Arrays.asList(GUEST_PING_ACTION, GUEST_FILE_WRITE_ACTION, GUEST_EXEC_ACTION);
+
+    /**
+     * Runs one of the guest agent actions ({@link #GUEST_PING_ACTION}, {@link #GUEST_FILE_WRITE_ACTION}, {@link #GUEST_EXEC_ACTION}) on an
+     * External instance through its orchestrator extension, which must declare
+     * {@link org.apache.cloudstack.extension.ExtensionHelper#INSTANCE_GUEST_AGENT_SUPPORTED}. The parameters may carry secrets: they are never
+     * logged here, and the answer's details are the extension's JSON object. {@code waitSeconds} bounds the call.
+     */
+    Answer runInstanceGuestAction(VirtualMachine vm, String action, Map<String, Object> parameters, int waitSeconds);
+
     /** Read-only configuration snapshot from the currently assigned extension. */
     Answer getInstanceConfig(VirtualMachine vm);
 
