@@ -131,6 +131,27 @@ public class ReportWiringTest {
     }
 
     @Test
+    public void haloPsaBeansArriveThroughTheCoreContextExports() {
+        GenericApplicationContext ctx = context();
+        org.apache.cloudstack.halopsa.spi.HaloSpiExports x = new org.apache.cloudstack.halopsa.spi.HaloSpiExports();
+        ctx.registerBean(org.apache.cloudstack.halopsa.spi.HaloSpiExports.class, () -> x);
+        ctx.refresh();
+        try {
+            HaloGateway g = ctx.getBean(HaloGateway.class);
+            assertEquals("HaloPSA has not published yet", "HaloPSA is not installed", g.unavailable());
+            org.apache.cloudstack.halopsa.spi.FeatureModes modes = org.mockito.Mockito.mock(org.apache.cloudstack.halopsa.spi.FeatureModes.class);
+            org.mockito.Mockito.when(modes.modeFor(org.apache.cloudstack.halopsa.spi.Feature.TICKETS)).thenReturn(org.apache.cloudstack.halopsa.spi.Mode.LIVE);
+            org.apache.cloudstack.halopsa.spi.TicketLinks links = org.mockito.Mockito.mock(org.apache.cloudstack.halopsa.spi.TicketLinks.class);
+            x.publish(java.util.Collections.singletonList(links), modes);
+            assertEquals("published: the lower of recoverylabs.halo.mode (dryrun) and HaloPSA's tickets mode", org.apache.cloudstack.halopsa.spi.Mode.DRYRUN,
+                    g.effectiveMode());
+            assertEquals(null, g.unavailable());
+        } finally {
+            ctx.close();
+        }
+    }
+
+    @Test
     public void everyHaloPsaBeanIsOptional() throws Exception {
         Class<?> c = Class.forName(PKG + "HaloGatewayImpl");
         int n = 0;
@@ -142,7 +163,7 @@ public class ReportWiringTest {
                 assertFalse(f.getName(), a.required());
             }
         }
-        assertEquals(2, n);
+        assertEquals("HaloSpiExports, TicketLinks, FeatureModes", 3, n);
         // and no other class of the lane injects a HaloPSA type
         for (Path p : sources("", ".java")) {
             if (p.getFileName().toString().equals("HaloGatewayImpl.java")) {
