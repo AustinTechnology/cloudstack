@@ -302,6 +302,9 @@ def choose_category(fn):
     # Voice plugin commands (all contain 'Voice'); without this, e.g. createVoiceAtaConfig has no category.
     if 'Voice' in fn:
         return 'Voice'
+    # UniFi OS controller commands (all contain 'UniFiOS'); the generic words (Cluster, Offering, Controller) would match other categories.
+    if 'UniFiOS' in fn:
+        return 'UniFi OS'
     # listCephCapacity would otherwise match the generic 'Capacity' category.
     if 'CephCapacity' in fn:
         return 'Ceph Capacity'

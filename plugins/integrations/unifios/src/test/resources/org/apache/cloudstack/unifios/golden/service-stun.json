@@ -1,0 +1,28 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "uos-stun",
+    "namespace": "uos-alpha",
+    "labels": {
+      "app.kubernetes.io/name": "uos",
+      "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+      "uos.austincloud.com.au/owner": "cloudstack"
+    }
+  },
+  "spec": {
+    "type": "NodePort",
+    "externalTrafficPolicy": "Local",
+    "selector": {
+      "app.kubernetes.io/name": "uos"
+    },
+    "ports": [
+      {
+        "name": "stun",
+        "port": 3480,
+        "targetPort": 3480,
+        "protocol": "UDP"
+      }
+    ]
+  }
+}
