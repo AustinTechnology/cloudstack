@@ -38,3 +38,7 @@ Design: `Docs/Licensing/DESIGN.md` rev 3 (approved 2 Dec 2026) in the CloudStack
 
 - Customer commands (`listSplaAssignments`, `listSplaUsage`) are annotated for Admin, Domain Admin and User and refuse in code unless `licensing.customer.view.enabled` is true for the domain. Dynamic roles may need explicit `role_permissions` ALLOW rules for Domain Admin and User; check in the lab (design step 9) before release.
 - `ALERT.LICENSING` (126) is not in `alert.allowed.repetitive.types` (design 10): CloudStack then stores only the first alert per type and zone while one is unarchived. Add it at release if every transition must be stored.
+
+## Directory lane (`licensing.directory`, DESIGN 19)
+
+Entra group counts for `rds.sal` and the Office SALs. `GraphClient` (client credentials, per-tenant token cache, one `$count` call per source, error classes only), `DirectoryManagerImpl` (8 `Spla*Directory*`/`SplaUserCount*` commands, credentials with the secret stored `Secure` and never returned), `DirectoryScheduler` (daily read from `licensing.directory.read.hour.gmt`, only when `licensing.directory.mode=live`), `DirectoryUserCountProvider` (the `UserCountProvider` bean: latest good read, stale when carried, empty when none). Schema `spla-directory.sql`. `tools/db_check_directory.sh` runs the lane's SQL on a real MariaDB (22 checks) and EXPLAINs every statement. Tests use synthetic Graph responses from `src/test/resources/.../directory/graph/`; no live Graph call has been made.
