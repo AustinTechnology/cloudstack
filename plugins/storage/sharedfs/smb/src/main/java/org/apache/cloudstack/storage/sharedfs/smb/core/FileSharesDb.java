@@ -63,7 +63,7 @@ public final class FileSharesDb {
 
         public Long lng(String col) {
             Object o = m.get(col);
-            return o == null ? null : ((Number) o).longValue();
+            return o == null ? null : number(o).longValue();
         }
 
         public long lng(String col, long dflt) {
@@ -73,12 +73,17 @@ public final class FileSharesDb {
 
         public int integer(String col, int dflt) {
             Object o = m.get(col);
-            return o == null ? dflt : ((Number) o).intValue();
+            return o == null ? dflt : number(o).intValue();
         }
 
         public boolean bool(String col) {
             Object o = m.get(col);
-            return o != null && ((Number) o).intValue() != 0;
+            return o != null && number(o).intValue() != 0;
+        }
+
+        /** MySQL Connector/J returns a TINYINT(1) column (the share's {@code abe}) as a Boolean, other integers as numbers. */
+        private static Number number(Object o) {
+            return o instanceof Boolean ? Integer.valueOf((Boolean) o ? 1 : 0) : (Number) o;
         }
 
         public Instant instant(String col) {

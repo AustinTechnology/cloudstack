@@ -78,6 +78,11 @@ public class ShareRulesTest {
     }
 
     @Test
+    public void principalsAcceptNonAsciiLetters() {
+        assertEquals(List.of("BL\\fsp3-B\u00fccher", "Dom\u00e4nen-Benutzer"), ShareRules.principals("change", "BL\\fsp3-B\u00fccher,Dom\u00e4nen-Benutzer"));
+    }
+
+    @Test
     public void principalsRefuseAnythingThatIsNotAnAccountName() {
         for (String p : new String[] {"a\"b", "a/b", "a\nb", "-x", "CORP\\", "x;y=z", "a'b", "<b>", "A\\B\\C"}) {
             assertThrows(p, IllegalArgumentException.class, () -> ShareRules.principals("read", p));

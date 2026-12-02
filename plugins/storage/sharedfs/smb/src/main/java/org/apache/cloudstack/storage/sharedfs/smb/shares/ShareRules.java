@@ -41,7 +41,7 @@ public final class ShareRules {
     private static final Set<String> RESERVED = Set.of("global", "homes", "printers", "print", "ipc", "admin", "c", "con", "prn", "aux", "nul", "com1", "com2", "com3",
             "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9");
     private static final Pattern SID = Pattern.compile("^S-1-\\d{1,3}(-\\d{1,12}){1,14}$");
-    private static final Pattern PRINCIPAL = Pattern.compile("^([A-Za-z0-9._-]{1,63}\\\\)?[A-Za-z0-9][A-Za-z0-9 ._()$@-]{0,127}$");
+    private static final Pattern PRINCIPAL = Pattern.compile("^([\\p{L}\\p{N}._-]{1,63}\\\\)?[\\p{L}\\p{N}][\\p{L}\\p{N} ._()$@-]{0,127}$");
 
     private ShareRules() {
     }
