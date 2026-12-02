@@ -32,7 +32,7 @@ under the License.
     <bean id="recoveryLabEvidenceRepo" class="org.apache.cloudstack.recoverylabs.evidence.JdbcEvidenceRepo" />
     <bean id="recoveryLabEvidenceSettings" class="org.apache.cloudstack.recoverylabs.evidence.ConfigSettings" />
     <bean id="recoveryLabWorkerTransport" class="org.apache.cloudstack.recoverylabs.evidence.PinnedWorkerTransport" />
-    <bean id="recoveryLabPveFactory" class="org.apache.cloudstack.recoverylabs.evidence.PveFactory" />
+    <bean id="recoveryLabEvidencePveFactory" class="org.apache.cloudstack.recoverylabs.evidence.PveFactory" />
     <bean id="recoveryLabWorkerRegistry" class="org.apache.cloudstack.recoverylabs.evidence.WorkerRegistry" />
     <bean id="recoveryLabStoreSettings" class="org.apache.cloudstack.recoverylabs.evidence.StoreSettings" />
     <bean id="recoveryLabEvidenceStore" class="org.apache.cloudstack.recoverylabs.evidence.EvidenceStoreImpl" />

@@ -233,6 +233,10 @@ public abstract class PveLabDriver implements RestoreDriver, Ordered {
         ref.attrs.put("driver", h.driverKey);
         ref.attrs.put("target", t.name);
         ref.attrs.put("restorePoint", String.valueOf(h.state.get(K_RP)));
+        // The evidence collector writes its rbd_clone/worker_mount write-ahead rows only when it knows the run.
+        if (h.state.get(K_RUN) != null) {
+            ref.attrs.put("run.uuid", h.state.get(K_RUN));
+        }
         for (String k : new String[] {K_PLUGIN_STATE, K_PLUGIN_RESULT, K_PLUGIN_MESSAGE}) {
             if (h.state.get(k) != null) {
                 ref.attrs.put(k, h.state.get(k));
