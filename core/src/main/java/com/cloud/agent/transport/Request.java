@@ -461,6 +461,10 @@ public class Request {
     private static final java.util.regex.Pattern SECRET_VALUE = java.util.regex.Pattern.compile(
             "(\"[A-Za-z0-9_.\\-]*(?i:password|passwd|secret|private_?key|access_?key|api_?key)[A-Za-z0-9_.\\-]*\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*)\"");
 
+    /** Guest agent payloads (file content, stdin) may be a secret in any form: masked completely, no ends kept. */
+    private static final java.util.regex.Pattern PAYLOAD_VALUE = java.util.regex.Pattern.compile(
+            "(\"(?:stdin|content)\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*)\"");
+
     /**
      * Masks credential values in a logged command, keeping enough to tell which credential it was: the first and
      * last four characters of a value of 16 or more, the first and last two of 8 to 15, nothing of a shorter one.
@@ -469,6 +473,7 @@ public class Request {
         if (logString == null) {
             return null;
         }
+        logString = PAYLOAD_VALUE.matcher(logString).replaceAll("$1***\"");
         java.util.regex.Matcher m = SECRET_VALUE.matcher(logString);
         StringBuffer out = new StringBuffer();
         while (m.find()) {

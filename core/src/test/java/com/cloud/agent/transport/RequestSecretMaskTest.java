@@ -36,4 +36,10 @@ public class RequestSecretMaskTest {
         assertEquals("{\"name\":\"i-2-4-VM\",\"secretless\":\"***\",\"ceph_keyring\":\"/etc/ceph/k.keyring\",\"details\":{\"cpuNumber\":\"1\"}}", Request.maskSecrets(logged));
         assertEquals(null, Request.maskSecrets(null));
     }
+
+    @Test
+    public void guestAgentPayloadsAreMaskedCompletely() {
+        String logged = "{\"actionName\":\"guestfilewrite\",\"parameters\":{\"path\":\"/run/fileshares/s\",\"content\":\"c3VwZXItc2VjcmV0LXZhbHVlLTEyMw==\",\"stdin\":\"aGVsbG8gd29ybGQgaGVsbG8=\"}}";
+        assertEquals("{\"actionName\":\"guestfilewrite\",\"parameters\":{\"path\":\"/run/fileshares/s\",\"content\":\"***\",\"stdin\":\"***\"}}", Request.maskSecrets(logged));
+    }
 }

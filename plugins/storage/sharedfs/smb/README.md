@@ -30,7 +30,7 @@ Declare a bean in your own `spring-sharedfs-provider-smb-<area>-context.xml`; co
 |---|---|---|
 | `FileServerFlavor` | samba, windows | `name()`, `fsType()`, `minCpu()`, `minRamMb()`, `bootstrap`, `render`, `join`, `status`, `parseStatus`. Returns `AgentPayload`s; never talks to the guest. |
 | `DesiredStateContributor` | shares, snapshots, identity | `contribute(FileServer, DesiredState)` adds a named section to the desired state. No secret ever goes into it. |
-| `GuestAgentChannel` | pve-ext | `ping`, `writeFile`, `exec` through the hypervisor guest agent. Until a bean exists, `createFileServer` is refused ("guest agent channel is not available"). |
+| `GuestAgentChannel` | agent-channel | `ExtensionGuestAgentChannel` (package `channel`, own Spring context): `ping`, `writeFile`, `exec` as the extension instance actions `guestping`/`guestfilewrite`/`guestexec`, sent by `ExtensionsManager.runInstanceGuestAction`; needs the extension detail `instanceguestagentsupported=true`. Files and stdin ≤ 46080 bytes; an exec longer than 600 s resumes the same process by pid; secrets only as the base64 `content`/`stdin` parameters (masked in the command log). Without the bean `createFileServer` is refused ("guest agent channel is not available"). |
 
 Run guest work through `FileServerAgent.run(serverId, kind, requestJson, userId, secretOrNull, body)`. Write History with
 `HistoryStore.record`, directory state with `FileServerStore.updateDirectory`, status with `FileServerStore.updateStatus`, alerts with

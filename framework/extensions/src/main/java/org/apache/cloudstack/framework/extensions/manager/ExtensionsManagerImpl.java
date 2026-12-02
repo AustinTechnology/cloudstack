@@ -2302,6 +2302,14 @@ public class ExtensionsManagerImpl extends ManagerBase implements ExtensionsMana
     }
 
     @Override
+    public Answer runInstanceGuestAction(VirtualMachine vm, String action, Map<String, Object> parameters, int waitSeconds) {
+        if (!GUEST_ACTIONS.contains(action)) {
+            return new Answer(null, false, "Unknown guest agent action");
+        }
+        return runInstanceAction(vm, action, parameters, Math.max(waitSeconds, 1));
+    }
+
+    @Override
     public Answer changeInstanceDisk(VirtualMachine vm, String action, Map<String, Object> parameters) {
         if (!DISK_ACTIONS.contains(action)) {
             return new Answer(null, false, "Unknown disk action");
@@ -2326,6 +2334,10 @@ public class ExtensionsManagerImpl extends ManagerBase implements ExtensionsMana
     }
 
     protected Answer runInstanceAction(VirtualMachine vm, String action, Map<String, Object> parameters) {
+        return runInstanceAction(vm, action, parameters, null);
+    }
+
+    protected Answer runInstanceAction(VirtualMachine vm, String action, Map<String, Object> parameters, Integer waitSeconds) {
         Pair<Long, Long> clusterAndHostId = virtualMachineManager.findClusterAndHostIdForVm(vm, false);
         Host host = clusterAndHostId.second() == null ? null : hostDao.findById(clusterAndHostId.second());
         if (host == null) {
@@ -2342,6 +2354,12 @@ public class ExtensionsManagerImpl extends ManagerBase implements ExtensionsMana
             Extension extension = getExtensionForCluster(host.getClusterId());
             if (extension == null || !isInstancePoolSupported(extension.getId())) {
                 return new Answer(null, false, "The instance's extension does not support pools.");
+            }
+        }
+        if (GUEST_ACTIONS.contains(action)) {
+            Extension extension = getExtensionForCluster(host.getClusterId());
+            if (extension == null || !isInstanceGuestAgentSupported(extension.getId())) {
+                return new Answer(null, false, "The instance's extension does not support the guest agent.");
             }
         }
         if (DISK_ACTIONS.contains(action)) {
@@ -2377,7 +2395,8 @@ public class ExtensionsManagerImpl extends ManagerBase implements ExtensionsMana
         cmd.setVmTO(virtualMachineTO);
         cmd.setParameters(parameters);
         cmd.setExternalDetails(getExternalAccessDetails(host, virtualMachineTO.getExternalDetails()));
-        cmd.setWait("movedisk".equals(action) || "revertdisksnapshot".equals(action)
+        cmd.setWait(waitSeconds != null ? waitSeconds
+                : "movedisk".equals(action) || "revertdisksnapshot".equals(action)
                 ? Math.max(AgentManager.Wait.value(), DISK_MOVE_WAIT_SECONDS) : AgentManager.Wait.value());
         return agentMgr.easySend(host.getId(), cmd);
     }
@@ -2430,6 +2449,17 @@ public class ExtensionsManagerImpl extends ManagerBase implements ExtensionsMana
             return false;
         }
         ExtensionDetailsVO detailsVO = extensionDetailsDao.findDetail(extensionId, INSTANCE_POOL_SUPPORTED);
+        return detailsVO != null && Boolean.parseBoolean(StringUtils.trim(detailsVO.getValue()));
+    }
+
+    @Override
+    public boolean isInstanceGuestAgentSupported(long extensionId) {
+        Extension extension = getExtension(extensionId);
+        if (extension == null || extension.getType() != Extension.Type.Orchestrator
+                || extension.getState() != Extension.State.Enabled) {
+            return false;
+        }
+        ExtensionDetailsVO detailsVO = extensionDetailsDao.findDetail(extensionId, INSTANCE_GUEST_AGENT_SUPPORTED);
         return detailsVO != null && Boolean.parseBoolean(StringUtils.trim(detailsVO.getValue()));
     }
 
