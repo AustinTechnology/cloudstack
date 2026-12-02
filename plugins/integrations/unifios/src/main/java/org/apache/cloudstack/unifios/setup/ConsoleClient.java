@@ -71,10 +71,14 @@ public class ConsoleClient {
         return s != null && s.has("isSetup") && !s.get("isSetup").getAsBoolean();
     }
 
-    /** True when the console answered and reports {@code isSetup:true}. */
+    /**
+     * True when the console answered and no longer reports {@code isSetup:false}. A real console (Network 10.5.67 / UniFi OS Server) puts
+     * {@code isSetup:false} in {@code /api/system} only while it is unclaimed; after setup the field is gone (a configured prototype answers without it
+     * too), so a missing field means claimed. [Lab, DESIGN 10.4 item 8: observed on cks-test-137]
+     */
     public boolean isClaimed() {
         JsonObject s = system();
-        return s != null && s.has("isSetup") && s.get("isSetup").getAsBoolean();
+        return s != null && !(s.has("isSetup") && !s.get("isSetup").getAsBoolean());
     }
 
     /** The setupData object used by {@code /api/setup} and the restore call. {@code autoUpdates} must stay out (BACKUP-IMPORT). */
