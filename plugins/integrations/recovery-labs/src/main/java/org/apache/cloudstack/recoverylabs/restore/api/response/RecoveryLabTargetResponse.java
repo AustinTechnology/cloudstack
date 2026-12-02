@@ -97,8 +97,8 @@ public class RecoveryLabTargetResponse extends BaseResponse {
     private String verifierTemplate;
 
     @SerializedName("workerid")
-    @Param(description = "ID of the lab worker that serves this target")
-    private Long workerId;
+    @Param(description = "ID (UUID) of the lab worker that serves this target")
+    private String workerId;
 
     @SerializedName("maxconcurrentruns")
     @Param(description = "Runs the target may take at once")
@@ -204,7 +204,7 @@ public class RecoveryLabTargetResponse extends BaseResponse {
         this.verifierTemplate = v;
     }
 
-    public void setWorkerId(Long v) {
+    public void setWorkerId(String v) {
         this.workerId = v;
     }
 

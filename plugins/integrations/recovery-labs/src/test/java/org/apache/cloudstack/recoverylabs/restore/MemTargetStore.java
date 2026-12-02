@@ -63,6 +63,18 @@ public class MemTargetStore implements TargetStore {
         rows.remove(id);
     }
 
+    final Map<String, Long> workers = new LinkedHashMap<>();
+
+    @Override
+    public Long workerIdByUuid(String uuid) {
+        return workers.get(uuid);
+    }
+
+    @Override
+    public String workerUuid(long id) {
+        return workers.entrySet().stream().filter(e -> e.getValue() == id).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
     @Override
     public boolean inUse(long id) {
         return inUse.contains(id);

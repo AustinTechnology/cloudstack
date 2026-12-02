@@ -202,6 +202,33 @@ public class RestoreManagerTest {
     }
 
     @Test
+    public void theWorkerIsSetByTheUuidListRecoveryLabWorkersReturns() throws Exception {
+        World w = new World();
+        w.store.workers.put("5d0c9a6e-0000-4000-8000-000000000007", 7L);
+        RecoveryLabRestoreService.TargetParams p = w.params();
+        p.workerId = "5d0c9a6e-0000-4000-8000-000000000007";
+        RecoveryLabTargetResponse r = w.mgr.addTarget(p);
+        TargetRow t = w.store.find(Long.parseLong(f(r, "targetid")));
+        assertEquals(Long.valueOf(7L), t.workerId);
+        assertEquals("the response names the worker as the UI lists it", "5d0c9a6e-0000-4000-8000-000000000007", f(r, "workerid"));
+
+        p = new RecoveryLabRestoreService.TargetParams();
+        p.workerId = "7";
+        try {
+            w.mgr.updateTarget(t.uuid, p);
+            fail("the internal id is not an API id");
+        } catch (ServerApiException e) {
+            assertTrue(e.getDescription().contains("is not a lab worker"));
+        }
+        assertEquals(Long.valueOf(7L), t.workerId);
+
+        p = new RecoveryLabRestoreService.TargetParams();
+        p.workerId = " ";
+        w.mgr.updateTarget(t.uuid, p);
+        assertNull("blank clears: the collector then uses the only Ready worker", t.workerId);
+    }
+
+    @Test
     public void deleteRefusesATargetALabStillUses() throws Exception {
         World w = new World();
         RecoveryLabTargetResponse r = w.mgr.addTarget(w.params());

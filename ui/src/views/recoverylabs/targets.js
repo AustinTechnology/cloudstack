@@ -95,7 +95,7 @@ export function formFor (record) {
     stagingstorage: record.stagingstorage || '',
     restorestorage: record.restorestorage || '',
     verifiertemplate: record.verifiertemplate || '',
-    workerid: record.workerid,
+    workerid: record.workerid || undefined,
     maxconcurrentruns: record.maxconcurrentruns
   }
 }
@@ -113,7 +113,7 @@ export function paramsFor (form, id) {
       p[k] = String(form[k]).trim()
     }
   })
-  ;['stagingstorage', 'restorestorage', 'verifiertemplate'].forEach(k => {
+  ;['stagingstorage', 'restorestorage', 'verifiertemplate', 'workerid'].forEach(k => {
     const v = form[k] === undefined || form[k] === null ? '' : String(form[k]).trim()
     if (v !== '' || editing) {
       p[k] = v
@@ -129,7 +129,7 @@ export function paramsFor (form, id) {
     p.tokensecret = form.tokensecret
   }
   p.validatessl = form.validatessl === true
-  ;['vmidmin', 'vmidmax', 'maxconcurrentruns', 'workerid'].forEach(k => {
+  ;['vmidmin', 'vmidmax', 'maxconcurrentruns'].forEach(k => {
     if (form[k] !== undefined && form[k] !== null && form[k] !== '') {
       p[k] = form[k]
     }

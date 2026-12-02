@@ -103,6 +103,18 @@ public class JdbcTargetStore implements TargetStore {
     }
 
     @Override
+    public Long workerIdByUuid(String uuid) {
+        Row r = RlDb.queryOne("SELECT id FROM cloud.rl_worker WHERE uuid = ? AND removed IS NULL", uuid);
+        return r == null ? null : r.lng("id");
+    }
+
+    @Override
+    public String workerUuid(long id) {
+        Row r = RlDb.queryOne("SELECT uuid FROM cloud.rl_worker WHERE id = ?", id);
+        return r == null ? null : r.str("uuid");
+    }
+
+    @Override
     public boolean inUse(long id) {
         Row r = RlDb.queryOne("SELECT COUNT(*) AS n FROM cloud.rl_lab WHERE target_id = ? AND removed IS NULL", id);
         return r != null && r.lng("n", 0) > 0;

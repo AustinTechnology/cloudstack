@@ -115,7 +115,14 @@ under the License.
           <a-col :span="12"><a-form-item :label="$t('label.recoverylabs.target.staging')"><a-input v-model:value="form.stagingstorage" /></a-form-item></a-col>
           <a-col :span="12"><a-form-item :label="$t('label.recoverylabs.target.restorestorage')"><a-input v-model:value="form.restorestorage" /></a-form-item></a-col>
         </a-row>
-        <a-form-item :label="$t('label.recoverylabs.target.verifiertemplate')"><a-input v-model:value="form.verifiertemplate" /></a-form-item>
+        <a-row :gutter="12">
+          <a-col :span="12"><a-form-item :label="$t('label.recoverylabs.target.verifiertemplate')"><a-input v-model:value="form.verifiertemplate" /></a-form-item></a-col>
+          <a-col :span="12">
+            <a-form-item :label="$t('label.recoverylabs.target.worker')" :extra="$t('label.recoverylabs.target.worker.hint')">
+              <a-select v-model:value="form.workerid" allowClear :options="workers" />
+            </a-form-item>
+          </a-col>
+        </a-row>
       </a-form>
     </a-modal>
   </div>
@@ -136,6 +143,7 @@ export default {
       testing: null,
       expanded: [],
       clusters: [],
+      workers: [],
       levels: LEVELS,
       form: formFor(null),
       modal: { open: false, id: null, saving: false }
@@ -182,15 +190,22 @@ export default {
         this.clusters = (rootOf(json, 'listClusters').cluster || []).map(c => ({ value: c.id, label: c.name }))
       }).catch(() => { this.clusters = [] })
     },
+    loadWorkers () {
+      getAPI('listRecoveryLabWorkers', {}).then(json => {
+        this.workers = (rootOf(json, 'listRecoveryLabWorkers').recoverylabworker || []).map(w => ({ value: w.id, label: w.name + ' (' + w.state + ')' }))
+      }).catch(() => { this.workers = [] })
+    },
     openAdd () {
       this.form = formFor(null)
       this.modal = { open: true, id: null, saving: false }
       this.loadClusters()
+      this.loadWorkers()
     },
     openEdit (record) {
       this.form = formFor(record)
       this.modal = { open: true, id: record.id, saving: false }
       this.loadClusters()
+      this.loadWorkers()
     },
     save () {
       const cmd = this.modal.id ? 'updateRecoveryLabTarget' : 'addRecoveryLabTarget'

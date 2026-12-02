@@ -41,7 +41,8 @@ public interface RecoveryLabRestoreService {
         public String stagingStorage;
         public String restoreStorage;
         public String verifierTemplate;
-        public Long workerId;
+        /** Worker UUID; blank clears; null leaves it. */
+        public String workerId;
         public Integer maxConcurrentRuns;
     }
 

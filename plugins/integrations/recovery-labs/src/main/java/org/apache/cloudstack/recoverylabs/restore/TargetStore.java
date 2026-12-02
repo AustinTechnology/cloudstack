@@ -33,6 +33,12 @@ public interface TargetStore {
     /** Soft delete; the encrypted secret is cleared. */
     void delete(long id);
 
+    /** Internal id of the evidence lane's live worker with this UUID ({@code rl_worker}), or null. */
+    Long workerIdByUuid(String uuid);
+
+    /** UUID of the evidence lane's worker with this internal id, or null. */
+    String workerUuid(long id);
+
     /** True while a lab (core's {@code rl_lab}) still points at the target. */
     boolean inUse(long id);
 }

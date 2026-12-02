@@ -221,6 +221,16 @@ public class ReaperAndScannerTest {
     }
 
     @Test
+    public void aLiveRunsVerifierIsNotAnOrphan() {
+        Fixture f = new Fixture();
+        FakePve.V v = f.pve.addVm(990031, "p3-hv03", "rl-9-verifier");
+        v.pool = "recoverylabs";
+        assertTrue("the sandbox lane's verifier_vm row owns it", scanner(f).scan(new HashSet<>(Arrays.asList("7/p3-hv03/990031"))).isEmpty());
+        assertEquals("another target's verifier with the same VMID does not", 1, scanner(f).scan(new HashSet<>(Arrays.asList("8/p3-hv03/990031"))).size());
+        assertEquals(1, scanner(f).scan(new HashSet<>(Arrays.asList("7/p3-hv03/9900311"))).size());
+    }
+
+    @Test
     public void findsLabSessionsAndImagesAndLeavesThemAlertOnly() {
         Fixture f = new Fixture();
         VeeamApi.PluginSession live = new VeeamApi.PluginSession();

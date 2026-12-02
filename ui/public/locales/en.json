@@ -5848,6 +5848,8 @@
 "label.recoverylabs.target.staging": "Staging storage",
 "label.recoverylabs.target.restorestorage": "Restore storage",
 "label.recoverylabs.target.verifiertemplate": "Verifier template (VMID)",
+"label.recoverylabs.target.worker": "Lab worker",
+"label.recoverylabs.target.worker.hint": "Empty: the only Ready worker is used",
 "label.recoverylabs.target.driver": "Driver",
 "label.recoverylabs.target.readiness": "Readiness",
 "label.recoverylabs.target.nodes": "Online nodes",

@@ -48,7 +48,7 @@ The build is deterministic (sorted entries, fixed timestamps, no compression): t
 
 ```
 apt-get install -y qemu-utils ntfs-3g ceph-common python3 sudo          # lsblk, mount, blkid come with util-linux
-useradd -r -m -s /usr/sbin/nologin rlworker                             # nologin is fine: the forced command does not need a shell
+useradd -r -m -s /bin/sh rlworker   # needs a real shell: sshd runs the forced command as "<login shell> -c <command>", so nologin refuses it (found in L1)
 install -d -o root -g root -m 0755 /opt/rl-worker /etc/rl-worker /var/lib/rl-worker/state
 install -o root -g root -m 0644 rl-worker.pyz /opt/rl-worker/rl-worker.pyz
 cut -d' ' -f1 rl-worker.pyz.sha256 > /etc/rl-worker/allowed.sha256 && chmod 0644 /etc/rl-worker/allowed.sha256   # one hash per line

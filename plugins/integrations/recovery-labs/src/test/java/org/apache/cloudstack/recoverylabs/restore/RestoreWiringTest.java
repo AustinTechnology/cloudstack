@@ -263,7 +263,8 @@ public class RestoreWiringTest {
         assertEquals("balanced parentheses", s.chars().filter(c -> c == '(').count(), s.chars().filter(c -> c == ')').count());
     }
 
-    /** Every statement the JDBC store issues must stay on rl_target (and read core's rl_lab to see whether a lab uses a target). */
+    /** Every statement the JDBC store issues must stay on rl_target (and read core's rl_lab to see whether a lab uses a target, and the evidence lane's rl_worker
+     * to turn a worker UUID into its id and back). */
     @Test
     public void storeSqlOnlyTouchesTheTargetTable() throws IOException {
         String src = new String(Files.readAllBytes(Paths.get("src/main/java/org/apache/cloudstack/recoverylabs/restore/JdbcTargetStore.java")), StandardCharsets.UTF_8);
@@ -272,7 +273,8 @@ public class RestoreWiringTest {
         while (m.find()) {
             tables.add(m.group(1));
         }
-        assertEquals(new HashSet<>(Arrays.asList("rl_target", "rl_lab")), tables);
+        assertEquals(new HashSet<>(Arrays.asList("rl_target", "rl_lab", "rl_worker")), tables);
+        assertFalse("rl_worker is only read", src.matches("(?s).*(UPDATE|INSERT INTO|DELETE FROM) cloud\\.rl_worker.*"));
         String targetSchema = SchemaInstaller.readResource(SchemaInstaller.resourceOf("20-restore.sql"));
         assertTrue(targetSchema.contains("`cloud`.`rl_target`"));
         assertTrue("the secret is cleared when a target is deleted", src.contains("tokensecret_enc = NULL"));

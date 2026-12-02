@@ -80,6 +80,13 @@ describe('Recovery Labs Targets page', () => {
     expect(a.validatessl).toBe(false)
   })
 
+  it('sends the worker by its UUID, and an emptied worker on edit as a blank so it is cleared', () => {
+    expect(paramsFor({ ...DEFAULT_FORM, name: 'P3', workerid: '3a0235fe-2f25-4160-b0e1-61eebd3b54f8' }, null).workerid).toBe('3a0235fe-2f25-4160-b0e1-61eebd3b54f8')
+    expect(paramsFor({ ...DEFAULT_FORM, name: 'P3' }, null).workerid).toBeUndefined()
+    expect(paramsFor({ ...DEFAULT_FORM, name: 'P3', workerid: undefined }, 'uuid-1').workerid).toBe('')
+    expect(formFor({ name: 'P3', workerid: 'w-uuid' }).workerid).toBe('w-uuid')
+  })
+
   it('finds the rows under the command\'s response key', () => {
     expect(rootOf({ listrecoverylabtargetsresponse: { recoverylabtarget: [{ id: 'a' }] } }, 'listRecoveryLabTargets').recoverylabtarget.length).toBe(1)
     expect(rootOf(null, 'listRecoveryLabTargets')).toEqual({})

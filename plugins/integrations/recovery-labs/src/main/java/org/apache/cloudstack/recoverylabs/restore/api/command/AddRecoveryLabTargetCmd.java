@@ -79,8 +79,9 @@ public class AddRecoveryLabTargetCmd extends BaseCmd {
     @Parameter(name = "verifiertemplate", type = CommandType.STRING, required = false, description = "VMID of the rl-verifier template")
     private String verifierTemplate;
 
-    @Parameter(name = "workerid", type = CommandType.LONG, required = false, description = "ID of the lab worker that serves this target")
-    private Long workerId;
+    @Parameter(name = "workerid", type = CommandType.STRING, required = false,
+            description = "ID (UUID) of the lab worker that serves this target, as listRecoveryLabWorkers returns it; blank clears it")
+    private String workerId;
 
     @Parameter(name = "maxconcurrentruns", type = CommandType.INTEGER, required = false, description = "Runs the target may take at once (default 2)")
     private Integer maxConcurrentRuns;

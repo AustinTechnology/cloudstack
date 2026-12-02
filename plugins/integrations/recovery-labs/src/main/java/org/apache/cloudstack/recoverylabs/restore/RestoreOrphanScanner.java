@@ -94,6 +94,21 @@ public class RestoreOrphanScanner implements OrphanScanner {
         return out;
     }
 
+    /**
+     * True when a run's {@code verifier_vm} row ({@code <target id>/<node>/<vmid>}, the sandbox lane's form) names this VM. The verifier carries every lab
+     * marker, so without this the live verifier of a running run was listed (and alerted) as an orphan (found in L1).
+     */
+    static boolean ownedAsVerifier(Set<String> owned, long targetId, int vmid) {
+        String head = targetId + "/";
+        String tail = "/" + vmid;
+        for (String r : owned) {
+            if (r != null && r.startsWith(head) && r.endsWith(tail) && r.split("/").length == 3) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void scanTarget(TargetRef t, Set<String> owned, List<OrphanRef> out) {
         PveRest pve = pves.open(t);
         int min = PveLabDriver.min(t);
@@ -115,7 +130,7 @@ public class RestoreOrphanScanner implements OrphanScanner {
                 continue;
             }
             String ext = ExtRef.pve(t.id, vm.vmid);
-            if (owned.contains(ext)) {
+            if (owned.contains(ext) || ownedAsVerifier(owned, t.id, vm.vmid)) {
                 continue;
             }
             OrphanRef o = new OrphanRef();

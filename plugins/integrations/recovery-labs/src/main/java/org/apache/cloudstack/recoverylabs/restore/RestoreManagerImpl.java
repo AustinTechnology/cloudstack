@@ -189,7 +189,7 @@ public class RestoreManagerImpl extends ManagerBase implements RecoveryLabRestor
         r.setStagingStorage(t.stagingStorage);
         r.setRestoreStorage(t.restoreStorage);
         r.setVerifierTemplate(t.verifierTemplate);
-        r.setWorkerId(t.workerId);
+        r.setWorkerId(t.workerId == null ? null : store.workerUuid(t.workerId));
         r.setMaxConcurrentRuns(t.maxConcurrentRuns);
         r.setDriver(settings.labCloneEnabled() ? LabClone.KEY : settings.driverKey());
         r.setReadiness(t.readiness);
@@ -279,7 +279,16 @@ public class RestoreManagerImpl extends ManagerBase implements RecoveryLabRestor
             t.verifierTemplate = v;
         }
         if (p.workerId != null) {
-            t.workerId = p.workerId <= 0 ? null : p.workerId;
+            String w = trimmed(p.workerId);
+            if (w == null) {
+                t.workerId = null;
+            } else {
+                Long wid = store.workerIdByUuid(w);
+                if (wid == null) {
+                    throw invalid("workerid " + w + " is not a lab worker (use the id listRecoveryLabWorkers returns)");
+                }
+                t.workerId = wid;
+            }
         }
         int min = p.vmidMin != null ? p.vmidMin : t.vmidMin;
         int max = p.vmidMax != null ? p.vmidMax : t.vmidMax;
