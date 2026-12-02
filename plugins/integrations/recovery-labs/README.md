@@ -70,6 +70,7 @@ Design: DESIGN 3.2 and 5. As built: DESIGN section 15. The restore lane owns `re
 |---|---|
 | `listRecoveryLabTargets` | The places labs run, with the cluster's friendly name, the driver a restore would use and the stored readiness. `targetid` is the numeric id that `createRecoveryLab` takes |
 | `addRecoveryLabTarget`, `updateRecoveryLabTarget` | `tokensecret` (the Proxmox lab token secret) is encrypted, write-only and never returned; leaving it out of an update keeps the stored one |
+| `addRecoveryLabTarget`, `updateRecoveryLabTarget` | `workerid` is the worker's id as `listRecoveryLabWorkers` returns it (UUID); blank clears it, and then the only Ready worker is used. The internal numeric id is refused |
 | `deleteRecoveryLabTarget` | Refused while a lab uses the target; clears the stored secret |
 | `testRecoveryLabTarget` | Read-only checks (below); stores `Ready` or `Not ready` and one `OK:` / `WARN:` / `FAIL:` line per check in `readinessdetail` |
 | `listRecoveryLabRestorePoints` | The restore points of one backup object (`listRecoveryLabBackupObjects` is core's), newest first, with their age |
@@ -231,7 +232,7 @@ Design: DESIGN 3.7 and 8. As built: DESIGN section 19. Package `reports/`, schem
 
 **Monthly report** (`ReportRenderer.monthly`): per customer and calendar month in AWST: runs and pass rate (verified plus verified with warnings, over runs that reached a verdict; cancelled runs and dry runs are not counted), the latest verified restore point of each VM (a VM that came up healthy counts even when another VM failed the run, but not in a cancelled run or one that ended in a machinery error), VMs never verified that month with the reason, stale backups (`Failed (stale backup)`), and open failures (a job whose newest counted run failed). It is written on the 1st at 09:00 AWST for last month, for every customer with an enabled job or a run in that month, and a management server that was down at 09:00 still writes it for 3 days. `rl_report.sched_key` (`monthly:<domain id>:<yyyy-mm>`, unique) stops two management servers writing the same month twice; an on-demand report has no key.
 
-**Halo** (`HaloGatewayImpl` is the only class that touches HaloPSA; both HaloPSA beans are `@Autowired(required=false)`, so the module runs without HaloPSA and then says "HaloPSA is not installed"):
+**Halo** (`HaloGatewayImpl` is the only class that touches HaloPSA; its HaloPSA beans are `@Autowired(required=false)`, so the module runs without HaloPSA and then says "HaloPSA is not installed". HaloPSA's `TicketLinks` and `FeatureModes` live in the halopsa module context, which this module (a sibling under `api`) cannot see, so they arrive through `HaloSpiExports`, a holder HaloPSA declares in the core context and fills at start; found in L1, where every note said "HaloPSA is not installed"):
 
 | Setting | Value |
 |---|---|
@@ -248,3 +249,12 @@ The ticket is `openOrCorrelate(TicketIntent(dedupe="recoverylabs:<job uuid>:<yyy
 **UI**: the Reports page lists run and monthly reports (kind filter), shows them in a sandboxed frame (`sandbox="allow-same-origin"`, no scripts) with Print and Download, and for a Root Admin offers Generate and Send to Halo; the Report tab on a run lists that run's reports and polls every 15 s until the run's report exists. Print is the browser's: the stored page carries its own print stylesheet.
 
 **Verification of this lane**: unit tests under `src/test/java/.../reports/` over scripted fakes (a recording Halo, a recording evidence store, an in-memory report store and core's in-memory run store); `ui/tests/unit/views/RecoveryLabsReports.spec.js`. No real Halo, bucket, VBR or Proxmox was called.
+
+## L1 lab acceptance notes (integration, 2 Dec 2026)
+
+- **Customer menu.** `RecoveryLabsMenuApiChecker` (core context; the module has `parent=api`) leaves every `*RecoveryLab*` command out of `listApis` for a non-admin whose domain has `recoverylabs.enabled=false`, so the menu hides. It never refuses a call. A `listApis` signed with API keys skips the checker (stock key-pair branch); the UI uses a session.
+- **Shutdown.** A run thread interrupted by a management stop returns without teardown; `recover()` at the next start tears it down and closes it as Error ("The management server restarted while the run was in progress").
+- **Lab clone cancel.** `LabClone.teardown` waits for its clone task first: Proxmox lists a VM being cloned as `VM <id>`, which the delete refuses (no `rl-` name).
+- **Orphan scanner.** A VM named by a live run's `verifier_vm` row (`<target>/<node>/<vmid>`) is not an orphan.
+- **Log masking.** Fork `StringUtils.cleanString` masks any query or JSON key ending in `secret` (`tokensecret`, `apisecret`), not only `clientsecret`.
+- **Worker account.** `rlworker` needs a login shell (`/bin/sh`): sshd runs the forced command through it.
