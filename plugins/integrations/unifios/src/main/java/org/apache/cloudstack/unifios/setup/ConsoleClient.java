@@ -39,6 +39,8 @@ public class ConsoleClient {
     public static final String NULL_USER = "00000000-0000-0000-0000-000000000000";
     private static final int SHORT = 30;
     private static final int UPLOAD = 120;
+    /** {@code /api/setup} and the restore start return only after the console has built the owner and restarted its applications (about 60 s on a Small console). */
+    private static final int SETUP = 240;
 
     private final KubeApi api;
     private final String namespace;
@@ -90,7 +92,7 @@ public class ConsoleClient {
 
     /** {@code POST /api/setup}: creates the local owner. */
     public void claim(JsonObject setupData) {
-        Reply r = call("POST", "/api/setup", "application/json", setupData.toString(), SHORT);
+        Reply r = call("POST", "/api/setup", "application/json", setupData.toString(), SETUP);
         if (!r.ok()) {
             throw new KubeException(r.status, "The console refused setup with HTTP " + r.status);
         }
@@ -130,7 +132,7 @@ public class ConsoleClient {
         JsonObject b = new JsonObject();
         b.addProperty("restoreSettings", true);
         b.add("setupData", setupData);
-        Reply r = call("POST", "/api/backup/setup/restore/" + uploadId, "application/json", b.toString(), SHORT);
+        Reply r = call("POST", "/api/backup/setup/restore/" + uploadId, "application/json", b.toString(), SETUP);
         if (!r.ok()) {
             throw new KubeException(r.status, "The console refused the restore with HTTP " + r.status);
         }
