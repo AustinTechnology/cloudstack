@@ -176,6 +176,8 @@ public class SharedFSServiceImplTest {
         when(provider.getProtocol()).thenReturn(SharedFS.Protocol.NFS);
         when(provider.getSupportedFileSystemTypes()).thenReturn(java.util.EnumSet.of(SharedFS.FileSystemType.EXT4, SharedFS.FileSystemType.XFS));
         when(provider.isGenericCreateAllowed()).thenReturn(true);
+        // the stock create is root-admin only (fork guard); the tests below that are not about the guard run as root admin
+        when(accountMgr.isRootAdmin(anyLong())).thenReturn(true);
         ReflectionTestUtils.setField(sharedFSServiceImpl, "sharedFSStateMachine", _stateMachine);
     }
 
