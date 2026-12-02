@@ -94,3 +94,11 @@ Package `...smb.health`, context `spring-sharedfs-provider-smb-health-context.xm
 `fileshares.metrics.allowed`. Other lanes add gauges and alert conditions by declaring a `HealthContributor` bean. Keys: `fileshares.health.interval`,
 `fileshares.health.down.failures`, `fileshares.capacity.alert.percent`, `fileshares.metrics.port`, `fileshares.metrics.allowed`. The flavour should report
 `smb_sessions` (a number) in its status JSON for `fileshares_smb_sessions`.
+
+## Samba lane (flavour `samba`, package `...smb.samba`)
+
+`SambaFlavor` is the `FileServerFlavor` bean of the `samba` flavour (Debian 13 gateway, Samba on a btrfs data disk). The in-guest agent
+(`src/main/resources/.../samba/fsagent.py`, Python 3, one file) is shipped by the flavour on every bootstrap and converge; the template is plain
+Debian + Samba (`template/samba/`, recipe in its README). Agent command line and file paths for other lanes: `SambaAgent`. Fidelity spike results:
+`Docs/FileShares/S1-RESULTS.md`; as-built notes: DESIGN §3.4.1. The agent's pure parts have python unit tests
+(`src/test/python`, run by `SambaWiringTest` where python3 is installed): `python3 -B -m unittest discover -s src/test/python`.
