@@ -26,15 +26,37 @@ under the License.
     <a-card :bordered="false" style="margin-top: 12px">
       <div class="toolbar">
         <a-input v-model:value="f.productkey" allow-clear :placeholder="$t('label.spla.key')" style="width: 180px" @press-enter="load" />
-        <a-select v-if="admin" v-model:value="f.domainid" allow-clear show-search option-filter-prop="label" :placeholder="$t('label.domain')" style="width: 220px" :options="domains" @change="load" />
-        <a-select v-model:value="f.reason" allow-clear :placeholder="$t('label.spla.reason')" style="width: 150px" :options="reasonOptions" @change="load" />
+        <a-select
+v-if="admin"
+v-model:value="f.domainid"
+allow-clear
+show-search
+option-filter-prop="label"
+:placeholder="$t('label.domain')"
+style="width: 220px"
+:options="domains"
+@change="load" />
+        <a-select
+v-model:value="f.reason"
+allow-clear
+:placeholder="$t('label.spla.reason')"
+style="width: 150px"
+:options="reasonOptions"
+@change="load" />
         <a-checkbox v-model:checked="f.includeended" @change="load">{{ $t('label.spla.include.ended') }}</a-checkbox>
         <a-button @click="load"><reload-outlined /></a-button>
         <span class="spacer" />
         <a-button v-if="canWrite" type="primary" @click="openForm"><plus-outlined /> {{ $t('label.spla.assignment.add') }}</a-button>
       </div>
       <a-alert v-if="error" type="error" show-icon :message="error" style="margin-bottom: 12px" />
-      <a-table size="small" row-key="id" :loading="loading" :columns="columns" :data-source="rows" :pagination="{ pageSize: 20, showSizeChanger: false }" :scroll="{ x: 'max-content' }">
+      <a-table
+size="small"
+row-key="id"
+:loading="loading"
+:columns="columns"
+:data-source="rows"
+:pagination="{ pageSize: 20, showSizeChanger: false }"
+:scroll="{ x: 'max-content' }">
         <template #bodyCell="{ column, record, text }">
           <template v-if="column.dataIndex === 'subject'">
             <span v-if="record.vmname">{{ record.vmname }}</span>
@@ -55,7 +77,13 @@ under the License.
       </a-table>
     </a-card>
 
-    <a-modal v-model:visible="formOpen" :title="$t('label.spla.assignment.add')" width="640px" :confirm-loading="saving" :ok-text="$t('label.save')" @ok="save">
+    <a-modal
+v-model:visible="formOpen"
+:title="$t('label.spla.assignment.add')"
+width="640px"
+:confirm-loading="saving"
+:ok-text="$t('label.save')"
+@ok="save">
       <a-alert v-if="formError" type="error" show-icon :message="formError" style="margin-bottom: 12px" />
       <a-form layout="vertical">
         <a-form-item :label="$t('label.spla.kind')">
@@ -70,7 +98,13 @@ under the License.
         </a-row>
         <a-form-item v-if="form.scope === 'domain'" :label="$t('label.domain')"><a-select v-model:value="form.domainid" show-search option-filter-prop="label" :options="domains" /></a-form-item>
         <a-form-item v-else :label="$t('label.vm')">
-          <a-select v-model:value="form.vmid" show-search :filter-option="false" :options="vms" :placeholder="$t('label.spla.vm.search')" @search="searchVms" />
+          <a-select
+v-model:value="form.vmid"
+show-search
+:filter-option="false"
+:options="vms"
+:placeholder="$t('label.spla.vm.search')"
+@search="searchVms" />
         </a-form-item>
         <a-row :gutter="12">
           <a-col :span="8" v-if="form.kind === 'exemption'"><a-form-item :label="$t('label.spla.reason')"><a-select v-model:value="form.reason" :options="exemptionReasons" /></a-form-item></a-col>

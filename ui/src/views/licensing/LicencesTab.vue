@@ -19,12 +19,24 @@ under the License.
   <div class="spla-tab">
     <a-alert v-if="error" type="info" show-icon :message="error" style="margin-bottom: 12px" />
     <h4>{{ $t('label.spla.assignments') }}</h4>
-    <a-table size="small" row-key="id" :pagination="false" :loading="loading" :columns="assignmentColumns" :data-source="assignments">
+    <a-table
+size="small"
+row-key="id"
+:pagination="false"
+:loading="loading"
+:columns="assignmentColumns"
+:data-source="assignments">
       <template #emptyText>{{ $t('label.spla.none') }}</template>
     </a-table>
     <template v-if="kind === 'domain'">
       <h4 style="margin-top: 16px">{{ $t('label.spla.usage') }}</h4>
-      <a-table size="small" row-key="rk" :pagination="false" :loading="loading" :columns="usageColumns" :data-source="usage">
+      <a-table
+size="small"
+row-key="rk"
+:pagination="false"
+:loading="loading"
+:columns="usageColumns"
+:data-source="usage">
         <template #emptyText>{{ $t('label.spla.none') }}</template>
       </a-table>
     </template>

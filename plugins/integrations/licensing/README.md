@@ -1,0 +1,40 @@
+# Licensing (SPLA) plugin: core lane
+
+`plugins/integrations/licensing` (artifact `cloud-plugin-integrations-licensing`, Spring module `licensing`, alert type 126 `ALERT.LICENSING`).
+Design: `Docs/Licensing/DESIGN.md` rev 3 (approved 2 Dec 2026) in the CloudStack Work project; as-built section 17 there. This README is the short map.
+
+## What core owns
+
+| Package | Content |
+|---|---|
+| `core` | `LicensingManagerImpl` (PluggableService, 11 commands), `SchemaInstaller`, `LicensingDb` (JDBC over `TransactionLegacy`), `HistoryService` (`spla_history`), `LicensingAlerts` (126, transition-only), `LicensingAlertEvaluator`, `LicensingAccess`, `LicensingConfig` |
+| `catalogue` | `Product` (one version of a licence product, counting rules as data), `ProductStore`, `CatalogueManager` (versioning, retire, seed import) |
+| `assign` | `Assignment`, `AssignmentManager` (declarations, exemptions, directory overrides, dated), `FrozenGuard` |
+| `engine` | `VmSampler` (hourly, hours not ticks), `Evaluation` (the four evaluators, pure), `DayEvaluator` (DB around it, gap fill), `PeriodQuantities` (the only month aggregation), `UsageManager`, `SamplerScheduler`, `VcpuLadder` |
+| `spi` | `OsClassProvider`, `HostCoreProvider`, `UserCountProvider`, `FrozenPeriods` and `LicensingProviders`, which supplies a neutral default for each interface that has no lane bean |
+
+## Lane interfaces (what a lane implements and registers as a Spring bean)
+
+- `OsClassProvider.classify(VmFact, day)`: the windows lane's OS-class ladder (core default: CloudStack guest OS only, `DefaultOsClassProvider.classifyGuestOs` is reusable for ladder step 3).
+- `HostCoreProvider.cores(hostId, day)`: physical cores and edition; empty = unknown (an exception row, never zero).
+- `UserCountProvider.count(domain, productKey, day)` and `domainsWithSource(productKey)`: the directory lane. Empty = no count.
+- `FrozenPeriods.frozenPeriodFor(day)` and `productVersionFrozen(key, version)`: the report lane (final reports) and the billing lane (applied snapshots). Core asks every registered bean.
+- `LicensingAlerts.raiseOnSet(key, members, subject, describe)`: a lane's alert subject (transition-only).
+- `UsageManager.periodResults(periodKey, Kind, domainIds, productKey)` and `dayClosed(day)`: what report and billing read. Never aggregate days anywhere else.
+
+## Schema
+
+`src/main/resources/org/apache/cloudstack/licensing/schema/spla-{core,windows,directory,report,billing}.sql`, idempotent, applied at start by `SchemaInstaller`, not wired into the upgrade path. Core fills `spla-core.sql` (`spla_product`, `spla_assignment`, `spla_vm_day`, `spla_vm_host_day`, `spla_unit_day`, `spla_domain_day`, `spla_day`, `spla_history`) and ships the lane files empty.
+
+## Seed
+
+`licensing-catalogue-seed.json`: catalogue v1 (11 products) and the four ROOT `internal` exemptions (Q8). Loaded by `importSplaCatalogue dryrun=true|false`; an existing key is skipped, never overwritten.
+
+## Tools
+
+`tools/db_check.sh` applies the schema twice to a disposable MariaDB 10.11 holding the real CloudStack table structures (dumped `--no-data` from the lab), runs the plugin's own sampler SQL as a smoke, and EXPLAINs every statement (`sql_audit.py`, plus `audit_extra.sql` for the StringBuilder-built ones).
+
+## Release notes for integration
+
+- Customer commands (`listSplaAssignments`, `listSplaUsage`) are annotated for Admin, Domain Admin and User and refuse in code unless `licensing.customer.view.enabled` is true for the domain. Dynamic roles may need explicit `role_permissions` ALLOW rules for Domain Admin and User; check in the lab (design step 9) before release.
+- `ALERT.LICENSING` (126) is not in `alert.allowed.repetitive.types` (design 10): CloudStack then stores only the first alert per type and zone while one is unarchived. Add it at release if every transition must be stored.

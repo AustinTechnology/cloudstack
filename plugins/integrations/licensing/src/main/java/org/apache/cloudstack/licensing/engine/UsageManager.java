@@ -135,11 +135,25 @@ public class UsageManager {
         return out;
     }
 
+    /** A product's period quantities per domain (key {@link PeriodQuantities#AUSTIN} for the Austin-level total) under the basis it applies to the period. */
+    public static final class ProductPeriod {
+        public final Product product;
+        public final String basis;
+        public final Map<Long, PeriodQuantities.Result> byDomain;
+
+        ProductPeriod(Product product, String basis, Map<Long, PeriodQuantities.Result> byDomain) {
+            this.product = product;
+            this.basis = basis;
+            this.byDomain = byDomain;
+        }
+    }
+
     /**
-     * Period totals per domain (and Austin-level when {@code domainIds} is null) with each product's own report or billing basis, through
-     * {@link PeriodQuantities}. A product without a billing basis is skipped for a bill.
+     * The one entry point for period quantities: the report lane, the billing lane (its {@code read()} and the parity script) and {@code listSplaUsage period=}
+     * all call it. Each product applies its own report or billing basis; the version in force at the period's end decides it, and a product without a billing
+     * basis is skipped for a bill. {@code domainIds} null reads every domain (and adds the Austin-level total). Read only: nothing here writes a snapshot.
      */
-    public List<UsageRow> period(String periodKey, PeriodQuantities.Kind kind, Set<Long> domainIds, String productKey) {
+    public List<ProductPeriod> periodResults(String periodKey, PeriodQuantities.Kind kind, Set<Long> domainIds, String productKey) {
         LocalDate[] range = periodDays(periodKey);
         List<LocalDate> days = PeriodQuantities.days(range[0], range[1]);
         LocalDate last = days.get(days.size() - 1);
@@ -149,12 +163,11 @@ public class UsageManager {
                 continue;
             }
             Product cur = byKey.get(p.key);
-            // the version in force at the period's end decides the basis; an earlier version only supplies the product when none is in force then
-            if (cur == null || p.inForceOn(last) || cur.version < p.version && !cur.inForceOn(last)) {
+            if (cur == null || p.inForceOn(last) || (cur.version < p.version && !cur.inForceOn(last))) {
                 byKey.put(p.key, p);
             }
         }
-        List<UsageRow> out = new ArrayList<>();
+        List<ProductPeriod> out = new ArrayList<>();
         for (Product p : byKey.values()) {
             if (productKey != null && !productKey.equals(p.key)) {
                 continue;
@@ -167,16 +180,32 @@ public class UsageManager {
             if (rows.isEmpty()) {
                 continue;
             }
-            for (Map.Entry<Long, PeriodQuantities.Result> e : PeriodQuantities.compute(rows, basis, kind, days).entrySet()) {
-                if (e.getKey() == PeriodQuantities.AUSTIN && domainIds != null) {
-                    continue;
-                }
+            Map<Long, PeriodQuantities.Result> res = PeriodQuantities.compute(rows, basis, kind, days);
+            if (domainIds != null) {
+                res.remove(PeriodQuantities.AUSTIN);
+            }
+            out.add(new ProductPeriod(p, basis, res));
+        }
+        return out;
+    }
+
+    /** True when the GMT day is closed and its final evaluation is in (what the report's and billing's "ready" rule asks of a period's last day). */
+    public boolean dayClosed(LocalDate day) {
+        Row r = LicensingDb.queryOne("SELECT closed FROM cloud.spla_day WHERE day = ?", day);
+        return r != null && r.bool("closed");
+    }
+
+    /** {@link #periodResults} as display rows. */
+    public List<UsageRow> period(String periodKey, PeriodQuantities.Kind kind, Set<Long> domainIds, String productKey) {
+        List<UsageRow> out = new ArrayList<>();
+        for (ProductPeriod pp : periodResults(periodKey, kind, domainIds, productKey)) {
+            for (Map.Entry<Long, PeriodQuantities.Result> e : pp.byDomain.entrySet()) {
                 UsageRow u = new UsageRow();
                 u.domainId = e.getKey() == PeriodQuantities.AUSTIN ? null : e.getKey();
-                u.productKey = p.key;
-                u.productName = p.name;
-                u.version = p.version;
-                u.basis = basis;
+                u.productKey = pp.product.key;
+                u.productName = pp.product.name;
+                u.version = pp.product.version;
+                u.basis = pp.basis;
                 u.period = periodKey;
                 u.quantity = e.getValue().quantity;
                 u.reportQty = kind == PeriodQuantities.Kind.REPORT ? e.getValue().quantity : null;

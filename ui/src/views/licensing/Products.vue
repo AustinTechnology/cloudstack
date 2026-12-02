@@ -25,7 +25,13 @@ under the License.
     </a-card>
     <a-card :bordered="false" style="margin-top: 12px">
       <div class="toolbar">
-        <a-select v-model:value="family" allow-clear :placeholder="$t('label.spla.family')" style="width: 160px" :options="familyOptions" @change="load" />
+        <a-select
+v-model:value="family"
+allow-clear
+:placeholder="$t('label.spla.family')"
+style="width: 160px"
+:options="familyOptions"
+@change="load" />
         <a-checkbox v-model:checked="includeEnded" @change="load">{{ $t('label.spla.include.ended') }}</a-checkbox>
         <span class="spacer" />
         <a-button @click="openImport"><cloud-download-outlined /> {{ $t('label.spla.import.seed') }}</a-button>
@@ -61,8 +67,13 @@ under the License.
       </a-table>
     </a-card>
 
-    <a-modal v-model:visible="formOpen" :title="editing ? $t('label.spla.product.edit') + ' ' + editing.productkey : $t('label.spla.product.new')" width="760px"
-      :confirm-loading="saving" :ok-text="$t('label.save')" @ok="save">
+    <a-modal
+v-model:visible="formOpen"
+:title="editing ? $t('label.spla.product.edit') + ' ' + editing.productkey : $t('label.spla.product.new')"
+width="760px"
+      :confirm-loading="saving"
+:ok-text="$t('label.save')"
+@ok="save">
       <a-alert v-if="editing" type="info" show-icon :message="$t('label.spla.version.rule')" style="margin-bottom: 12px" />
       <a-alert v-if="formError" type="error" show-icon :message="formError" style="margin-bottom: 12px" />
       <a-form layout="vertical">
@@ -109,7 +120,13 @@ under the License.
 
     <a-modal v-model:visible="importOpen" :title="$t('label.spla.import.seed')" width="760px" :footer="null">
       <a-alert type="info" show-icon :message="$t('label.spla.import.text')" style="margin-bottom: 12px" />
-      <a-table size="small" row-key="rk" :pagination="false" :columns="importColumns" :data-source="importRows" :loading="importing" />
+      <a-table
+size="small"
+row-key="rk"
+:pagination="false"
+:columns="importColumns"
+:data-source="importRows"
+:loading="importing" />
       <div style="margin-top: 12px; text-align: right">
         <a-button type="primary" :loading="importing" :disabled="!importRows.some(r => r.action === 'would create')" @click="applyImport">{{ $t('label.spla.import.apply') }}</a-button>
       </div>
@@ -122,9 +139,30 @@ import { callAPI, postAPI } from '@/api'
 import { listOf, errText } from './util'
 
 const EMPTY = () => ({
-  productkey: '', name: '', family: 'sql', unit: 'core', basis: 'vm_vcpu', assignscope: '', edition: undefined, minpervm: '', minperprocessor: '', minperhost: '', packsize: '',
-  osespersset: '', vmstatebasis: 'running', dayweighting: 'none', reportbasis: 'any_day', billingbasis: undefined, meterkey: '', meterdivisor: '1', implieskey: '',
-  reportable: true, billable: false, splapartnumber: '', spladescription: '', validfrom: ''
+  productkey: '',
+  name: '',
+  family: 'sql',
+  unit: 'core',
+  basis: 'vm_vcpu',
+  assignscope: '',
+  edition: undefined,
+  minpervm: '',
+  minperprocessor: '',
+  minperhost: '',
+  packsize: '',
+  osespersset: '',
+  vmstatebasis: 'running',
+  dayweighting: 'none',
+  reportbasis: 'any_day',
+  billingbasis: undefined,
+  meterkey: '',
+  meterdivisor: '1',
+  implieskey: '',
+  reportable: true,
+  billable: false,
+  splapartnumber: '',
+  spladescription: '',
+  validfrom: ''
 })
 
 export default {

@@ -37,7 +37,15 @@ under the License.
           <a-input v-model:value="month" type="month" style="width: 160px" />
           <a-select v-if="admin" v-model:value="basis" style="width: 120px" :options="[{ value: 'report' }, { value: 'bill' }]" />
         </template>
-        <a-select v-if="admin" v-model:value="domainid" allow-clear show-search option-filter-prop="label" :placeholder="$t('label.domain')" style="width: 220px" :options="domains" />
+        <a-select
+v-if="admin"
+v-model:value="domainid"
+allow-clear
+show-search
+option-filter-prop="label"
+:placeholder="$t('label.domain')"
+style="width: 220px"
+:options="domains" />
         <a-input v-model:value="productkey" allow-clear :placeholder="$t('label.spla.key')" style="width: 170px" />
         <a-button type="primary" :loading="loading" @click="load">{{ $t('label.spla.load') }}</a-button>
         <span class="spacer" />
@@ -45,7 +53,14 @@ under the License.
       </div>
       <a-alert v-if="error" type="error" show-icon :message="error" style="margin-bottom: 12px" />
       <a-alert v-if="note" type="success" show-icon :message="note" style="margin-bottom: 12px" />
-      <a-table size="small" row-key="rk" :loading="loading" :columns="columns" :data-source="rows" :pagination="{ pageSize: 25, showSizeChanger: false }" :scroll="{ x: 'max-content' }">
+      <a-table
+size="small"
+row-key="rk"
+:loading="loading"
+:columns="columns"
+:data-source="rows"
+:pagination="{ pageSize: 25, showSizeChanger: false }"
+:scroll="{ x: 'max-content' }">
         <template #bodyCell="{ column, record, text }">
           <template v-if="column.dataIndex === 'productkey'">
             <strong>{{ text }}</strong>
