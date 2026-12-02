@@ -137,13 +137,32 @@ public class ApplyRunner {
                     + " seen at preview: edited in Halo, not overwritten");
             return;
         }
+        if (l.str("source_key") != null) {
+            // a quantity-only external line: the source's live guard applies as for a priced line; only the quantity is written below
+            String why = liveRefusal(l.str("source_key"), mode);
+            if (why != null) {
+                setLine(lineRow, State.REJECTED, null, why);
+                return;
+            }
+        }
         String desc = null;
         if ("metered".equals(l.str("line_kind"))) {
             desc = cur.getItemName() + " " + period.monthLabel() + " (avg GB)";
         }
+        HaloWriteIntent intent = quantityIntent(ri, haloLine, run.str("uuid"), proposed, descriptionField, desc, cur, id -> readInvoice(id), userId);
+        HaloWriteResult r = writer.submit(intent);
+        State s = stateOf(r.getState());
+        setLine(lineRow, s, r.getOutboxId() == 0 ? null : r.getOutboxId(), r.getMessage());
+        if (s == State.APPLIED) {
+            HaloDb.update("UPDATE cloud.halo_billing_line SET last_written_qty = proposed_qty WHERE id = ?", lineRow);
+        }
+    }
+
+    /** The Halo write of a quantity line (also a quantity-only external line): only {@code qty_order}, never the price; the description only when given (metered). */
+    static HaloWriteIntent quantityIntent(long ri, long haloLine, String runUuid, BigDecimal proposed, String descriptionField, String desc, RiSnapshot.Line before,
+            java.util.function.LongFunction<JsonNode> readInvoice, Long userId) {
         String payload = BillingStore.linePayload(ri, haloLine, proposed, descriptionField, desc);
-        final RiSnapshot.Line before = cur;
-        HaloWriteIntent intent = new HaloWriteIntent(Feature.BILLING, "RI_LINE_QTY", "riline:" + haloLine + ":" + run.str("uuid"), "POST", "RecurringInvoice", payload, new Reconciler() {
+        return new HaloWriteIntent(Feature.BILLING, "RI_LINE_QTY", "riline:" + haloLine + ":" + runUuid, "POST", "RecurringInvoice", payload, new Reconciler() {
             @Override
             public Before before(HaloClient c) {
                 if (before.getQty().compareTo(proposed) == 0) {
@@ -154,7 +173,7 @@ public class ApplyRunner {
 
             @Override
             public After after(HaloClient c, JsonNode response) {
-                JsonNode n = readInvoice(ri);
+                JsonNode n = readInvoice.apply(ri);
                 RiSnapshot.Line now = n == null ? null : RiSnapshot.parse(n).line(haloLine);
                 if (now == null) {
                     return new After(false, "the line cannot be read back", null);
@@ -163,12 +182,6 @@ public class ApplyRunner {
                         + ", expected " + proposed.stripTrailingZeros().toPlainString(), null);
             }
         }, "RecurringInvoice", ri).byUser(userId);
-        HaloWriteResult r = writer.submit(intent);
-        State s = stateOf(r.getState());
-        setLine(lineRow, s, r.getOutboxId() == 0 ? null : r.getOutboxId(), r.getMessage());
-        if (s == State.APPLIED) {
-            HaloDb.update("UPDATE cloud.halo_billing_line SET last_written_qty = proposed_qty WHERE id = ?", lineRow);
-        }
     }
 
     /** A PRICED line: quantity, unit price and description are written together and all three are read back. */
@@ -307,7 +320,7 @@ public class ApplyRunner {
     /** After a live apply: for each client whose lines of a source all verified, tell the source which snapshot and domains were billed. */
     private void freezeExternal(long runId, String runUuid, Mode mode) {
         Map<String, ExternalGroup> groups = new LinkedHashMap<>();
-        for (Row r : HaloDb.query("SELECT id, halo_client_id, source_key, snapshot_key, domain_ids, state FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind = 'priced' AND source_key IS NOT NULL ORDER BY id", runId)) {
+        for (Row r : HaloDb.query("SELECT id, halo_client_id, source_key, snapshot_key, domain_ids, state FROM cloud.halo_billing_line WHERE run_id = ? AND line_kind IN ('quantity','priced') AND source_key IS NOT NULL ORDER BY id", runId)) {
             ExternalGroup g = groups.computeIfAbsent(r.lng("halo_client_id", 0) + "|" + r.str("source_key") + "|" + r.str("snapshot_key"),
                     k -> new ExternalGroup(r.lng("halo_client_id", 0), r.str("source_key"), r.str("snapshot_key")));
             g.lineRows.add(r.lng("id", 0));
