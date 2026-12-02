@@ -37,6 +37,7 @@ public final class Sql {
             + "pod_cidr, service_cidr, vpc_cidr, node_cidr, stun_port_start, stun_port_end, placement, health, acl_ok, created) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'enabled', 'unknown', 0, UTC_TIMESTAMP())";
     public static final String CLUSTER_UPDATE_TOKEN = "UPDATE " + C + "`uos_cluster` SET api_url = ?, ca_pem = ?, sa_token_enc = ? WHERE id = ?";
+    public static final String CLUSTER_UPDATE_CIDRS = "UPDATE " + C + "`uos_cluster` SET pod_cidr = ?, node_cidr = ? WHERE id = ?";
     public static final String CLUSTER_UPDATE_PLACEMENT = "UPDATE " + C + "`uos_cluster` SET placement = ? WHERE id = ?";
     public static final String CLUSTER_UPDATE_NAME = "UPDATE " + C + "`uos_cluster` SET name = ? WHERE id = ?";
     public static final String CLUSTER_UPDATE_RANGE = "UPDATE " + C + "`uos_cluster` SET stun_port_end = ? WHERE id = ?";
