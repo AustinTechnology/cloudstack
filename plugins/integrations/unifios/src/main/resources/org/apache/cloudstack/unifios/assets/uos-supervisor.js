@@ -213,6 +213,10 @@ async function connect () {
     log('event', ev.name, short(redact(ev.body)))
     // The console sends no systemState with isSetup:true after /api/setup; setupCompleted is the signal.
     if (ev.name === 'setupCompleted') { consoleState.isSetup = true; scheduleConsoleState() }
+    // The Network application announces its version in runnableStateChanged (systemState and /api/system carry no version).
+    if (ev.name === 'runnableStateChanged' && ev.body && ev.body.name === 'network' && ev.body.updates && typeof ev.body.updates.version === 'string' && ev.body.updates.version) {
+      consoleState.networkVersion = ev.body.updates.version; scheduleConsoleState()
+    }
     if (ev.name === 'systemState') {
       writeState('system-state.json', redact(ev.body))
       lastEventAt = Date.now()

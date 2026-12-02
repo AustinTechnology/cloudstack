@@ -201,10 +201,13 @@ public class SetupJobs extends ManagerBase {
         throw new IllegalStateException("The restore did not finish in time");
     }
 
-    /** A restore the console has already started (or finished): its state is set and is not idle, none, failed or error. [Lab: confirm the names] */
-    private static boolean inFlight(JsonObject p) {
+    /**
+     * A restore the console has already started (or finished): its state is set and is not idle, none, notStarted, failed or error. A console that is
+     * waiting for its restore answers {@code {restoreProgress:0, restoreState:"notStarted"}}; the running state is {@code inProgress}. [Lab: seen on cks-test-137]
+     */
+    static boolean inFlight(JsonObject p) {
         String state = p.has("restoreState") && !p.get("restoreState").isJsonNull() ? p.get("restoreState").getAsString() : "";
-        return !state.isEmpty() && !"idle".equals(state) && !"none".equals(state) && !"failed".equals(state) && !"error".equals(state);
+        return !state.isEmpty() && !"idle".equals(state) && !"none".equals(state) && !"notStarted".equals(state) && !"failed".equals(state) && !"error".equals(state);
     }
 
     private void awaitPodReady(KubeApi api, String ns, Instant deadline) {
