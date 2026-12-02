@@ -105,7 +105,8 @@ public class IntegrationWiringTest {
                 if (owners.size() > 1) {
                     problems.add(k + " has " + owners);
                 }
-                if (owners.isEmpty() && k != ResourceKind.CS_INSTANCE) {
+                // VLAN_LEASE is released by core's ResourceReaping through LabNetwork; CS_INSTANCE belongs to the KVM drivers (phase 1c).
+                if (owners.isEmpty() && k != ResourceKind.CS_INSTANCE && k != ResourceKind.VLAN_LEASE) {
                     problems.add(k + " has no reaper");
                 }
             }
