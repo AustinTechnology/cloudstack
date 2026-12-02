@@ -60,3 +60,9 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `joinFileServerDomain`, `leaveFileServerDomain`, `testFileServerDomain`; `schema/fileshare-identity.sql` (`fileshare_directory`: admin group and the last test); the
 `directory` section of the desired state through `DirectoryDesiredStateContributor`. Context `spring-sharedfs-provider-smb-identity-context.xml`. The two guest-agent
 actions the flavour SPI has no method for (`preflight`, `leave`), their files and output are specified in `DirectoryAgentCommands` and in `Docs/FileShares/DESIGN.md` 6.7.
+
+## Shares lane (package `...smb.shares`)
+
+`createFileShare`, `listFileShares`, `updateFileShare`, `deleteFileShare`; `schema/fileshare-shares.sql` (`fileshare_share`); the `shares` section of the
+desired state through `SharesDesiredStateContributor`. Context `spring-sharedfs-provider-smb-shares-context.xml`. The contract the samba agent implements
+(desired-state `shares` section with `items` and `remove`, per-share status entries, the `dfree` rule) is in `Docs/FileShares/DESIGN.md` 5.1.
