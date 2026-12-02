@@ -1,0 +1,171 @@
+{
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "NetworkPolicy",
+  "metadata": {
+    "name": "uos",
+    "namespace": "uos-alpha",
+    "labels": {
+      "app.kubernetes.io/name": "uos",
+      "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+      "uos.austincloud.com.au/owner": "cloudstack"
+    }
+  },
+  "spec": {
+    "podSelector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "uos"
+      }
+    },
+    "policyTypes": [
+      "Ingress",
+      "Egress"
+    ],
+    "ingress": [
+      {
+        "from": [
+          {
+            "namespaceSelector": {
+              "matchLabels": {
+                "kubernetes.io/metadata.name": "uos-system"
+              }
+            },
+            "podSelector": {
+              "matchLabels": {
+                "app": "uos-ingress"
+              }
+            }
+          }
+        ],
+        "ports": [
+          {
+            "protocol": "TCP",
+            "port": 443
+          },
+          {
+            "protocol": "TCP",
+            "port": 11443
+          },
+          {
+            "protocol": "TCP",
+            "port": 8080
+          },
+          {
+            "protocol": "TCP",
+            "port": 8880
+          },
+          {
+            "protocol": "TCP",
+            "port": 8881
+          },
+          {
+            "protocol": "TCP",
+            "port": 8882
+          },
+          {
+            "protocol": "TCP",
+            "port": 5671
+          },
+          {
+            "protocol": "TCP",
+            "port": 8444
+          },
+          {
+            "protocol": "TCP",
+            "port": 9543
+          },
+          {
+            "protocol": "TCP",
+            "port": 28082
+          }
+        ]
+      },
+      {
+        "from": [
+          {
+            "ipBlock": {
+              "cidr": "172.31.1.0/24"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "protocol": "TCP",
+            "port": 443
+          }
+        ]
+      },
+      {
+        "from": [
+          {
+            "ipBlock": {
+              "cidr": "0.0.0.0/0"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "protocol": "UDP",
+            "port": 3480
+          }
+        ]
+      }
+    ],
+    "egress": [
+      {
+        "to": [
+          {
+            "namespaceSelector": {
+              "matchLabels": {
+                "kubernetes.io/metadata.name": "kube-system"
+              }
+            },
+            "podSelector": {
+              "matchLabels": {
+                "k8s-app": "kube-dns"
+              }
+            }
+          }
+        ],
+        "ports": [
+          {
+            "protocol": "UDP",
+            "port": 53
+          },
+          {
+            "protocol": "TCP",
+            "port": 53
+          }
+        ]
+      },
+      {
+        "to": [
+          {
+            "ipBlock": {
+              "cidr": "172.31.1.0/24"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "protocol": "TCP",
+            "port": 6443
+          }
+        ]
+      },
+      {
+        "to": [
+          {
+            "ipBlock": {
+              "cidr": "0.0.0.0/0",
+              "except": [
+                "10.244.0.0/16",
+                "10.96.0.0/12",
+                "172.31.0.0/16"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

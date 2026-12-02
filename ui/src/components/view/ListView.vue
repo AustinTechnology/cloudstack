@@ -827,6 +827,12 @@
       <template v-if="column.key === 'payloadurl'">
         <copy-label :label="text" />
       </template>
+      <template v-if="$route.path.startsWith('/unifioscontroller') && ['informurl', 'weburl', 'unifiosoffering'].includes(column.key)">
+        <a v-if="column.key === 'weburl' && text && ['Running', 'Degraded', 'Updating'].includes(record.status)" :href="text" target="_blank" rel="noopener noreferrer">{{ text }}</a>
+        <copy-label v-else-if="column.key === 'informurl' && text" :label="text" />
+        <a-tooltip v-else-if="column.key === 'unifiosoffering'" :title="record.offeringid"><span>{{ record.offeringname }}</span></a-tooltip>
+        <span v-else>{{ text }}</span>
+      </template>
       <template v-if="column.key === 'usageid'">
         <copy-label :label="text" />
       </template>
