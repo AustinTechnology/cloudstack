@@ -58,6 +58,7 @@ import com.cloud.uservm.UserVm;
 import com.cloud.utils.Pair;
 import com.cloud.utils.exception.CloudRuntimeException;
 import com.cloud.vm.UserVmManager;
+import com.cloud.vm.UserVmVO;
 
 /**
  * Start, stop, expunge, redeploy and resize of the gateway VM are the stock ones, so this class extends the stock lifecycle and replaces only
@@ -264,7 +265,13 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
 
     void expungeGateway(long vmId) {
         try {
+            // destroyVm(expunge=true) only marks the VM Expunging; the stock storage VM lifecycle then expunges it itself, and so must we, or the
+            // gateway waits for the expunge scavenger (expunge.interval, a day by default) with its Proxmox VM still there (lab, 2 Dec 2026).
             userVmService.destroyVm(vmId, true);
+            UserVm vm = userVmService.getUserVm(vmId);
+            if (vm instanceof UserVmVO && !userVmManager.expunge((UserVmVO) vm)) {
+                logger.warn("Could not expunge the gateway VM {} after a failed deployment; the expunge scavenger will retry", vmId);
+            }
         } catch (Exception e) {
             logger.warn("Could not remove the gateway VM {} after a failed deployment: {}", vmId, e.getMessage());
         }
