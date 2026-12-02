@@ -296,6 +296,11 @@ categories = {}
 
 
 def choose_category(fn):
+    # Checked first: sendRecoveryLabReportToHalo also contains 'Halo', and the generic names (Capacity, History, Source) match other categories.
+    # Recovery Labs commands all contain 'RecoveryLab' (listRecoveryLabs, createRecoveryLabJob, ...). Without this, names such as
+    # listRecoveryLabHistory or listRecoveryLabCapacity fall into generic categories or fail the build.
+    if 'RecoveryLab' in fn:
+        return 'Recovery Labs'
     # HaloPSA commands also contain generic resource names (e.g. Provider).
     if 'Halo' in fn:
         return 'HaloPSA'
