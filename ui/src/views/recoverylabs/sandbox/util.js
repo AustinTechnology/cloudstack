@@ -29,11 +29,11 @@ const STATE_COLORS = { free: 'green', leased: 'blue', quarantined: 'red' }
 
 export const stateColor = (state) => STATE_COLORS[state] || 'default'
 
-// "1100-1107, 1110" -> { ids: [1100..1107, 1110], error: null }. The same grammar as the server's VlanRules.parse.
+// "1101-1108, 1110" -> { ids: [1100..1107, 1110], error: null }. The same grammar as the server's VlanRules.parse.
 export function parseVlanSpec (spec) {
   const text = (spec || '').trim()
   if (!text) {
-    return { ids: [], error: 'Give at least one VLAN id, for example 1100-1107' }
+    return { ids: [], error: 'Give at least one VLAN id, for example 1101-1108' }
   }
   const ids = new Set()
   for (const raw of text.split(/[,;\s]+/)) {
@@ -43,7 +43,7 @@ export function parseVlanSpec (spec) {
     }
     const m = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part)
     if (!m) {
-      return { ids: [], error: `'${part}' is not a VLAN id or a range such as 1100-1107` }
+      return { ids: [], error: `'${part}' is not a VLAN id or a range such as 1101-1108` }
     }
     const lo = parseInt(m[1], 10)
     const hi = m[2] === undefined ? lo : parseInt(m[2], 10)

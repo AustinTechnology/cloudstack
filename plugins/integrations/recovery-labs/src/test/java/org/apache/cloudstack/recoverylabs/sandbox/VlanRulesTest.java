@@ -78,7 +78,7 @@ public class VlanRulesTest {
 
     @Test
     public void aVlanInsideAnyGuestRangeIsRefused() {
-        List<String> r = VlanRules.refusals(Arrays.asList(1001, 1050, 1099, 1100), realistic());
+        List<String> r = VlanRules.refusals(Arrays.asList(1001, 1050, 1099, 1101), realistic());
         assertEquals(r.toString(), 3, r.size());
         assertTrue(r.get(0).contains("guest VLAN range 1001-1099 of physical network Guest"));
     }
@@ -100,8 +100,19 @@ public class VlanRulesTest {
     }
 
     @Test
-    public void theProposedPoolOf1100To1107PassesAgainstTheProposedZone() {
-        assertTrue(VlanRules.refusals(VlanRules.parse("1100-1107"), realistic()).isEmpty());
+    public void theProductionPoolOf1101To1108PassesAgainstTheProposedZone() {
+        assertTrue(VlanRules.refusals(VlanRules.parse("1101-1108"), realistic()).isEmpty());
+    }
+
+    @Test
+    public void vlan1100IsAlwaysRefusedEvenWhenNothingElseKnowsIt() {
+        // a customer's live VLAN: refused even with no CloudStack network, range or setting naming it
+        List<String> r = VlanRules.refusals(VlanRules.parse("1100-1102"), facts(Collections.emptyList(), Collections.emptyMap(), Collections.emptyMap()));
+        assertEquals(1, r.size());
+        assertTrue(r.get(0).contains("VLAN 1100 is never used for a lab"));
+        assertTrue(r.get(0).contains("customer's live network"));
+        assertTrue(VlanRules.NEVER_USE.containsKey(300));
+        assertTrue(VlanRules.NEVER_USE.containsKey(1100));
     }
 
     @Test

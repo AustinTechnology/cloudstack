@@ -37,7 +37,7 @@ public class AddRecoveryLabVlansCmd extends BaseCmd {
     private SandboxService service;
 
     @Parameter(name = "vlans", type = CommandType.STRING, required = true, length = 8192,
-            description = "VLAN ids and ranges, for example 1100-1107,1110")
+            description = "VLAN ids and ranges, for example 1101-1108,1110")
     private String vlans;
 
     @Override

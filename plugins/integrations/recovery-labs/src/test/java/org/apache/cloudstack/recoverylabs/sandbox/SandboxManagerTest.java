@@ -89,7 +89,7 @@ public class SandboxManagerTest {
 
     @Test
     public void addingAGoodRangeAddsEveryVlanFreeAndRecordsHistory() {
-        List<RecoveryLabVlanResponse> added = mgr.addVlans("1100-1102");
+        List<RecoveryLabVlanResponse> added = mgr.addVlans("1101-1103");
         assertEquals(3, added.size());
         assertEquals(3, store.listVlans("free", null).size());
         verify(history, org.mockito.Mockito.times(3)).record(anyString(), anyString(), anyString(), anyString(), any());
@@ -97,21 +97,22 @@ public class SandboxManagerTest {
 
     @Test
     public void oneBadVlanInTheRequestMeansNoneIsAddedAndEveryReasonIsGiven() {
-        refused(() -> mgr.addVlans("1100,1050,1500,120,300"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "No VLAN was added");
+        refused(() -> mgr.addVlans("1101,1050,1500,120,300,1100"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "No VLAN was added");
         assertTrue(store.listVlans(null, null).isEmpty());
         try {
-            mgr.addVlans("1100,1050,1500,120,300");
+            mgr.addVlans("1101,1050,1500,120,300,1100");
         } catch (ServerApiException e) {
             String d = e.getDescription();
-            assertTrue(d, d.contains("guest VLAN range 1001-1099") && d.contains("Customer tier") && d.contains("management") && d.contains("VLAN 300"));
-            assertTrue(d, !d.contains("VLAN 1100 "));
+            assertTrue(d, d.contains("guest VLAN range 1001-1099") && d.contains("Customer tier") && d.contains("management") && d.contains("VLAN 300")
+                    && d.contains("VLAN 1100 is never used for a lab"));
+            assertTrue(d, !d.contains("VLAN 1101 "));
         }
     }
 
     @Test
     public void aVlanAlreadyInThePoolIsRefused() {
-        mgr.addVlans("1100");
-        refused(() -> mgr.addVlans("1100-1101"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1100 is already in the pool");
+        mgr.addVlans("1101");
+        refused(() -> mgr.addVlans("1101-1102"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1101 is already in the pool");
         assertEquals(1, store.listVlans(null, null).size());
     }
 
@@ -122,20 +123,20 @@ public class SandboxManagerTest {
 
     @Test
     public void onlyFreeVlansCanBeRemovedAndTheRequestIsAllOrNothing() {
-        mgr.addVlans("1100-1102");
+        mgr.addVlans("1101-1103");
         store.lease(7, clock.instant());
-        refused(() -> mgr.removeVlans("1100-1101"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1100 is leased by a run");
+        refused(() -> mgr.removeVlans("1101-1102"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1101 is leased by a run");
         assertEquals("nothing was removed", 3, store.listVlans(null, null).size());
-        store.quarantine(7, 1100, "teardown incomplete", clock.instant());
-        refused(() -> mgr.removeVlans("1100"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "Orphans page");
-        refused(() -> mgr.removeVlans("1101,1200"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1200 is not in the pool");
-        mgr.removeVlans("1101-1102");
+        store.quarantine(7, 1101, "teardown incomplete", clock.instant());
+        refused(() -> mgr.removeVlans("1101"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "Orphans page");
+        refused(() -> mgr.removeVlans("1102,1200"), ApiErrorCode.UNSUPPORTED_ACTION_ERROR, "VLAN 1200 is not in the pool");
+        mgr.removeVlans("1102-1103");
         assertEquals(1, store.listVlans(null, null).size());
     }
 
     @Test
     public void listFiltersByStateAndRejectsAnUnknownState() {
-        mgr.addVlans("1100-1101");
+        mgr.addVlans("1101-1102");
         store.lease(7, clock.instant());
         assertEquals(1, mgr.listVlans(null, "leased").size());
         assertEquals(2, mgr.listVlans(null, null).size());
@@ -145,8 +146,8 @@ public class SandboxManagerTest {
     @Test
     public void aNonAdminCannotTouchThePool() {
         doThrow(new ServerApiException(ApiErrorCode.ACCOUNT_ERROR, "Only a Root Admin may do this")).when(access).requireRootAdmin();
-        refused(() -> mgr.addVlans("1100"), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
-        refused(() -> mgr.removeVlans("1100"), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
+        refused(() -> mgr.addVlans("1101"), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
+        refused(() -> mgr.removeVlans("1101"), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
         refused(() -> mgr.listVlans(null, null), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
         refused(() -> mgr.createScript(params("x", "true")), ApiErrorCode.ACCOUNT_ERROR, "Root Admin");
         assertTrue(store.listVlans(null, null).isEmpty());

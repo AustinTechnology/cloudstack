@@ -133,7 +133,7 @@ under the License.
           :label="$t('label.recoverylabs.sandbox.vlans')"
           :validate-status="addSpec && addCheck.error ? 'error' : ''"
           :help="addSpec && addCheck.error ? addCheck.error : $t('message.recoverylabs.sandbox.vlans.help')">
-          <a-input v-model:value="addSpec" placeholder="1100-1107" @pressEnter="addVlans" />
+          <a-input v-model:value="addSpec" placeholder="1101-1108" @pressEnter="addVlans" />
         </a-form-item>
         <span v-if="!addCheck.error">{{ $t('message.recoverylabs.sandbox.vlans.count', { count: addCheck.ids.length }) }}</span>
       </a-form>
