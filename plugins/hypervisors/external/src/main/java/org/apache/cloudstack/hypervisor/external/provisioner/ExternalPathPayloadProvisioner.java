@@ -27,7 +27,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -1831,7 +1830,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
      * without POSIX permissions.
      */
     protected void writePayloadFile(Path payloadFile, String json) throws IOException {
-        Set<OpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        Set<StandardOpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         FileAttribute<?>[] attributes = payloadFile.getFileSystem().supportedFileAttributeViews().contains("posix")
                 ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PAYLOAD_FILE_PERMISSIONS)} : new FileAttribute<?>[0];
         try (SeekableByteChannel channel = Files.newByteChannel(payloadFile, options, attributes)) {

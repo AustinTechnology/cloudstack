@@ -869,6 +869,7 @@ public class ExternalPathPayloadProvisionerTest {
         Map<String, Object> details = Map.of("key", "value");
         Path existingDir = Paths.get(tempDataDir.getAbsolutePath(), extensionName);
         Files.createDirectories(existingDir);
+        doNothing().when(provisioner).scheduleExtensionPayloadDirectoryCleanup(extensionName);
         Mockito.doThrow(IOException.class).when(provisioner).writePayloadFile(any(Path.class), anyString());
         provisioner.prepareExternalPayload(extensionName, details);
     }
