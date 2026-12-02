@@ -1,0 +1,13 @@
+{
+  "note": "Physical cores read from the hypervisors (Docs/Licensing/RECON.md 3 and OS-CLASSIFICATION.md 3). The edition is Austin's call (DESIGN Q1), so it is none until set. A rule matches a CloudStack cluster name or a host name, case-insensitive.",
+  "rules": [
+    {"cluster": "P2-Cluster01", "sockets": 2, "coresPerSocket": 8, "edition": "none", "source": "RECON 3: E5-2640/2630 v3"},
+    {"cluster": "P3-Cluster03", "sockets": 2, "coresPerSocket": 20, "edition": "none", "source": "RECON 3: 2 x Xeon Gold 6230"},
+    {"host": "athvh08", "sockets": 2, "coresPerSocket": 16, "edition": "none", "source": "Win32_Processor, ATCLU01"},
+    {"host": "athvh09", "sockets": 2, "coresPerSocket": 16, "edition": "none", "source": "Win32_Processor, ATCLU01"},
+    {"host": "athvh13", "sockets": 2, "coresPerSocket": 16, "edition": "none", "source": "Win32_Processor, ATCLU01"},
+    {"host": "athvh14", "sockets": 2, "coresPerSocket": 16, "edition": "none", "source": "Win32_Processor, ATCLU02"},
+    {"host": "athvh15", "sockets": 2, "coresPerSocket": 16, "edition": "none", "source": "Win32_Processor, ATCLU02"},
+    {"host": "athvh16", "sockets": 2, "coresPerSocket": 12, "edition": "none", "source": "Win32_Processor, ATCLU02"}
+  ]
+}

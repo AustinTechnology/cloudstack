@@ -2114,6 +2114,10 @@ export default {
         } else {
           query.clustertype = filter === 'cloud.managed' ? 'CloudManaged' : 'ExternalManaged'
         }
+      } else if (this.$route.name === 'unifioscontroller') {
+        if (filter === 'deleted') {
+          query.state = 'retained'
+        }
       } else if (['computeoffering', 'systemoffering', 'diskoffering'].includes(this.$route.name)) {
         query.state = filter
       } else if (['extension'].includes(this.$route.name)) {

@@ -1,0 +1,388 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "StatefulSet",
+  "metadata": {
+    "name": "uos",
+    "namespace": "uos-alpha",
+    "labels": {
+      "app.kubernetes.io/name": "uos",
+      "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+      "uos.austincloud.com.au/owner": "cloudstack",
+      "uos.austincloud.com.au/managed": "true"
+    },
+    "annotations": {
+      "uos.austincloud.com.au/version": "5.1.42"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "serviceName": "uos",
+    "podManagementPolicy": "OrderedReady",
+    "persistentVolumeClaimRetentionPolicy": {
+      "whenDeleted": "Retain",
+      "whenScaled": "Retain"
+    },
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "uos"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "uos",
+          "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+          "uos.austincloud.com.au/owner": "cloudstack"
+        },
+        "annotations": {
+          "uos.austincloud.com.au/spec-hash": "5c397e64f77101707381d5e41e4f445b1e388f5e6cf7d2f14e067652cf7b01f5",
+          "uos.austincloud.com.au/supervisor-hash": "8fa8b6abc13b69ff2c9307f7a66ba8648f5804839d433cad3107e4eed189c8f1"
+        }
+      },
+      "spec": {
+        "serviceAccountName": "uos",
+        "hostname": "uos",
+        "enableServiceLinks": false,
+        "terminationGracePeriodSeconds": 120,
+        "initContainers": [
+          {
+            "name": "seed",
+            "image": "localhost:30500/uosserver:5.1.42",
+            "imagePullPolicy": "IfNotPresent",
+            "command": [
+              "bash",
+              "-c"
+            ],
+            "args": [
+              "for d in persistent var/log data srv etc/rabbitmq/ssl var/lib/mongodb var/lib/unifi; do\n  if [ -z \"$(ls -A /seed/$d 2>/dev/null)\" ]; then mkdir -p /$d; cp -a /$d/. /seed/$d/; echo \"seeded /$d\"; fi\ndone\nf=/seed/var/lib/unifi/system.properties\ntouch \"$f\"\nif grep -q '^unifi.stun.port=' \"$f\"; then\n  grep -q \"^unifi.stun.port=${STUN_PORT}\\$\" \"$f\" || sed -i \"s/^unifi.stun.port=.*/unifi.stun.port=${STUN_PORT}/\" \"$f\"\nelse\n  echo \"unifi.stun.port=${STUN_PORT}\" >> \"$f\"\nfi\n"
+            ],
+            "env": [
+              {
+                "name": "STUN_PORT",
+                "value": "3480"
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "state",
+                "mountPath": "/seed/persistent",
+                "subPath": "persistent"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/var/log",
+                "subPath": "varlog"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/data",
+                "subPath": "data"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/srv",
+                "subPath": "srv"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/etc/rabbitmq/ssl",
+                "subPath": "rabbitssl"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/var/lib/mongodb",
+                "subPath": "mongodb"
+              },
+              {
+                "name": "state",
+                "mountPath": "/seed/var/lib/unifi",
+                "subPath": "unifi"
+              }
+            ]
+          }
+        ],
+        "containers": [
+          {
+            "name": "uos",
+            "image": "localhost:30500/uosserver:5.1.42",
+            "imagePullPolicy": "IfNotPresent",
+            "tty": true,
+            "stdin": true,
+            "command": [
+              "bash",
+              "-c",
+              "mount -o remount,rw /sys/fs/cgroup && exec /root/uos-entrypoint.sh"
+            ],
+            "env": [
+              {
+                "name": "UOS_UUID",
+                "value": "33466c07-4b75-5795-b623-73cca67eb776"
+              },
+              {
+                "name": "APP_VERSION",
+                "value": "5.1.42"
+              },
+              {
+                "name": "APP_MODEL",
+                "value": "UOSSERVER"
+              },
+              {
+                "name": "PRODUCT_NAME",
+                "value": "UniFi OS Server"
+              },
+              {
+                "name": "FIRMWARE_PLATFORM",
+                "value": "linux-x64"
+              },
+              {
+                "name": "container",
+                "value": "containerd"
+              }
+            ],
+            "securityContext": {
+              "capabilities": {
+                "add": [
+                  "SYS_ADMIN",
+                  "NET_ADMIN",
+                  "NET_RAW"
+                ]
+              },
+              "seccompProfile": {
+                "type": "Unconfined"
+              },
+              "appArmorProfile": {
+                "type": "Unconfined"
+              }
+            },
+            "lifecycle": {
+              "preStop": {
+                "exec": {
+                  "command": [
+                    "sh",
+                    "-c",
+                    "kill -s RTMIN+3 1; sleep 100"
+                  ]
+                }
+              }
+            },
+            "resources": {
+              "requests": {
+                "memory": "1200Mi",
+                "cpu": "250m"
+              },
+              "limits": {
+                "memory": "2048Mi",
+                "cpu": "2000m"
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "run",
+                "mountPath": "/run"
+              },
+              {
+                "name": "runlock",
+                "mountPath": "/run/lock"
+              },
+              {
+                "name": "tmp",
+                "mountPath": "/tmp"
+              },
+              {
+                "name": "state",
+                "mountPath": "/persistent",
+                "subPath": "persistent"
+              },
+              {
+                "name": "state",
+                "mountPath": "/var/log",
+                "subPath": "varlog"
+              },
+              {
+                "name": "state",
+                "mountPath": "/data",
+                "subPath": "data"
+              },
+              {
+                "name": "state",
+                "mountPath": "/srv",
+                "subPath": "srv"
+              },
+              {
+                "name": "state",
+                "mountPath": "/etc/rabbitmq/ssl",
+                "subPath": "rabbitssl"
+              },
+              {
+                "name": "state",
+                "mountPath": "/var/lib/mongodb",
+                "subPath": "mongodb"
+              },
+              {
+                "name": "state",
+                "mountPath": "/var/lib/unifi",
+                "subPath": "unifi"
+              }
+            ]
+          },
+          {
+            "name": "supervisor",
+            "image": "localhost:30500/uosserver:5.1.42",
+            "imagePullPolicy": "IfNotPresent",
+            "command": [
+              "/usr/bin/node24",
+              "/sidecar/uos-supervisor.js"
+            ],
+            "env": [
+              {
+                "name": "NODE_PATH",
+                "value": "/usr/share/unifi-core/app/node_modules"
+              },
+              {
+                "name": "PUBLIC_WEB_PORT",
+                "value": "11443"
+              },
+              {
+                "name": "STS_NAME",
+                "value": "uos"
+              },
+              {
+                "name": "UOS_RAM_MB",
+                "valueFrom": {
+                  "resourceFieldRef": {
+                    "containerName": "uos",
+                    "resource": "limits.memory",
+                    "divisor": "1Mi"
+                  }
+                }
+              },
+              {
+                "name": "UOS_CPUS",
+                "valueFrom": {
+                  "resourceFieldRef": {
+                    "containerName": "uos",
+                    "resource": "limits.cpu",
+                    "divisor": "1"
+                  }
+                }
+              }
+            ],
+            "resources": {
+              "requests": {
+                "memory": "32Mi",
+                "cpu": "10m"
+              },
+              "limits": {
+                "memory": "128Mi"
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "state",
+                "mountPath": "/data",
+                "subPath": "data"
+              },
+              {
+                "name": "sidecar",
+                "mountPath": "/sidecar"
+              },
+              {
+                "name": "sa-token",
+                "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "volumes": [
+          {
+            "name": "run",
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "256Mi"
+            }
+          },
+          {
+            "name": "runlock",
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "16Mi"
+            }
+          },
+          {
+            "name": "tmp",
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "256Mi"
+            }
+          },
+          {
+            "name": "sidecar",
+            "configMap": {
+              "name": "uos-supervisor"
+            }
+          },
+          {
+            "name": "sa-token",
+            "projected": {
+              "sources": [
+                {
+                  "serviceAccountToken": {
+                    "path": "token",
+                    "expirationSeconds": 3600
+                  }
+                },
+                {
+                  "configMap": {
+                    "name": "kube-root-ca.crt",
+                    "items": [
+                      {
+                        "key": "ca.crt",
+                        "path": "ca.crt"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "downwardAPI": {
+                    "items": [
+                      {
+                        "path": "namespace",
+                        "fieldRef": {
+                          "fieldPath": "metadata.namespace"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "volumeClaimTemplates": [
+      {
+        "metadata": {
+          "name": "state",
+          "labels": {
+            "app.kubernetes.io/name": "uos",
+            "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+            "uos.austincloud.com.au/owner": "cloudstack"
+          }
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "storageClassName": "ceph-ssd",
+          "resources": {
+            "requests": {
+              "storage": "20Gi"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

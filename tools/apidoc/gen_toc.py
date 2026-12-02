@@ -296,15 +296,26 @@ categories = {}
 
 
 def choose_category(fn):
+    # Checked first: sendRecoveryLabReportToHalo also contains 'Halo', and the generic names (Capacity, History, Source) match other categories.
+    # Recovery Labs commands all contain 'RecoveryLab' (listRecoveryLabs, createRecoveryLabJob, ...). Without this, names such as
+    # listRecoveryLabHistory or listRecoveryLabCapacity fall into generic categories or fail the build.
+    if 'RecoveryLab' in fn:
+        return 'Recovery Labs'
     # HaloPSA commands also contain generic resource names (e.g. Provider).
     if 'Halo' in fn:
         return 'HaloPSA'
+    # Licensing (SPLA) plugin commands all contain 'Spla' (case-sensitive: no 4.23 command has 'Spla' elsewhere).
+    if 'Spla' in fn:
+        return 'Licensing (SPLA)'
     # Voice plugin commands (all contain 'Voice'); without this, e.g. createVoiceAtaConfig has no category.
     if 'Voice' in fn:
         return 'Voice'
     # Managed File Shares commands (createFileServer, listFileShares, ...); the stock ...SharedFileSystem... commands keep their own category.
     if 'FileServer' in fn or 'FileShare' in fn:
         return 'File Shares'
+    # UniFi OS controller commands (all contain 'UniFiOS'); the generic words (Cluster, Offering, Controller) would match other categories.
+    if 'UniFiOS' in fn:
+        return 'UniFi OS'
     # listCephCapacity would otherwise match the generic 'Capacity' category.
     if 'CephCapacity' in fn:
         return 'Ceph Capacity'

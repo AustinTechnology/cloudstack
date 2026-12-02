@@ -1,0 +1,25 @@
+{
+  "apiVersion": "rbac.authorization.k8s.io/v1",
+  "kind": "RoleBinding",
+  "metadata": {
+    "name": "uos-self",
+    "namespace": "uos-alpha",
+    "labels": {
+      "app.kubernetes.io/name": "uos",
+      "uos.austincloud.com.au/controller": "11111111-2222-3333-4444-555555555555",
+      "uos.austincloud.com.au/owner": "cloudstack"
+    }
+  },
+  "roleRef": {
+    "apiGroup": "rbac.authorization.k8s.io",
+    "kind": "Role",
+    "name": "uos-self"
+  },
+  "subjects": [
+    {
+      "kind": "ServiceAccount",
+      "name": "uos",
+      "namespace": "uos-alpha"
+    }
+  ]
+}

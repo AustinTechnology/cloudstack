@@ -184,6 +184,8 @@ export default {
         case 'inprogress':
         case 'validating':
         case 'compressing':
+        case 'creating':
+        case 'updating':
           status = 'processing'
           break
         case 'allocated':
@@ -203,6 +205,7 @@ export default {
         case 'backup':
         case 'partiallyallocated':
         case 'uncompressed':
+        case 'setup required':
           status = 'warning'
           break
       }
