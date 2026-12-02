@@ -6,6 +6,8 @@ kind: Deployment
 metadata: {name: uos-ingress, namespace: uos-system}
 spec:
   replicas: 2
+  # Required anti-affinity plus a surge pod deadlocks a rollout on a two-worker cluster: replace one pod at a time.
+  strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}
   selector: {matchLabels: {app: uos-ingress}}
   template:
     metadata:
