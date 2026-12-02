@@ -29,6 +29,7 @@ import storage from '@/config/section/storage'
 import network from '@/config/section/network'
 import image from '@/config/section/image'
 import voice from '@/config/section/voice'
+import recoverylabs from '@/config/section/recoverylabs'
 import kms from '@/config/section/kms'
 import user from '@/config/section/user'
 import keyPair from '@/config/section/keypair'
@@ -218,6 +219,7 @@ export function asyncRouterMap () {
       generateRouterMap(network),
       generateRouterMap(image),
       generateRouterMap(voice),
+      generateRouterMap(recoverylabs),
       generateRouterMap(kms),
       generateRouterMap(user),
       generateRouterMap(keyPair),
