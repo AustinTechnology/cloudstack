@@ -67,7 +67,8 @@ public class SnapshotsWiringTest {
         AnnotationConfigUtils.registerAnnotationConfigProcessors(ctx);
         for (Class<?> c : List.of(AccountManager.class, DomainDao.class, DataCenterDao.class, NetworkDao.class, ServiceOfferingDao.class, DiskOfferingDao.class,
                 VMTemplateDao.class, VolumeDao.class, SharedFSDao.class, AlertManager.class, ResourceManager.class, VirtualMachineManager.class, VolumeApiService.class,
-                UserVmManager.class, UserVmDao.class, NicDao.class, LaunchPermissionDao.class, SharedFSService.class)) {
+                UserVmManager.class, UserVmDao.class, NicDao.class, LaunchPermissionDao.class, SharedFSService.class,
+                org.apache.cloudstack.framework.extensions.manager.ExtensionsManager.class)) {
             ctx.getBeanFactory().registerSingleton(c.getSimpleName(), mock(c));
         }
         XmlBeanDefinitionReader reader = new XmlBeanDefinitionReader(ctx);

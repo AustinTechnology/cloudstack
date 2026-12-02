@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 
 import java.util.List;
 
+import org.apache.cloudstack.framework.extensions.manager.ExtensionsManager;
 import org.apache.cloudstack.storage.sharedfs.SharedFSProvider;
 import org.apache.cloudstack.storage.sharedfs.SharedFSService;
 import org.apache.cloudstack.storage.sharedfs.dao.SharedFSDao;
@@ -60,7 +61,8 @@ public class SpringWiringTest {
         AnnotationConfigUtils.registerAnnotationConfigProcessors(ctx);
         for (Class<?> c : List.of(AccountManager.class, DomainDao.class, DataCenterDao.class, NetworkDao.class, ServiceOfferingDao.class, DiskOfferingDao.class,
                 VMTemplateDao.class, VolumeDao.class, SharedFSDao.class, AlertManager.class, ResourceManager.class, VirtualMachineManager.class, VolumeApiService.class,
-                UserVmManager.class, UserVmDao.class, NicDao.class, LaunchPermissionDao.class, SharedFSService.class)) {
+                UserVmManager.class, UserVmDao.class, NicDao.class, LaunchPermissionDao.class, SharedFSService.class,
+                ExtensionsManager.class)) {
             ctx.getBeanFactory().registerSingleton(c.getSimpleName(), mock(c));
         }
         new XmlBeanDefinitionReader(ctx).loadBeanDefinitions(new ClassPathResource("META-INF/cloudstack/sharedfs-provider-smb/spring-sharedfs-provider-smb-context.xml"));
@@ -71,7 +73,7 @@ public class SpringWiringTest {
             assertTrue(provider instanceof SharedFSProvider);
             FileServerServiceImpl service = ctx.getBean(FileServerServiceImpl.class);
             assertEquals(5, service.getCommands().size());
-            assertEquals(6, service.getConfigKeys().length);
+            assertEquals(8, service.getConfigKeys().length);
             assertNotNull(ctx.getBean(FileSharesAlerts.class));
             assertEquals(127, FileSharesAlerts.ALERT_TYPE.getType());
             assertEquals("ALERT.FILE.SHARES", FileSharesAlerts.ALERT_TYPE.getName());

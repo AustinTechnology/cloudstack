@@ -323,11 +323,11 @@ public class SnapshotEngine {
     public Restored restore(FileServer s, long vmId, SnapshotStore.ShareRef share, FileSnapshot snap, String relativePath, ZoneId zone, Long userId, Instant now) {
         String dest = restoreFolder(now, zone);
         SnapshotCommands cmds = commands(s);
-        int timeout = FileSharesConfig.JobTimeout.value();
+        int timeout = FileSharesConfig.RestoreTimeout.value();
         String what = share.name + (relativePath == null ? "" : "/" + relativePath);
         String result;
         try {
-            result = agent.run(s.id, "snapshot-restore", json("share", share.name, "token", snap.token, "path", relativePath, "dest", dest), userId, null, job -> {
+            result = agent.run(s.id, FileSharesConfig.RESTORE_JOB_KIND, json("share", share.name, "token", snap.token, "path", relativePath, "dest", dest), userId, null, job -> {
                 agent.waitForGuestAgent(vmId);
                 return agent.execute(vmId, cmds.restore(share.name, snap.token, relativePath, dest, timeout));
             });

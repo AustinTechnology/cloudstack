@@ -218,6 +218,26 @@ def merge_sddl(current, wanted_aces):
     return head + "".join(aces)
 
 
+def inherited_sddl(parent):
+    """SDDL Windows gives a new folder under parent: its inheritable ACEs, marked inherited (ID), IO dropped for folder ACEs."""
+    head, aces = sddl_aces(parent)
+    out = []
+    for a in aces:
+        f = a.strip("()").split(";")
+        t = re.findall("..", f[1].upper())
+        if "CI" in t and "NP" in t:
+            fl = "ID"
+        elif "CI" in t:  # CREATOR OWNER/GROUP stay inherit-only
+            fl = "".join(x for x in t if x not in ("IO", "ID")) + ("IOID" if f[5] in ("CO", "CG") else "ID")
+        elif "OI" in t and "NP" not in t:
+            fl = "OIIOID"
+        else:
+            continue
+        out.append("(%s)" % ";".join([f[0], fl] + f[2:]))
+    i = head.find("D:")
+    return (head[:i] if i > 0 else "O:BAG:DU") + "D:AI" + "".join(out)
+
+
 def acl_aces(acl, admin_sid=None, base=True):
     """ACEs for a share root from {'fullcontrol':[sid],'change':[sid],'read':[sid]} (already resolved to SIDs); one ACE per trustee and mask."""
     aces = ["(A;OICI;FA;;;BA)", "(A;OICI;FA;;;SY)", "(A;OICIIO;FA;;;CO)"] if base else []
@@ -924,12 +944,20 @@ def cmd_snapshot(args):
         target = "%s/%s/%s" % (SHARES, share, dest)
         if os.path.exists(target):
             raise AgentError("%s already exists in the share" % dest)
+        rc, cur, _ = run(["samba-tool", "ntacl", "get", "%s/%s" % (SHARES, share), "--as-sddl"], 60)
+        if rc != 0 or not cur.strip():
+            raise AgentError("Cannot read the permissions of %s" % share)
         os.makedirs(target)
+        try:  # the Restored folder inherits the share root's permissions, as if made in Explorer
+            must(["samba-tool", "ntacl", "set", inherited_sddl(cur.strip()), target], 60, "setting the folder permissions")
+        except AgentError:
+            os.rmdir(target)
+            raise
         if rel:  # one folder or file: it keeps its name inside the Restored folder
-            must(["cp", "-a", "--reflink=auto", "--", src, target + "/"], 3600, "copying the path")
+            must(["cp", "-a", "--reflink=auto", "--", src, target + "/"], 86400, "copying the path")
         else:  # the whole share
             for entry in os.listdir(src):
-                must(["cp", "-a", "--reflink=auto", "--", os.path.join(src, entry), target + "/"], 3600, "copying %s" % entry)
+                must(["cp", "-a", "--reflink=auto", "--", os.path.join(src, entry), target + "/"], 86400, "copying %s" % entry)
         files = size = 0
         for r, _, fs in os.walk(target):
             for f in fs:

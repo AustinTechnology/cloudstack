@@ -19,7 +19,7 @@ packages and Spring contexts next to it and touch no core file except the append
 | Credential handling | `JobStore.start(..., secret)`, `FileServerAgent.executeWithSecretFile`, `Redact` | A transient secret is encrypted into `fileshare_job.secret_enc`, never into `request_json` or `async_job`, never listed, written into the guest as a 0600 tmpfs file and deleted after the command, wiped when the job ends and at the latest after 1 h. The parameter must be named `password` (already masked by `ApiServlet` and `StringUtils.cleanString`). |
 | History | `HistoryStore` | `fileshare_event`, listed by `listFileServerHistory`; recording never fails the operation. |
 | Alert 127 | `FileSharesAlerts` | `ALERT.FILE.SHARES`; `raiseOnTransition` never alerts on the first evaluation of a key. |
-| ConfigKeys | `FileSharesConfig` | `fileshares.enabled` (Domain, default false), `fileshares.samba.template`, `fileshares.windows.template`, `fileshares.service.offerings`, `fileshares.disk.offerings` (Zone, empty = nothing allowed), `fileshares.job.timeout`. |
+| ConfigKeys | `FileSharesConfig` | `fileshares.enabled` (Domain, default false), `fileshares.samba.template`, `fileshares.windows.template`, `fileshares.service.offerings`, `fileshares.disk.offerings` (Zone, empty = nothing allowed), `fileshares.job.timeout`, `fileshares.restore.timeout` (restore jobs, default 14400 s), `fileshares.gateway.pool` (Zone, default `fileservers`: Proxmox pool every gateway is put into at create, the only place the extension token holds the guest-agent privileges). |
 | apidoc | `tools/apidoc/gen_toc.py` | Every command with `FileServer` or `FileShare` in its name is category "File Shares". |
 
 ## Extension points for the lanes
@@ -102,3 +102,10 @@ Package `...smb.health`, context `spring-sharedfs-provider-smb-health-context.xm
 Debian + Samba (`template/samba/`, recipe in its README). Agent command line and file paths for other lanes: `SambaAgent`. Fidelity spike results:
 `Docs/FileShares/S1-RESULTS.md`; as-built notes: DESIGN §3.4.1. The agent's pure parts have python unit tests
 (`src/test/python`, run by `SambaWiringTest` where python3 is installed): `python3 -B -m unittest discover -s src/test/python`.
+
+## Release fixes (2 Dec 2026, Damian's approval conditions)
+- External action payload files are created 0600 in the create call itself (`ExternalPathPayloadProvisioner.writePayloadFile`), so a guest-agent secret is never readable by another local user, not even briefly.
+- A restore's `Restored-<ts>` folder gets the share root's inheritable permissions (as if made in Explorer) before anything is copied into it; copied files keep their own ACLs.
+- Restore jobs have their own timeout, `fileshares.restore.timeout` (default 4 h); everything else keeps `fileshares.job.timeout`.
+- The File Servers menu is hidden from customers of a domain with `fileshares.enabled=false`: `FileSharesMenuApiChecker` (module `sharedfs-provider-smb-api`, parent `api`) leaves `listFileServers` out of their `listApis`. It never refuses a call; root admins are not affected.
+- Gateways are put into the zone's `fileshares.gateway.pool` (extension `setpool`) right after deployment. The extension token's guest-agent role (`VM.GuestAgent.FileWrite`, `VM.GuestAgent.Unrestricted`) is granted only on that pool, and the extension's `guestfilewrite`/`guestexec` refuse guests outside it. A Veeam pool-based backup offering moves a VM to the customer's pool, which would take a gateway out of `fileservers`: do not assign one to a gateway until that is resolved.

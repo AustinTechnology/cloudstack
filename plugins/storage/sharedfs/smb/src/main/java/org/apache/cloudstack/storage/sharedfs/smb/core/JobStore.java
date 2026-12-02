@@ -39,6 +39,11 @@ public class JobStore {
     public static final String TIMED_OUT = "TimedOut";
     /** Longest a transient secret may stay in the database. */
     public static final long SECRET_TTL_SECONDS = 3600;
+    static final String Q_WIPE_SECRETS = "UPDATE cloud.fileshare_job SET secret_enc = NULL WHERE secret_enc IS NOT NULL AND (expires < ? OR state <> 'Running')";
+    static final String Q_TIME_OUT_OTHER_KINDS = "UPDATE cloud.fileshare_job SET state = 'TimedOut', secret_enc = NULL, finished = ?, "
+            + "result_json = 'The job did not finish in time' WHERE state = 'Running' AND kind <> ? AND created < ?";
+    static final String Q_TIME_OUT_KIND = "UPDATE cloud.fileshare_job SET state = 'TimedOut', secret_enc = NULL, finished = ?, "
+            + "result_json = 'The job did not finish in time' WHERE state = 'Running' AND kind = ? AND created < ?";
 
     /** A row of {@code fileshare_job}, without the secret. */
     public static class Job {
@@ -131,10 +136,15 @@ public class JobStore {
      * {@code timeoutSeconds} (plus a minute) as TimedOut, which also wipes its secret. Returns the number of rows changed.
      */
     public int sweep(int timeoutSeconds) {
+        return sweep(timeoutSeconds, FileSharesConfig.RESTORE_JOB_KIND, timeoutSeconds);
+    }
+
+    /** As {@link #sweep(int)}, but jobs of {@code longKind} (restores) get {@code longTimeoutSeconds} instead. */
+    public int sweep(int timeoutSeconds, String longKind, int longTimeoutSeconds) {
         Instant now = Instant.now();
-        int wiped = FileSharesDb.update("UPDATE cloud.fileshare_job SET secret_enc = NULL WHERE secret_enc IS NOT NULL AND (expires < ? OR state <> 'Running')", now);
-        int timedOut = FileSharesDb.update("UPDATE cloud.fileshare_job SET state = 'TimedOut', secret_enc = NULL, finished = ?, result_json = 'The job did not finish in time' "
-                + "WHERE state = 'Running' AND created < ?", now, now.minusSeconds((long) timeoutSeconds + 60));
+        int wiped = FileSharesDb.update(Q_WIPE_SECRETS, now);
+        int timedOut = FileSharesDb.update(Q_TIME_OUT_OTHER_KINDS, now, longKind, now.minusSeconds((long) timeoutSeconds + 60));
+        timedOut += FileSharesDb.update(Q_TIME_OUT_KIND, now, longKind, now.minusSeconds((long) longTimeoutSeconds + 60));
         return wiped + timedOut;
     }
 }

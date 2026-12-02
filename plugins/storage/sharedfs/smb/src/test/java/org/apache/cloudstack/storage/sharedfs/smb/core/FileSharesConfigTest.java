@@ -53,7 +53,15 @@ public class FileSharesConfigTest {
             assertTrue(k.key(), k.key().startsWith("fileshares."));
             assertTrue("duplicate " + k.key(), names.add(k.key()));
         }
-        assertEquals(6, names.size());
+        assertEquals(8, names.size());
+    }
+
+    @Test
+    public void restoresHaveTheirOwnLongerTimeout() {
+        assertEquals("fileshares.restore.timeout", FileSharesConfig.RestoreTimeout.key());
+        assertEquals(14400, FileSharesConfig.timeoutFor(FileSharesConfig.RESTORE_JOB_KIND));
+        assertEquals(600, FileSharesConfig.timeoutFor("apply"));
+        assertEquals(600, FileSharesConfig.timeoutFor("snapshot-create"));
     }
 
     @Test

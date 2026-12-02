@@ -123,7 +123,7 @@ public class FileServerServiceImpl extends ManagerBase implements FileServerServ
             @Override
             protected void runInContext() {
                 try {
-                    jobs.sweep(FileSharesConfig.JobTimeout.value());
+                    jobs.sweep(FileSharesConfig.JobTimeout.value(), FileSharesConfig.RESTORE_JOB_KIND, FileSharesConfig.RestoreTimeout.value());
                 } catch (RuntimeException e) {
                     logger.warn("File Shares job sweep failed: {}", e.getMessage());
                 }

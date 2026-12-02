@@ -43,13 +43,25 @@ public final class FileSharesConfig {
     public static final ConfigKey<String> DiskOfferings = new ConfigKey<>(CATEGORY, String.class, "fileshares.disk.offerings", "",
             "Comma separated IDs or UUIDs of the disk offerings (tiers) a file server data disk may use. Empty: none is allowed.", true, ConfigKey.Scope.Zone);
     public static final ConfigKey<Integer> JobTimeout = new ConfigKey<>(CATEGORY, Integer.class, "fileshares.job.timeout", "600",
-            "Seconds a file server job (bootstrap, apply, join, ...) may run before it is marked TimedOut.", true);
+            "Seconds a file server job (bootstrap, apply, join, ...) may run before it is marked TimedOut. Restores use fileshares.restore.timeout.", true);
+    public static final ConfigKey<Integer> RestoreTimeout = new ConfigKey<>(CATEGORY, Integer.class, "fileshares.restore.timeout", "14400",
+            "Seconds a snapshot restore job (a copy that can be large) may run before it is marked TimedOut.", true);
+    public static final ConfigKey<String> GatewayPool = new ConfigKey<>(CATEGORY, String.class, "fileshares.gateway.pool", "fileservers",
+            "Proxmox pool every file server gateway is put into at create (extension setpool). The extension token's guest-agent role is granted "
+                    + "only on this pool, so guest file writes and execs work on gateways and nowhere else. Blank: no pool is set.", true, ConfigKey.Scope.Zone);
+    /** The job kind of a snapshot restore; it has its own timeout ({@link #RestoreTimeout}). */
+    public static final String RESTORE_JOB_KIND = "snapshot-restore";
 
     private FileSharesConfig() {
     }
 
     public static ConfigKey<?>[] keys() {
-        return new ConfigKey<?>[] {Enabled, SambaTemplate, WindowsTemplate, ServiceOfferings, DiskOfferings, JobTimeout};
+        return new ConfigKey<?>[] {Enabled, SambaTemplate, WindowsTemplate, ServiceOfferings, DiskOfferings, JobTimeout, RestoreTimeout, GatewayPool};
+    }
+
+    /** Seconds a job of this kind may run: restores have their own, longer limit. */
+    public static int timeoutFor(String kind) {
+        return RESTORE_JOB_KIND.equals(kind) ? RestoreTimeout.value() : JobTimeout.value();
     }
 
     /** The template key of a flavour; null for an unknown flavour. */

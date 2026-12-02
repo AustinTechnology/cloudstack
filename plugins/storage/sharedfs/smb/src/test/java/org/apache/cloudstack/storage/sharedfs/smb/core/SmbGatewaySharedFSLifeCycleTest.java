@@ -173,6 +173,22 @@ public class SmbGatewaySharedFSLifeCycleTest {
     }
 
     @Test
+    public void theGatewayGoesIntoTheDedicatedProxmoxPoolAndAFailureStopsTheDeployment() {
+        org.apache.cloudstack.framework.extensions.manager.ExtensionsManager ext = mock(org.apache.cloudstack.framework.extensions.manager.ExtensionsManager.class);
+        ReflectionTestUtils.setField(lifeCycle, "smbExtensionsManager", ext);
+        com.cloud.uservm.UserVm vm = mock(com.cloud.uservm.UserVm.class);
+        assertEquals("fileservers", FileSharesConfig.GatewayPool.defaultValue());
+        when(ext.setInstancePool(vm, "fileservers", false)).thenReturn(new com.cloud.agent.api.Answer(null, true, "ok"));
+        lifeCycle.placeInGatewayPool(vm, 1L, 5L, 10L);
+        verify(ext).setInstancePool(vm, "fileservers", false);
+        verify(history).record(5L, null, "SERVER.POOL", "Gateway VM placed in the Proxmox pool fileservers", 10L);
+
+        when(ext.setInstancePool(vm, "fileservers", false)).thenReturn(new com.cloud.agent.api.Answer(null, false, "pool does not exist"));
+        CloudRuntimeException e = assertThrows(CloudRuntimeException.class, () -> lifeCycle.placeInGatewayPool(vm, 1L, 5L, 10L));
+        assertTrue(e.getMessage().contains("pool does not exist"));
+    }
+
+    @Test
     public void aReadyDataDiskIsLeftAloneAndAFailedAttachStopsTheDeployment() {
         com.cloud.storage.dao.VolumeDao volumeDao = mock(com.cloud.storage.dao.VolumeDao.class);
         com.cloud.storage.VolumeApiService volumeApi = mock(com.cloud.storage.VolumeApiService.class);

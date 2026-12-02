@@ -91,6 +91,7 @@ public class StoreSqlTest {
         jobs.count(1, null);
         jobs.count(1, "Failed");
         jobs.sweep(600);
+        jobs.sweep(600, FileSharesConfig.RESTORE_JOB_KIND, 14400);
         assertEquals("Running", j.state);
 
         HistoryStore history = new HistoryStore();
@@ -100,6 +101,27 @@ public class StoreSqlTest {
         history.list(1, 9L, 0, 10);
         history.count(1, null);
         history.count(1, 9L);
+    }
+
+    @Test
+    public void restoreJobsTimeOutOnTheirOwnLongerClock() {
+        try (MockedStatic<FileSharesDb> db = Mockito.mockStatic(FileSharesDb.class, invocation -> {
+            record(invocation.getArguments());
+            return 0;
+        })) {
+            new JobStore().sweep(600, FileSharesConfig.RESTORE_JOB_KIND, 14400);
+            assertTrue(db != null);
+        }
+        Instant now = Instant.now();
+        assertEquals(3, recorded.size());
+        assertEquals(JobStore.Q_TIME_OUT_OTHER_KINDS, recorded.get(1).sql);
+        assertEquals(FileSharesConfig.RESTORE_JOB_KIND, recorded.get(1).params[1]);
+        long otherAge = now.getEpochSecond() - ((Instant) recorded.get(1).params[2]).getEpochSecond();
+        assertTrue("other kinds: " + otherAge, otherAge >= 660 && otherAge < 670);
+        assertEquals(JobStore.Q_TIME_OUT_KIND, recorded.get(2).sql);
+        assertEquals(FileSharesConfig.RESTORE_JOB_KIND, recorded.get(2).params[1]);
+        long restoreAge = now.getEpochSecond() - ((Instant) recorded.get(2).params[2]).getEpochSecond();
+        assertTrue("restores: " + restoreAge, restoreAge >= 14460 && restoreAge < 14470);
     }
 
     @Test

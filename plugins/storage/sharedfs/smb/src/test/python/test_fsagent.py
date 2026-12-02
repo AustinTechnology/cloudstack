@@ -107,6 +107,29 @@ class AgentTest(unittest.TestCase):
         self.assertNotIn("password server", conf)
         self.assertIn("password server = 10.0.0.2", fa.render_smb_conf("fs1", {"realm": "c.e", "netbios": "C", "passwordServer": ["10.0.0.2"]}, [], {}, "/x"))
 
+    def test_restored_folder_inherits_the_share_root(self):
+        root = "O:BAG:DUD:PAI(A;OICI;FA;;;BA)(A;OICIIO;FA;;;CO)(A;OICI;0x1301bf;;;%s-1113)(A;OI;0x1200a9;;;DU)(A;NP;FA;;;SY)(A;CINP;FA;;;%s-1)" % (DOM, DOM)
+        self.assertEqual("O:BAG:DUD:AI(A;OICIID;FA;;;BA)(A;OICIIOID;FA;;;CO)(A;OICIID;0x1301bf;;;%s-1113)(A;OIIOID;0x1200a9;;;DU)(A;ID;FA;;;%s-1)" % (DOM, DOM),
+                         fa.inherited_sddl(root))
+
+    def test_restore_sets_the_inherited_acl_before_copying(self):
+        import tempfile
+        calls = []
+        tmp = tempfile.mkdtemp()
+        old = (fa.SHARES, fa.SNAPDIR, fa.run, fa.must, fa.check_token)
+        try:
+            fa.SHARES, fa.SNAPDIR = tmp + "/s", tmp + "/snap"
+            os.makedirs(fa.SNAPDIR + "/Finance/t1/a")
+            os.makedirs(fa.SHARES + "/Finance")
+            fa.run = lambda argv, *a, **k: (calls.append(argv), (0, "O:BAG:DUD:PAI(A;OICI;0x1301bf;;;%s-1113)" % DOM, ""))[1]
+            fa.must = lambda argv, *a, **k: calls.append(argv) or ""
+            fa.check_token = lambda t: None
+            fa.cmd_snapshot(["restore", "--share", "Finance", "--token", "t1", "--dest", "Restored-1"])
+        finally:
+            fa.SHARES, fa.SNAPDIR, fa.run, fa.must, fa.check_token = old
+        self.assertEqual(["samba-tool", "ntacl", "set", "O:BAG:DUD:AI(A;OICIID;0x1301bf;;;%s-1113)" % DOM, tmp + "/s/Finance/Restored-1"], calls[1])
+        self.assertEqual("cp", calls[2][0])
+
     def test_restore_paths_stay_inside_the_share(self):
         self.assertEqual("a/b", fa.safe_relpath("/a//b/./"))
         self.assertEqual("a/b", fa.safe_relpath("a\\b"))

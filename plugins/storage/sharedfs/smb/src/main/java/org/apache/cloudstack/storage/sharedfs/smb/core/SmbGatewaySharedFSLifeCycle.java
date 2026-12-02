@@ -26,10 +26,12 @@ import javax.inject.Inject;
 import org.apache.cloudstack.api.ApiCommandResourceType;
 import org.apache.cloudstack.api.BaseCmd;
 import org.apache.cloudstack.context.CallContext;
+import org.apache.cloudstack.framework.extensions.manager.ExtensionsManager;
 import org.apache.cloudstack.storage.sharedfs.SharedFS;
 import org.apache.cloudstack.storage.sharedfs.lifecycle.StorageVmSharedFSLifeCycle;
 import org.apache.commons.lang3.StringUtils;
 
+import com.cloud.agent.api.Answer;
 import com.cloud.dc.DataCenter;
 import com.cloud.dc.dao.DataCenterDao;
 import com.cloud.exception.InsufficientCapacityException;
@@ -87,6 +89,8 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
     private FileServerService service;
     @Inject
     private DataCenterDao smbDataCenterDao;
+    @Inject
+    private ExtensionsManager smbExtensionsManager;
 
     /** Resolves a template by UUID or ID; null when the setting is blank or names nothing. */
     VMTemplateVO templateOf(String flavor, long zoneId) {
@@ -148,6 +152,7 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
         Account owner = smbAccountMgr.getActiveAccountById(sharedFS.getAccountId());
 
         UserVm vm = deployGatewayVm(sharedFS, server, owner, template, networkId, diskOfferingId, size, minIops, maxIops);
+        placeInGatewayPool(vm, sharedFS.getDataCenterId(), server.id, userId);
         VolumeVO dataVol = null;
         for (VolumeVO vol : smbVolumeDao.findByInstance(vm.getId())) {
             vol.setName(SharedFS.SharedFSVmNamePrefix + "-" + vol.getName());
@@ -169,6 +174,25 @@ public class SmbGatewaySharedFSLifeCycle extends StorageVmSharedFSLifeCycle {
             throw e;
         }
         return new Pair<>(dataVol.getId(), vm.getId());
+    }
+
+    /**
+     * Puts the gateway into the zone's dedicated Proxmox pool ({@code fileshares.gateway.pool}) through the extension's {@code setpool} action,
+     * before any guest-agent call. The guest-agent privileges of the extension's token are granted only on that pool's ACL, so Proxmox itself
+     * refuses guest file writes and execs on any VM outside it, and the extension checks the pool too. Blank: no pool is set.
+     */
+    void placeInGatewayPool(UserVm vm, long zoneId, long serverId, Long userId) {
+        String pool = StringUtils.trimToEmpty(FileSharesConfig.GatewayPool.valueIn(zoneId));
+        if (pool.isEmpty()) {
+            return;
+        }
+        Answer answer = smbExtensionsManager.setInstancePool(vm, pool, false);
+        if (answer == null || !answer.getResult()) {
+            String why = answer == null ? "no answer" : StringUtils.abbreviate(StringUtils.defaultString(answer.getDetails()), 300);
+            history.record(serverId, null, "SERVER.POOL.FAILED", "The gateway VM could not be put into the Proxmox pool " + pool + ": " + why, userId);
+            throw new CloudRuntimeException("The gateway VM could not be put into the Proxmox pool " + pool + ": " + why);
+        }
+        history.record(serverId, null, "SERVER.POOL", "Gateway VM placed in the Proxmox pool " + pool, userId);
     }
 
     /**

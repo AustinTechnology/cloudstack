@@ -23,19 +23,28 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -188,6 +197,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     private String extensionsDataDirectory;
     private ExecutorService payloadCleanupExecutor;
     private ScheduledExecutorService payloadCleanupScheduler;
+    private static final Set<PosixFilePermission> PAYLOAD_FILE_PERMISSIONS = PosixFilePermissions.fromString("rw-------");
     private static final List<String> TRIVIAL_ACTIONS = Arrays.asList(
             // Read-only actions that run every minute or so: their payload (with the cluster's credentials) is
             // removed as soon as they answer instead of being kept for a day.
@@ -1811,8 +1821,25 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
             scheduleExtensionPayloadDirectoryCleanup(extensionName);
         }
         Path payloadFile = payloadDirPath.resolve(fileName);
-        Files.writeString(payloadFile, json, StandardOpenOption.CREATE_NEW);
+        writePayloadFile(payloadFile, json);
         return payloadFile.toAbsolutePath().toString();
+    }
+
+    /**
+     * Creates the payload file owner-only (0600) in the same call that creates it, so there is no moment at which another local user can
+     * read it (a payload can carry a customer secret, e.g. a guest-agent file write). Falls back to the default mode only on a file system
+     * without POSIX permissions.
+     */
+    protected void writePayloadFile(Path payloadFile, String json) throws IOException {
+        Set<OpenOption> options = EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        FileAttribute<?>[] attributes = payloadFile.getFileSystem().supportedFileAttributeViews().contains("posix")
+                ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PAYLOAD_FILE_PERMISSIONS)} : new FileAttribute<?>[0];
+        try (SeekableByteChannel channel = Files.newByteChannel(payloadFile, options, attributes)) {
+            ByteBuffer buffer = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
+            }
+        }
     }
 
     @Override
