@@ -80,6 +80,11 @@ export default {
       show: () => { return 'listConfigurations' in store.getters.apis }
     },
     {
+      name: 'spla.licences',
+      component: shallowRef(defineAsyncComponent(() => import('@/views/licensing/DomainLicencesTab.vue'))),
+      show: () => { return 'listSplaUsage' in store.getters.apis }
+    },
+    {
       name: 'events',
       resourceType: 'Domain',
       component: shallowRef(defineAsyncComponent(() => import('@/components/view/EventsTab.vue'))),

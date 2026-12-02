@@ -32,7 +32,10 @@ public interface BillingMeterSource {
     /** Stable source key, for example {@code voice}. */
     String key();
 
-    /** The meters this source can supply. An {@code EXTERNAL/PRICED} SKU names one in its filter: {@code {"meter":"voice.calls"}}. */
+    /**
+     * The meters this source can supply. An {@code EXTERNAL} SKU names one in its filter, {@code {"meter":"voice.calls"}}: model {@code priced} for a
+     * {@code PRICED} meter, model {@code subscription} for a {@code QUANTITY} meter.
+     */
     List<MeterDef> meters();
 
     /** Whether the period can be billed for the domain now, or why not. A source with several reasons returns all of them. */
@@ -86,7 +89,10 @@ public interface BillingMeterSource {
         }
     }
 
-    /** One row to bill: a domain's quantity of a meter at a unit price (ex GST) with the description for the Halo line. */
+    /**
+     * One row to bill: a domain's quantity of a meter at a unit price (ex GST) with the description for the Halo line. For a {@link MeterDef.Kind#QUANTITY}
+     * meter {@code unitPriceEx} and {@code description} are null and ignored: use {@link #quantity}.
+     */
     final class Row {
         private final long domainId;
         private final String meterKey;
@@ -100,6 +106,11 @@ public interface BillingMeterSource {
             this.quantity = quantity;
             this.unitPriceEx = unitPriceEx;
             this.description = description;
+        }
+
+        /** A row of a QUANTITY meter: no price and no description. */
+        public static Row quantity(long domainId, String meterKey, BigDecimal quantity) {
+            return new Row(domainId, meterKey, quantity, null, null);
         }
 
         public long domainId() {
