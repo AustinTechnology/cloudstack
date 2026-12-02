@@ -52,20 +52,23 @@ public final class Tracker {
         applyFailures = 0;
     }
 
-    /** How much the restart count rose over the last hour. */
+    /**
+     * How much the restart count rose over the last hour: the sum of its increases between samples. A new pod starts again at 0, so the drop is not a
+     * restart (and must not be counted as one).
+     */
     public int restartsInLastHour(Instant now) {
-        if (restarts.isEmpty()) {
-            return 0;
-        }
         long cut = now.minus(Duration.ofHours(1)).toEpochMilli();
-        long min = Long.MAX_VALUE;
-        long max = 0;
+        long total = 0;
+        long prev = -1;
         for (long[] r : restarts) {
-            if (r[0] >= cut) {
-                min = Math.min(min, r[1]);
-                max = Math.max(max, r[1]);
+            if (r[0] < cut) {
+                continue;
             }
+            if (prev >= 0 && r[1] > prev) {
+                total += r[1] - prev;
+            }
+            prev = r[1];
         }
-        return min == Long.MAX_VALUE ? 0 : (int) Math.max(0, max - min);
+        return (int) total;
     }
 }
