@@ -22,7 +22,7 @@ import java.util.List;
 
 import javax.inject.Inject;
 
-import org.apache.cloudstack.acl.APIChecker;
+import org.apache.cloudstack.acl.APIAclChecker;
 import org.apache.cloudstack.acl.Role;
 import org.apache.cloudstack.acl.RolePermissionEntity;
 import org.apache.cloudstack.acl.RoleType;
@@ -41,9 +41,14 @@ import com.cloud.utils.component.AdapterBase;
  * call ({@link #checkAccess} has no opinion), so the list command itself keeps answering as designed. Root admins are not affected
  * ({@code listApis} skips the checkers for the root admin role; any other Admin-type role is passed through here too).
  *
+ * <p>It is an {@link APIAclChecker} because {@code listApis} (ApiDiscoveryServiceImpl) only consults the ACL checker registry; a plain
+ * {@code APIChecker} is registered but never asked (seen in the lab). Its default {@code getApisAllowedToAccount} keeps every API (checkAccess
+ * never throws), so the role-escalation check in AccountManagerImpl is unaffected. A {@code listApis} call signed with an API key takes the
+ * key-pair branch, which skips {@code getApisAllowedToUser}; the UI uses a session, so the menu is gated.</p>
+ *
  * <p>Lives in its own module context with {@code parent=api}, because API checkers are only collected from the api context's children.</p>
  */
-public class FileSharesMenuApiChecker extends AdapterBase implements APIChecker {
+public class FileSharesMenuApiChecker extends AdapterBase implements APIAclChecker {
     public static final String MENU_API = "listFileServers";
 
     @Inject

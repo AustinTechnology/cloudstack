@@ -129,6 +129,7 @@ class AgentTest(unittest.TestCase):
             fa.SHARES, fa.SNAPDIR, fa.run, fa.must, fa.check_token = old
         self.assertEqual(["samba-tool", "ntacl", "set", "O:BAG:DUD:AI(A;OICIID;0x1301bf;;;%s-1113)" % DOM, tmp + "/s/Finance/Restored-1"], calls[1])
         self.assertEqual("cp", calls[2][0])
+        self.assertEqual(0o777, os.stat(tmp + "/s/Finance/Restored-1").st_mode & 0o777)  # like the share root; the NT ACL decides
 
     def test_restore_paths_stay_inside_the_share(self):
         self.assertEqual("a/b", fa.safe_relpath("/a//b/./"))
