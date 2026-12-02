@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 /** Payloads are redacted before they reach {@code fileshare_job}, {@code fileshare_event} or a log (DESIGN 6.2). */
 public final class Redact {
     private static final Pattern JSON_SECRET = Pattern.compile(
-            "(\"[^\"]*(?:password|secret|token|passwd|api_key|keytab)[^\"]*\"\\s*:\\s*)(\"(?:[^\"\\\\]|\\\\.)*\"|[^,}\\]\\s]+)", Pattern.CASE_INSENSITIVE);
+            "(\"[^\"]*(?:password|secret|token|passwd|api_key|keytab)[^\"]*\"\\s*:\\s*)(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|[^,}\\]\\s]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern FORM_SECRET = Pattern.compile("([?&]?[^=&\\s]*(?:password|secret|token|keytab)[^=&\\s]*=)[^&\\s]*", Pattern.CASE_INSENSITIVE);
 
     private Redact() {

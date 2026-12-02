@@ -60,4 +60,15 @@ public class RedactTest {
         String cleaned = StringUtils.cleanString("command=joinFileServerDomain&id=1&username=svc&password=" + CANARY + "&realm=corp");
         assertFalse(cleaned, cleaned.contains(CANARY));
     }
+
+    @Test
+    public void aLongSecretValueDoesNotOverflowTheStack() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 300000; i++) {
+            b.append('a');
+        }
+        String out = Redact.text("{\"password\":\"" + b + "\\\"" + CANARY + "\",\"realm\":\"corp.example\"}");
+        assertFalse(out.contains(CANARY));
+        assertTrue(out, out.contains("\"realm\":\"corp.example\""));
+    }
 }

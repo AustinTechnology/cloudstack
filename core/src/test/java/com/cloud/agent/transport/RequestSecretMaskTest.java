@@ -42,4 +42,18 @@ public class RequestSecretMaskTest {
         String logged = "{\"actionName\":\"guestfilewrite\",\"parameters\":{\"path\":\"/run/fileshares/s\",\"content\":\"c3VwZXItc2VjcmV0LXZhbHVlLTEyMw==\",\"stdin\":\"aGVsbG8gd29ybGQgaGVsbG8=\"}}";
         assertEquals("{\"actionName\":\"guestfilewrite\",\"parameters\":{\"path\":\"/run/fileshares/s\",\"content\":\"***\",\"stdin\":\"***\"}}", Request.maskSecrets(logged));
     }
+
+    @Test
+    public void aLargePayloadIsMaskedWithoutDeepRecursion() {
+        // the File Shares agent is a 44 KB file write (about 60,000 base64 characters); an alternation inside a starred group recursed once
+        // per character in java.util.regex and threw StackOverflowError in the lab
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 300000; i++) {
+            b.append((char) ('A' + i % 26));
+        }
+        String logged = "{\"content\":\"" + b + "\",\"password\":\"" + b + "\\\"x\"}";
+        String masked = Request.maskSecrets(logged);
+        org.junit.Assert.assertTrue(masked, masked.startsWith("{\"content\":\"***\",\"password\":\"ABCD***"));
+        org.junit.Assert.assertTrue(masked.length() < 100);
+    }
 }

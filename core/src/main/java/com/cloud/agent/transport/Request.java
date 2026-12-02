@@ -459,11 +459,11 @@ public class Request {
 
     /** JSON string values whose key names a credential: passwords, secrets, private, access and API keys. */
     private static final java.util.regex.Pattern SECRET_VALUE = java.util.regex.Pattern.compile(
-            "(\"[A-Za-z0-9_.\\-]*(?i:password|passwd|secret|private_?key|access_?key|api_?key)[A-Za-z0-9_.\\-]*\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*)\"");
+            "(\"[A-Za-z0-9_.\\-]*(?i:password|passwd|secret|private_?key|access_?key|api_?key)[A-Za-z0-9_.\\-]*\"\\s*:\\s*\")([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
 
     /** Guest agent payloads (file content, stdin) may be a secret in any form: masked completely, no ends kept. */
     private static final java.util.regex.Pattern PAYLOAD_VALUE = java.util.regex.Pattern.compile(
-            "(\"(?:stdin|content)\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*)\"");
+            "(\"(?:stdin|content)\"\\s*:\\s*\")([^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+)\"");
 
     /**
      * Masks credential values in a logged command, keeping enough to tell which credential it was: the first and
