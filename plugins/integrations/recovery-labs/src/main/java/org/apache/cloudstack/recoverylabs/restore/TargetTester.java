@@ -313,7 +313,8 @@ public class TargetTester {
                 for (JsonNode i : pve.get("/nodes/" + PveOps.enc(n.name) + "/network", null)) {
                     if (bridge.equals(i.path("iface").asText())) {
                         found = true;
-                        aware = i.path("bridge_vlan_aware").asInt(0) == 1;
+                        // an Open vSwitch bridge passes every VLAN tag a port sets (P3's vmbr2); only a Linux bridge has the flag
+                        aware = i.path("bridge_vlan_aware").asInt(0) == 1 || "OVSBridge".equals(i.path("type").asText());
                     }
                 }
                 if (!found) {

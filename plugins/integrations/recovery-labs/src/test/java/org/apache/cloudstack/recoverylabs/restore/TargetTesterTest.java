@@ -155,6 +155,14 @@ public class TargetTesterTest {
     }
 
     @Test
+    public void anOpenVSwitchLabBridgeCountsAsVlanAware() {
+        // P3's vmbr2 is an OVSBridge: Proxmox reports no bridge_vlan_aware flag, yet a NIC tag works on it
+        Fixture f = new Fixture();
+        f.pve.bridgeAware.keySet().forEach(f.pve.ovsBridge::add);
+        assertTrue(has(checks(f), "OK", "Bridge vmbr0 is VLAN-aware on 2 node(s)"));
+    }
+
+    @Test
     public void theVeeamPluginMustListTheClusterAndNoSourceMeansNotChecked() {
         Fixture f = new Fixture();
         f.veeam.nodes.get("c1").remove(1);

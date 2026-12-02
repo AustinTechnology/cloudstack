@@ -20,9 +20,11 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -72,6 +74,8 @@ public class FakePve extends PveRest {
     final java.util.Set<String> offline = new java.util.HashSet<>();
     final Map<String, Map<String, Integer>> perms = new LinkedHashMap<>();
     final Map<String, Boolean> bridgeAware = new LinkedHashMap<>();
+    /** Nodes whose vmbr0 is an Open vSwitch bridge (no bridge_vlan_aware flag), as on P3. */
+    final Set<String> ovsBridge = new HashSet<>();
     final List<ObjectNode> backupJobs = new ArrayList<>();
     final List<ObjectNode> volumes = new ArrayList<>();
     final java.util.Set<Integer> agentUp = new java.util.HashSet<>();
@@ -207,8 +211,10 @@ public class FakePve extends PveRest {
         if (m.matches()) {
             ArrayNode a = M.createArrayNode();
             Boolean aware = bridgeAware.get(dec(m.group(1)));
-            if (aware != null) {
-                a.addObject().put("iface", "vmbr0").put("bridge_vlan_aware", aware ? 1 : 0);
+            if (ovsBridge.contains(dec(m.group(1)))) {
+                a.addObject().put("iface", "vmbr0").put("type", "OVSBridge");
+            } else if (aware != null) {
+                a.addObject().put("iface", "vmbr0").put("type", "bridge").put("bridge_vlan_aware", aware ? 1 : 0);
             }
             a.addObject().put("iface", "eno1");
             return a;
