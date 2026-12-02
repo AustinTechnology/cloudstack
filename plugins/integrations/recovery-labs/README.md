@@ -58,3 +58,53 @@ containing `secret` so ApiServlet masks them; JSON parameters need an explicit `
 Run `tools/db_check.sh` after changing any SQL.
 
 Lanes append their own section below.
+
+## Restore section
+
+Design: DESIGN 3.2 and 5. As built: DESIGN section 15. The restore lane owns `restore/**`, `schema/20-restore.sql`, `spring-recovery-labs-restore-context.xml`,
+`ui/src/views/recoverylabs/Targets.vue` (and `targets.js`) and `tools/sql_audit_restore.py` + `tools/db_check_restore.sh`.
+
+**Commands (23-28, all admin only)**
+
+| Command | What it does |
+|---|---|
+| `listRecoveryLabTargets` | The places labs run, with the cluster's friendly name, the driver a restore would use and the stored readiness. `targetid` is the numeric id that `createRecoveryLab` takes |
+| `addRecoveryLabTarget`, `updateRecoveryLabTarget` | `tokensecret` (the Proxmox lab token secret) is encrypted, write-only and never returned; leaving it out of an update keeps the stored one |
+| `deleteRecoveryLabTarget` | Refused while a lab uses the target; clears the stored secret |
+| `testRecoveryLabTarget` | Read-only checks (below); stores `Ready` or `Not ready` and one `OK:` / `WARN:` / `FAIL:` line per check in `readinessdetail` |
+| `listRecoveryLabRestorePoints` | The restore points of one backup object (`listRecoveryLabBackupObjects` is core's), newest first, with their age |
+
+**Drivers** (`restore/`, all declared in the restore context; the engine takes the first whose `supports()` is true, so they are `Ordered`)
+
+| Key | Class | Selected when |
+|---|---|---|
+| `lab-clone` | `LabClone` | `recoverylabs.restore.labclone.enabled` is true (default false). Test only: clones a template VM instead of restoring, for the L1 acceptance on the nested lab Proxmox. The job VM's backup object reference is the template VMID. While on it shadows the real drivers |
+| `pve-ir` | `ProxmoxInstantRecovery` | `recoverylabs.restore.driver` is `pve-ir` (default): a `vbr` source, a Proxmox backup, a Proxmox target |
+| `pve-newvm` | `ProxmoxRestoreNewVm` | `recoverylabs.restore.driver` is `pve-newvm`: the fallback, a full restore to the target's restore storage |
+| `kvm-publish`, `kvm-ovirt` | `KvmPublishCopy`, `KvmViaControlService` | never (phase 1c): `supports()` is false and every other method refuses |
+
+`pve-ir` sends the plug-in's `instantRecovery` with `restoreToOriginal=false`, `forceDeleteExistingVm=false`, a `targetVmId` from the target's VMID range,
+`targetVmName=rl-<run>-<vm>`, `powerOnVmAfterRestore=false`, `disconnectNetworksAfterRestore=true`, the disks on `staging_storage` and the adapters mapped to the
+lab bridge. When the VM appears it puts the pool and tag on it, sets `onboot=0` and disconnects any NIC Veeam left connected. Teardown stops the session and
+deletes whatever Veeam left; there is no migrate call in `VeeamApi`, so it cannot migrate. The plug-in's state and message go into the handle, `LabVmRef.attrs`
+and History. A `cc_recovery` source (phase 1b) is resolved and rescanned by `CcRecovery` only while `recoverylabs.restore.ccrecovery.enabled` is true (default false).
+
+**Config keys** (all `Advanced`, registered by `RestoreManagerImpl`): `recoverylabs.restore.driver` (`pve-ir`), `recoverylabs.restore.labclone.enabled` (`false`),
+`recoverylabs.restore.ccrecovery.enabled` (`false`), `recoverylabs.restore.timeout.minutes` (`30`: how long a session may take to publish or finish).
+
+**What the target test checks** (`TargetTester`): the API and token; the token's privileges on `/pool/<pool>` (`VM.Allocate`, `VM.Config.Disk|CPU|Memory|Network|Options`,
+`VM.PowerMgmt`, `VM.Console`, `VM.Audit`, `VM.GuestAgent.Audit|FileRead|Unrestricted`, `Pool.Allocate`) and `Datastore.AllocateSpace|Audit` on the lab storages, and that
+it holds nothing but audit privileges at `/`; that the pool, the VMID range and the tag hold no VM that is not a lab VM; staging and restore storage (free space, staging
+is a file storage, a Ceph restore storage needs the per-node keyring symlink, which the API cannot show, so it is a warning); the `rl-verifier` template; a VLAN-aware
+bridge on every online node; that each VBR source's Veeam plug-in lists the cluster's nodes; and (Q10) whether a Proxmox or Veeam backup job's scope can include the lab pool.
+
+**ext_ref formats** (what a `rl_resource` row of this lane holds; `ExtRef`): `pve:<targetId>:<vmid>` (`pve_vm`); `ir:<sourceId>:<labVmName>` then `irs:<sourceId>:<sessionId>`
+(`veeam_ir_session`: the first is written before the call, when the session id is not known, and closed when the second exists); `rs:` then `rss:` the same for
+`veeam_restore_session`; `pub:<sourceId>:<mountId>` (`veeam_publish`, 1c); `rbd:<targetId>:<node>:<storage>:<volume>` (`rbd_image`).
+
+**Safety rules the code enforces** (`PveOps.destroyLabVm`, `RestoreCleanup`): a VM is deleted only inside the target's VMID range **and** only when its name starts with `rl-`;
+a disk image only when it is named `rl-` or belongs to a lab VMID; a VMID is never reused while this server still holds it; `forceDeleteExistingVm` is always false. The orphan
+scanner reports `allMarkers` true only for a VM that has the pool, the range, the tag and the name; sessions and images are alert-only for the sweeper.
+
+**Using it**: add the target (`addRecoveryLabTarget`, or Recovery Labs, Targets in the UI), press Test, fix every `FAIL`, then create the lab with `targetid` set to the target's
+numeric id. SQL for this lane is audited with `tools/db_check_restore.sh` (schema applied twice, every statement of `JdbcTargetStore` EXPLAINed on MariaDB 10.11).
