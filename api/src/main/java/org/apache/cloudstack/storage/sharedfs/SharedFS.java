@@ -68,11 +68,11 @@ public interface SharedFS extends ControlledEntity, Identity, InternalIdentity, 
     String SharedFSPath = "/export";
 
     enum FileSystemType {
-        EXT4, XFS
+        EXT4, XFS, BTRFS, NTFS
     }
 
     enum Protocol {
-        NFS
+        NFS, SMB
     }
 
     enum State {

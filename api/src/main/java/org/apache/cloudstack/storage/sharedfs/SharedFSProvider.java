@@ -16,15 +16,36 @@
 // under the License.
 package org.apache.cloudstack.storage.sharedfs;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 import com.cloud.utils.component.Adapter;
 
 public interface SharedFSProvider extends Adapter {
 
     enum SharedFSProviderType {
-        SHAREDFSVM
+        SHAREDFSVM, SMBGATEWAY
     }
 
     void configure();
 
     SharedFSLifeCycle getSharedFSLifeCycle();
+
+    /** The protocol the file systems of this provider serve. */
+    default SharedFS.Protocol getProtocol() {
+        return SharedFS.Protocol.NFS;
+    }
+
+    /** The file system formats a file system of this provider may be created with. */
+    default Set<SharedFS.FileSystemType> getSupportedFileSystemTypes() {
+        return EnumSet.of(SharedFS.FileSystemType.EXT4, SharedFS.FileSystemType.XFS);
+    }
+
+    /**
+     * Whether the generic {@code createSharedFileSystem} command may create a file system with this provider. A provider with its own
+     * create command (extra parameters) returns false, and only a subclass of the generic command is accepted.
+     */
+    default boolean isGenericCreateAllowed() {
+        return true;
+    }
 }
