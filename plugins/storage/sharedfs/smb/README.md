@@ -54,3 +54,9 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `SharedFS` enums (`Protocol.SMB`, `FileSystemType.BTRFS/NTFS`); `SharedFSProvider` default methods `getProtocol`, `getSupportedFileSystemTypes`,
 `isGenericCreateAllowed`; `SharedFSLifeCycle.Operation`, `authorizeOperation` and `onExpunge` (default no-ops, so the NFS provider is unchanged);
 `SharedFSServiceImpl` calls them (nine hook call sites, the operation decided before any write); `SharedFSProviderType.SMBGATEWAY`.
+
+## Identity lane (package `...smb.identity`)
+
+`joinFileServerDomain`, `leaveFileServerDomain`, `testFileServerDomain`; `schema/fileshare-identity.sql` (`fileshare_directory`: admin group and the last test); the
+`directory` section of the desired state through `DirectoryDesiredStateContributor`. Context `spring-sharedfs-provider-smb-identity-context.xml`. The two guest-agent
+actions the flavour SPI has no method for (`preflight`, `leave`), their files and output are specified in `DirectoryAgentCommands` and in `Docs/FileShares/DESIGN.md` 6.7.
