@@ -54,3 +54,9 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `SharedFS` enums (`Protocol.SMB`, `FileSystemType.BTRFS/NTFS`); `SharedFSProvider` default methods `getProtocol`, `getSupportedFileSystemTypes`,
 `isGenericCreateAllowed`; `SharedFSLifeCycle.Operation`, `authorizeOperation` and `onExpunge` (default no-ops, so the NFS provider is unchanged);
 `SharedFSServiceImpl` calls them (nine hook call sites, the operation decided before any write); `SharedFSProviderType.SMBGATEWAY`.
+
+## Shares lane (package `...smb.shares`)
+
+`createFileShare`, `listFileShares`, `updateFileShare`, `deleteFileShare`; `schema/fileshare-shares.sql` (`fileshare_share`); the `shares` section of the
+desired state through `SharesDesiredStateContributor`. Context `spring-sharedfs-provider-smb-shares-context.xml`. The contract the samba agent implements
+(desired-state `shares` section with `items` and `remove`, per-share status entries, the `dfree` rule) is in `Docs/FileShares/DESIGN.md` 5.1.
