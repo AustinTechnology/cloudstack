@@ -513,7 +513,7 @@ public class DirectoryManagerImpl extends ManagerBase implements SplaDirectorySe
     public SplaDirectoryCredentialsResponse updateCredentials(String clientId, String clientSecret) {
         access.requireAdmin();
         if (clientId == null && clientSecret == null) {
-            throw new ServerApiException(ApiErrorCode.PARAM_ERROR, "Give clientid, clientsecret or both");
+            return credentialState(); // no parameter: report the state, change nothing (the secret itself is never readable)
         }
         if (clientId != null) {
             configDao.update(DirectoryConfig.GraphClientId.key(), clientId.trim());
@@ -526,6 +526,10 @@ public class DirectoryManagerImpl extends ManagerBase implements SplaDirectorySe
         String changed = (clientId != null ? "client id" : "") + (clientId != null && clientSecret != null ? " and " : "") + (clientSecret != null ? "client secret" : "");
         history.record("directory", "credentials", "CREDENTIALS.UPDATE", "Changed the Graph " + changed, access.callerUserId());
         event("SPLA.DIRECTORY.CREDENTIALS", "Changed the Graph app " + changed);
+        return credentialState();
+    }
+
+    private SplaDirectoryCredentialsResponse credentialState() {
         SplaDirectoryCredentialsResponse r = new SplaDirectoryCredentialsResponse();
         r.setClientId(StringUtils.defaultString(clientId()));
         r.setSecretSet(StringUtils.isNotEmpty(clientSecret()));

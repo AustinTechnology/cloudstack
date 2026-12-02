@@ -393,12 +393,11 @@ public class DirectoryManagerTest {
     }
 
     @Test
-    public void credentialsNeedAtLeastOneValue() {
-        try {
-            manager.updateCredentials(null, null);
-            fail("expected a refusal");
-        } catch (ServerApiException expected) {
-            verifyNoInteractions(configDao);
-        }
+    public void noParameterReportsTheStateAndWritesNothing() {
+        SplaDirectoryCredentialsResponse r = manager.updateCredentials(null, null);
+        assertEquals("client-id", r.getClientId());
+        assertTrue(r.getSecretSet());
+        verifyNoInteractions(configDao, history);
+        verify(graph, never()).invalidate();
     }
 }

@@ -30,28 +30,36 @@ import org.apache.cloudstack.licensing.core.LicensingDb.Row;
 
 /** JDBC access to {@code cloud.spla_directory_source} and {@code cloud.spla_user_count}. */
 public class DirectoryStore {
-    static final String SRC_COLS = "id, uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by, removed";
-    static final String SELECT_ACTIVE = "SELECT " + SRC_COLS + " FROM cloud.spla_directory_source WHERE removed IS NULL ORDER BY domain_id, id";
-    static final String SELECT_ALL = "SELECT " + SRC_COLS + " FROM cloud.spla_directory_source ORDER BY domain_id, id";
-    static final String SELECT_BY_UUID = "SELECT " + SRC_COLS + " FROM cloud.spla_directory_source WHERE uuid = ?";
-    static final String SELECT_BY_DOMAIN = "SELECT " + SRC_COLS + " FROM cloud.spla_directory_source WHERE domain_id = ? AND removed IS NULL ORDER BY id";
+    // Each statement is one literal chain (no shared fragment constant) so tools/sql_audit.py and directory_smoke.py can read it.
+    static final String SELECT_ACTIVE = "SELECT id, uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by, removed"
+            + " FROM cloud.spla_directory_source WHERE removed IS NULL ORDER BY domain_id, id";
+    static final String SELECT_ALL = "SELECT id, uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by, removed"
+            + " FROM cloud.spla_directory_source ORDER BY domain_id, id";
+    static final String SELECT_BY_UUID = "SELECT id, uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by, removed"
+            + " FROM cloud.spla_directory_source WHERE uuid = ?";
+    static final String SELECT_BY_DOMAIN = "SELECT id, uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by, removed"
+            + " FROM cloud.spla_directory_source WHERE domain_id = ? AND removed IS NULL ORDER BY id";
     static final String INSERT_SOURCE = "INSERT INTO cloud.spla_directory_source (uuid, domain_id, kind, tenant_id, group_id, group_name, product_keys, enabled, created, created_by) "
             + "VALUES (?,?,?,?,?,?,?,?,?,?)";
     static final String UPDATE_SOURCE = "UPDATE cloud.spla_directory_source SET tenant_id = ?, group_id = ?, group_name = ?, product_keys = ?, enabled = ? WHERE id = ? AND removed IS NULL";
     static final String REMOVE_SOURCE = "UPDATE cloud.spla_directory_source SET removed = ?, enabled = 0 WHERE id = ? AND removed IS NULL";
 
-    static final String READ_COLS = "source_id, day, read_at, status, `count`, error_class";
     /** A good read replaces whatever the day holds. */
     static final String UPSERT_OK = "INSERT INTO cloud.spla_user_count (source_id, day, read_at, status, `count`, error_class) VALUES (?,?,?,'ok',?,NULL) "
             + "ON DUPLICATE KEY UPDATE read_at = VALUES(read_at), status = 'ok', `count` = VALUES(`count`), error_class = NULL";
     /** A failed read never replaces a good read of the same day. */
     static final String UPSERT_FAILED = "INSERT INTO cloud.spla_user_count (source_id, day, read_at, status, `count`, error_class) VALUES (?,?,?,'failed',NULL,?) "
             + "ON DUPLICATE KEY UPDATE read_at = IF(status = 'ok', read_at, VALUES(read_at)), error_class = IF(status = 'ok', error_class, VALUES(error_class))";
-    static final String SELECT_DAY = "SELECT " + READ_COLS + " FROM cloud.spla_user_count WHERE source_id = ? AND day = ?";
-    static final String SELECT_LATEST = "SELECT " + READ_COLS + " FROM cloud.spla_user_count WHERE source_id = ? ORDER BY day DESC LIMIT 1";
-    static final String SELECT_LATEST_OK = "SELECT " + READ_COLS + " FROM cloud.spla_user_count WHERE source_id = ? AND status = 'ok' ORDER BY day DESC LIMIT 1";
-    static final String SELECT_RECENT = "SELECT " + READ_COLS + " FROM cloud.spla_user_count WHERE source_id = ? ORDER BY day DESC LIMIT ?";
-    static final String SELECT_RANGE = "SELECT " + READ_COLS + " FROM cloud.spla_user_count WHERE source_id = ? AND day >= ? AND day <= ? ORDER BY day DESC LIMIT 1000";
+    static final String SELECT_DAY = "SELECT source_id, day, read_at, status, `count`, error_class"
+            + " FROM cloud.spla_user_count WHERE source_id = ? AND day = ?";
+    static final String SELECT_LATEST = "SELECT source_id, day, read_at, status, `count`, error_class"
+            + " FROM cloud.spla_user_count WHERE source_id = ? ORDER BY day DESC LIMIT 1";
+    static final String SELECT_LATEST_OK = "SELECT source_id, day, read_at, status, `count`, error_class"
+            + " FROM cloud.spla_user_count WHERE source_id = ? AND status = 'ok' ORDER BY day DESC LIMIT 1";
+    static final String SELECT_RECENT = "SELECT source_id, day, read_at, status, `count`, error_class"
+            + " FROM cloud.spla_user_count WHERE source_id = ? ORDER BY day DESC LIMIT ?";
+    static final String SELECT_RANGE = "SELECT source_id, day, read_at, status, `count`, error_class"
+            + " FROM cloud.spla_user_count WHERE source_id = ? AND day >= ? AND day <= ? ORDER BY day DESC LIMIT 1000";
     /** The latest good count on or before the day, from a source that applied on it: the evaluator's input (DESIGN 3.2 user_count, 6.4). */
     static final String SELECT_FOR_DAY = "SELECT c.source_id, c.day, c.`count` FROM cloud.spla_user_count c JOIN cloud.spla_directory_source s ON s.id = c.source_id "
             + "WHERE s.domain_id = ? AND FIND_IN_SET(?, s.product_keys) > 0 AND (s.removed IS NULL OR DATE(s.removed) > ?) AND c.status = 'ok' AND c.day <= ? "
@@ -88,7 +96,8 @@ public class DirectoryStore {
 
     public List<DirectorySource> sources(boolean includeRemoved) {
         List<DirectorySource> out = new ArrayList<>();
-        for (Row r : LicensingDb.query(includeRemoved ? SELECT_ALL : SELECT_ACTIVE)) {
+        List<Row> rows = includeRemoved ? LicensingDb.query(SELECT_ALL) : LicensingDb.query(SELECT_ACTIVE);
+        for (Row r : rows) {
             out.add(mapSource(r));
         }
         return out;

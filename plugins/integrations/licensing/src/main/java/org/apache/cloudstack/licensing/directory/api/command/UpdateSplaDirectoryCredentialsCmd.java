@@ -26,7 +26,7 @@ import org.apache.cloudstack.context.CallContext;
 import org.apache.cloudstack.licensing.directory.SplaDirectoryService;
 import org.apache.cloudstack.licensing.directory.api.response.SplaDirectoryCredentialsResponse;
 
-@APICommand(name = "updateSplaDirectoryCredentials", description = "Sets the Graph app's client id and secret; the secret is encrypted, write only and never returned. An empty clientsecret clears it", responseObject = SplaDirectoryCredentialsResponse.class, requestHasSensitiveInfo = true, responseHasSensitiveInfo = false, since = "4.23.0",
+@APICommand(name = "updateSplaDirectoryCredentials", description = "Sets the Graph app's client id and secret; the secret is encrypted, write only and never returned. An empty clientsecret clears it. With no parameter it only reports the state (client id, whether a secret is set, mode)", responseObject = SplaDirectoryCredentialsResponse.class, requestHasSensitiveInfo = true, responseHasSensitiveInfo = false, since = "4.23.0",
         authorized = {RoleType.Admin})
 public class UpdateSplaDirectoryCredentialsCmd extends BaseCmd {
 
