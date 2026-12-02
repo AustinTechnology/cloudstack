@@ -58,3 +58,30 @@ containing `secret` so ApiServlet masks them; JSON parameters need an explicit `
 Run `tools/db_check.sh` after changing any SQL.
 
 Lanes append their own section below.
+
+## Scheduler + UI lane
+
+Design: DESIGN 3.5 and 12.2 (Overview). As built: DESIGN section 18. Package `schedule/`, schema `50-schedule.sql` (`rl_schedule`), context `spring-recovery-labs-scheduler-context.xml`, UI `Schedules.vue`, `SchedulesTab.vue`, `Overview.vue`.
+
+| Piece | Class | Notes |
+|---|---|---|
+| Commands (#45-48) | `schedule/api/command/*` | `listRecoveryLabSchedules` (all roles, scoped), `createRecoveryLabSchedule`, `updateRecoveryLabSchedule` (pause and resume are `state`), `deleteRecoveryLabSchedule` (Admin and Domain Admin; a Domain Admin only while `recoverylabs.customer.schedule.enabled` is true for the domain, checked in code after `RlAccess.requireRead`) |
+| Manager | `ScheduleManagerImpl` | the four commands, History (`SCHEDULE_CREATED`, `_UPDATED`, `_PAUSED`, `_RESUMED`, `_DELETED` on the job), and the single-thread executor: a 60 s tick in a `ManagedContextRunnable`, first tick 90 s after start |
+| Tick | `ScheduleRunner` | pure over `ScheduleStore`, core's `RlStore`, `RunControl`, `RlAlerts` and a clock; the unit tests drive it with core's `Harness` |
+| Cron | `CronRules` | five fields (Spring's `CronExpression` wants six, so `0 ` is put in front), read in `recoverylabs.timezone`; refused when any two of the next 200 fires are closer than `recoverylabs.schedule.min.interval.minutes` |
+| Store | `JdbcScheduleStore` | every statement is a `Q_` constant, audited by `tools/sql_audit_schedule.py` through `tools/db_check_schedule.sh` |
+
+**Config keys** (registered by this lane): `recoverylabs.customer.schedule.enabled` (Domain, false), `recoverylabs.schedule.min.interval.minutes` (60), `recoverylabs.timezone` (Australia/Perth; DESIGN 2.3 gives it to this lane, and the reports lane should read it, not register it).
+
+**Rules of the tick**
+
+- A fire queues `RunControl.enqueue(job, Trigger.SCHEDULE, null, false, null)`; the schedule then waits (`pending`) for that run to leave the queue.
+- A fire while the job has an active run is History `Skipped (previous run still active)`; a disabled job or `recoverylabs.mode=off` is `Skipped (<reason>)`.
+- A queued run older than `window_end_minutes` is closed with `RunControl.cancel` and recorded `Skipped (no capacity)`. Three such skips in a row raise alert 125 (and again every third). A run that starts resets the count; a run an admin cancels by hand neither counts nor resets.
+- A fire that is more than the window late (the management server was down) is recorded `Skipped (missed: ...)` and not replayed.
+- Two management servers: the tick moves `next_fire` with a compare-and-set, so only one fires a schedule; the wait is settled the same way.
+- A schedule whose job is gone is dropped by the tick. The job's delete does not know about schedules (that is core's command).
+
+**UI.** The job's Schedules tab and the Schedules page share one table (`schedule/ScheduleTable.vue`): readable cron ("Every day at 02:00") with the raw cron beside it, next and last run in `recoverylabs.timezone` (the server formats them, so a customer in another zone still sees AWST), create/edit/pause/resume/delete when the caller has the create API. The Overview reads `listRecoveryLabRuns` (newest 1000), plus `listRecoveryLabCapacity` and `listAlerts` (type 125) only for a caller who has those APIs, and works out the 7-day counts, the verified percentage per customer (dry runs and Cancelled runs are not counted) and what is running or queued in the browser (`overview/stats.js`). `en.json` keys are inserted after `label.recoverylabs.source.delete`.
+
+Run `tools/db_check_schedule.sh` after changing the SQL (own container name, so it never removes another lane's `rlcheck`).
