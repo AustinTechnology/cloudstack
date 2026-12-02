@@ -355,19 +355,14 @@ public class AssignmentManager {
             return "skipped";
         }
         if (dryRun) {
-            validate(a, mustFind(a.productKey));
+            Product p = products.latest(a.productKey);
+            if (p != null) {
+                validate(a, p);
+            }
             return "would create";
         }
         save(a, userId);
         return "created";
-    }
-
-    private Product mustFind(String key) {
-        Product p = products.latest(key);
-        if (p == null) {
-            throw refuse("Unknown licence product " + key + " (import the products first)");
-        }
-        return p;
     }
 
     public static String describe(Assignment a) {
