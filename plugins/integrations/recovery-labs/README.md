@@ -58,3 +58,50 @@ containing `secret` so ApiServlet masks them; JSON parameters need an explicit `
 Run `tools/db_check.sh` after changing any SQL.
 
 Lanes append their own section below.
+
+## Sandbox lane
+
+Design: DESIGN 6. As built: DESIGN section 16. Package `sandbox/`, schema `30-sandbox.sql` (`rl_vlan`, `rl_script`), context `spring-recovery-labs-sandbox-context.xml`, UI `ui/src/views/recoverylabs/Sandbox.vue` (VLANs tab with free, leased and quarantined states; Scripts tab).
+
+**What it implements for core**
+
+| Interface | Class | Notes |
+|---|---|---|
+| `LabNetwork` | `LabNetworkImpl` | `lease` takes the lowest free pool VLAN for the run (one `UPDATE ... WHERE state='free' ORDER BY vlan LIMIT 1`, so two management servers cannot take the same one; a second call for the same run returns the same VLAN). `attach` rewrites **every** `netN` of the powered-off VM to the lab bridge and tag (model and MAC kept, `trunks` dropped, link connected) in one config write. `verifyIsolated` re-reads `config?current=1` and throws unless every NIC has the lab bridge, the lab tag and no trunk, and the run still holds the lease. `release` frees by run (core may pass VLAN 0). `quarantine` keeps the VLAN out of the pool until `release` (the Orphans page, `purgeRecoveryLabOrphan`). |
+| `Verifier` | `VerifierImpl` | A full clone of `rl-verifier` per run with exactly one NIC on the lab VLAN, started, driven only through QGA. `run` never throws: a failed or unrunnable check is a `CheckResult` with `passed=false`. |
+| `ResourceReaper` | `VerifierReaper` | `verifier_vm` only. Core releases the `vlan_lease` row through `LabNetwork`. |
+
+Safety rules the code enforces, each with a test: the lane never edits or deletes a VM outside the target's lab VMID range, never changes the NICs of a VM that is not stopped, deletes only a VM named exactly `rl-<run>-verifier`, and refuses a verifier whose guest sees more than one network interface or a default route.
+
+**Pool rules** (`addRecoveryLabVlans`, all or nothing): 2 to 4094; refused when inside any physical network's guest range (`physical_network.vnet`), used by a CloudStack network (`networks.broadcast_uri`), a CloudStack public or direct range (`vlan.vlan_id`), a traffic-type VLAN, VLAN 300, or listed in `recoverylabs.sandbox.reserved.vlans` (default `120,200`: the management and Ceph cluster VLANs from the fleet design, to be confirmed against the switches, Q6). `removeRecoveryLabVlans` refuses a VLAN that is leased or quarantined.
+
+**Config keys** (registered by this lane): `recoverylabs.sandbox.reserved.vlans`, `recoverylabs.sandbox.verifier.boot.seconds` (180).
+
+**Target settings it reads** (`TargetRef.config`, keys of `spi.TargetConfig`, set by the restore lane's target): `pve.api`, `pve.tokenid`, `pve.tokensecret` (in memory only), `pve.validatessl`, `bridge` (required: the node bridge that carries the lab VLANs), `pool`, `tag`, `vmid.min`, `vmid.max`, `verifier.template`. The lab's `verifier` JSON may override `{"cpu":1,"ram":1024,"template":<vmid>,"storage":"<name>"}`. Verifier VMIDs are taken from the **top** of the range downwards; the restore lane counts up.
+
+**Proxmox privileges the lab token needs for this lane** (from DESIGN 3.2; unproven until the lab, see below): on `/pool/recoverylabs` `VM.Allocate`, `VM.Config.*`, `VM.PowerMgmt`, `VM.Audit`, `VM.GuestAgent.Audit`, `VM.GuestAgent.Unrestricted` (`agent/exec`), `Pool.Allocate` (the clone is created into the pool); on the template `VM.Clone` and `VM.Audit`; `Datastore.AllocateSpace` on the clone's storage; `SDN.Use` on the lab bridge. Not needed and not used: `skiplock`, `purge`, `Sys.*`.
+
+**Checks** (DESIGN 6.3). Every check is one `agent/exec` of `/bin/sh` with the generated script on stdin, because the shared client sends one `command` element. Every value that came from a job is single-quoted; host names and URLs are validated first. Output is capped at 64 KiB.
+
+| Type | Params (all strings) | Passes when |
+|---|---|---|
+| `ping` | `host` (default the VM's test IP), `count` (5) | at least one reply |
+| `tcp` | `port` (required), `host` | `nc -z` connects |
+| `http` | `url`, or `scheme`, `host`, `port`, `path`; `status` (`200`, lists and ranges), `regex`, `method` GET or HEAD, `verify_tls` (false) | status accepted and body matches |
+| `dns` | `name` (required), `server` (the test IP), `type` (A), `port`, `answer` (`false` to accept NOERROR with no records) | `dig` answers NOERROR with at least one record |
+| `ldap` | `host`, `scheme`, `port`, `base` | `ldapsearch -x -s base` of the rootDSE exits 0 |
+| `script` | `script` (name), `version` (default latest), `args` with `{{ip}}` and `{{vm}}`, `timeout`; `where=guest` runs it in the restored VM through its own agent | exit 0 |
+
+`heartbeat` is answered by the restore driver; the verifier returns *skipped* for it. A VM's `test_ip` may carry a prefix (`10.1.2.15/24`); without one the subnet is /24. Before the first check against a subnet the verifier takes one address on it (the last usable host, or the one before when that is the VM): this replaces the design's per-job `verifier_ips`, which core's job model does not carry. A check can pin it with `params.source` (`10.1.2.200/24`).
+
+**Scripts**: versioned, one row per version (`rl_script`), at most 64 KiB (the text and its arguments together must fit the 64 KiB that Proxmox accepts for `input-data`), 1 to 300 s, interpreter `sh` (verifier or Linux guest) or `powershell` (Windows guest, `where=guest`). An edit writes the next version; a deleted name is never reused for an old version number. The verifier result says which version ran (`script smb-check v3 exited 0`). Only a Root Admin sees a body; a customer of an enabled domain sees names and descriptions. Do not put passwords in a script.
+
+**`rl-verifier` template build notes** (one template per lab target, on storage every lab node can read, because the verifier is a full clone and may be created on another node):
+
+1. Debian 12 or newer, minimal, 1 vCPU, 1 GiB RAM, 4 GiB disk (virtio-scsi or virtio-blk), SeaBIOS, **one** virtio NIC on any bridge (the clone is re-tagged), VM option `agent: 1`. No cloud-init drive.
+2. Packages: `qemu-guest-agent iputils-ping curl netcat-openbsd python3 ldap-utils smbclient dnsutils iproute2 coreutils` (`timeout`, `ip`, `ls`, `mktemp`, `head` are used by the generated scripts). `systemctl enable qemu-guest-agent`.
+3. **No networking of its own**: remove every DHCP client and network configuration (`/etc/network/interfaces` keeps only `lo`; disable `systemd-networkd` and `NetworkManager`, remove `dhclient`/`dhcpcd`), disable IPv6 (`net.ipv6.conf.all.disable_ipv6=1`, `net.ipv4.ip_forward=0`). The verifier must not ask a DHCP server in the lab VLAN for an address, learn a default route, or answer router advertisements. The lane brings the interface up and assigns the address through QGA and refuses a verifier that shows a default route or more than one interface.
+4. No SSH server, no password for any account, no console login: QGA is the only control path. Clear `/etc/machine-id` and the SSH host keys so clones differ. Time zone UTC.
+5. `qm template <vmid>`. Put the VMID in the target's `verifier.template`. Smoke test before the first run: clone it by hand onto a spare test VLAN with one NIC tagged, start it, `qm guest exec <id> -- /bin/sh` must work, `ls /sys/class/net` must show `lo` and one interface, `ip route show default` must print nothing.
+
+**Verification of this lane**: unit tests under `src/test/java/.../sandbox/` run over `FakePve` (a scripted stand-in for the lab Proxmox that records the contract the lane relies on) and an in-memory pool store; `tools/db_check_sandbox.sh` applies every schema file twice on MariaDB 10.11, `EXPLAIN`s every statement of `JdbcSandboxStore` and `JdbcNetworkFacts` and runs the lease, release, quarantine and script statements as a scenario. `tools/sql_audit.py` and `tools/db_check.sh` are core's and only read `JdbcRlStore`.
