@@ -24,9 +24,16 @@ import com.cloud.exception.OperationTimedoutException;
 import com.cloud.exception.ResourceAllocationException;
 import com.cloud.exception.ResourceUnavailableException;
 import com.cloud.exception.VirtualMachineMigrationException;
+import com.cloud.user.Account;
 import com.cloud.utils.Pair;
 
 public interface SharedFSLifeCycle {
+
+    /** The operations of the shared filesystem service that change a shared filesystem; see {@link #authorizeOperation}. */
+    enum Operation {
+        START, STOP, RESTART, UPDATE, CHANGE_DISK_OFFERING, CHANGE_SERVICE_OFFERING, DESTROY, RECOVER, EXPUNGE
+    }
+
     void checkPrerequisites(DataCenter zone, Long serviceOfferingId);
 
     Pair<Long, Long> deploySharedFS(SharedFS sharedFS, Long networkId, Long diskOfferingId, Long size, Long minIops, Long maxIops) throws ResourceUnavailableException, InsufficientCapacityException, ResourceAllocationException, OperationTimedoutException;
@@ -40,4 +47,15 @@ public interface SharedFSLifeCycle {
     boolean reDeploySharedFS(SharedFS sharedFS) throws ResourceUnavailableException, InsufficientCapacityException, ResourceAllocationException, OperationTimedoutException;
 
     boolean changeSharedFSServiceOffering(SharedFS sharedFS, Long serviceOfferingId) throws ManagementServerException, ResourceUnavailableException, VirtualMachineMigrationException;
+
+    /**
+     * Called by the service, after the ownership check and before anything is changed, for every operation that changes a shared
+     * filesystem. A provider throws (for example {@code PermissionDeniedException}) to refuse; the default allows everything.
+     */
+    default void authorizeOperation(SharedFS sharedFS, Operation operation, Account caller) {
+    }
+
+    /** Called once the shared filesystem has been expunged, before its row is removed. */
+    default void onExpunge(SharedFS sharedFS) {
+    }
 }

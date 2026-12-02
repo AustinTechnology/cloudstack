@@ -19,6 +19,7 @@ import { shallowRef, defineAsyncComponent } from 'vue'
 import store from '@/store'
 import { isZoneCreated } from '@/utils/zone'
 import { isAdmin } from '@/role'
+import { friendlyStatus, uncPath, formatBytes } from '@/views/storage/fileservers/fileServerModel'
 
 export default {
   name: 'storage',
@@ -724,6 +725,8 @@ export default {
           label: 'label.create.sharedfs',
           listView: true,
           popup: true,
+          // fork guard: the stock create is root-admin only (customers use File Servers)
+          show: (record, store) => { return ['Admin'].includes(store.userInfo.roletype) },
           component: shallowRef(defineAsyncComponent(() => import('@/views/storage/CreateSharedFS.vue')))
         },
         {
@@ -822,6 +825,139 @@ export default {
           dataView: true,
           popup: true,
           show: (record) => { return ['Destroyed', 'Expunging', 'Error'].includes(record.state) }
+        }
+      ]
+    },
+    {
+      // Managed File Shares (SMB), DESIGN 4-9. Pages live in views/storage/fileservers. The list is gated by its own API, so the menu entry is
+      // hidden on a cloud without the plugin and for roles that cannot list. Resize/start/stop/destroy go through the stock SharedFS APIs, whose
+      // use on a file server is authorised in core (DESIGN 9.1), so the actions are also hidden from plain users here.
+      name: 'fileserver',
+      title: 'label.fileservers',
+      icon: 'folder-outlined',
+      permission: ['listFileServers'],
+      resourceType: 'SharedFS',
+      columns: () => {
+        const fields = ['name', { status: (record) => friendlyStatus(record) }]
+        fields.push({ field: 'unc', customTitle: 'fileserver.unc', unc: (record) => uncPath(record) })
+        fields.push({ field: 'directorystate', customTitle: 'fileserver.directory' })
+        fields.push({ field: 'usage', customTitle: 'fileserver.usage', usage: (record) => record.capacitybytes ? formatBytes(record.usedbytes) + ' / ' + formatBytes(record.capacitybytes) : '' })
+        if (['Admin', 'DomainAdmin'].includes(store.getters.userInfo.roletype)) {
+          fields.push('account')
+        }
+        if (store.getters.listAllProjects) {
+          fields.push('project')
+        }
+        return fields
+      },
+      details: [
+        'id', 'name', 'description', 'state',
+        { field: 'directorystate', customTitle: 'fileserver.directory' },
+        { field: 'health', customTitle: 'fileserver.health' },
+        { field: 'hostname', customTitle: 'fileserver.hostname' },
+        { field: 'fqdn', customTitle: 'fileserver.fqdn' },
+        { field: 'ipaddress', customTitle: 'fileserver.ipaddress' },
+        { field: 'dnsservers', customTitle: 'fileserver.dnsservers' },
+        { field: 'allowedcidrs', customTitle: 'fileserver.allowedcidrs' },
+        { field: 'flavor', customTitle: 'fileserver.flavor' },
+        { field: 'agentversion', customTitle: 'fileserver.agentversion' },
+        { field: 'lastseen', customTitle: 'fileserver.lastseen' },
+        'account', 'domain', 'created'
+      ],
+      tabs: [{
+        component: shallowRef(defineAsyncComponent(() => import('@/views/storage/fileservers/FileServerTab.vue')))
+      }],
+      actions: [
+        {
+          api: 'createFileServer',
+          icon: 'plus-outlined',
+          label: 'label.fileserver.create',
+          listView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/storage/fileservers/CreateFileServer.vue')))
+        },
+        {
+          api: 'updateFileServer',
+          icon: 'edit-outlined',
+          label: 'label.fileserver.update',
+          dataView: true,
+          popup: true,
+          show: (record) => record.state !== 'Destroyed',
+          component: shallowRef(defineAsyncComponent(() => import('@/views/storage/fileservers/UpdateFileServer.vue')))
+        },
+        {
+          api: 'startSharedFileSystem',
+          icon: 'caret-right-outlined',
+          label: 'label.action.start.sharedfs',
+          message: 'message.action.start.sharedfs',
+          dataView: true,
+          popup: true,
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Stopped'].includes(record.state)
+        },
+        {
+          api: 'stopSharedFileSystem',
+          icon: 'poweroff-outlined',
+          label: 'label.action.stop.sharedfs',
+          message: 'message.fileserver.stop',
+          dataView: true,
+          popup: true,
+          args: ['forced'],
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Ready'].includes(record.state)
+        },
+        {
+          api: 'restartSharedFileSystem',
+          icon: 'reload-outlined',
+          label: 'label.action.restart.sharedfs',
+          message: 'message.action.restart.sharedfs',
+          dataView: true,
+          popup: true,
+          args: ['cleanup'],
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Stopped', 'Ready'].includes(record.state)
+        },
+        {
+          api: 'changeSharedFileSystemDiskOffering',
+          icon: 'arrows-alt-outlined',
+          label: 'label.fileserver.resize',
+          dataView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/storage/ChangeSharedFSDiskOffering.vue'))),
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Stopped', 'Ready'].includes(record.state)
+        },
+        {
+          api: 'changeSharedFileSystemServiceOffering',
+          icon: 'swap-outlined',
+          label: 'label.change.service.offering',
+          dataView: true,
+          popup: true,
+          component: shallowRef(defineAsyncComponent(() => import('@/views/storage/ChangeSharedFSServiceOffering.vue'))),
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Stopped'].includes(record.state)
+        },
+        {
+          api: 'destroySharedFileSystem',
+          icon: 'delete-outlined',
+          label: 'label.fileserver.destroy',
+          message: 'message.fileserver.destroy',
+          dataView: true,
+          popup: true,
+          args: ['expunge', 'forced'],
+          show: (record, store) => store.userInfo.roletype !== 'User' && ['Stopped', 'Error'].includes(record.state)
+        },
+        {
+          api: 'recoverSharedFileSystem',
+          icon: 'medicine-box-outlined',
+          label: 'label.recover.sharedfs',
+          message: 'message.action.recover.sharedfs',
+          dataView: true,
+          show: (record, store) => store.userInfo.roletype === 'Admin' && record.state === 'Destroyed'
+        },
+        {
+          api: 'expungeSharedFileSystem',
+          icon: 'delete-outlined',
+          label: 'label.expunge.sharedfs',
+          message: 'message.action.expunge.sharedfs',
+          dataView: true,
+          popup: true,
+          show: (record, store) => store.userInfo.roletype === 'Admin' && ['Destroyed', 'Expunging', 'Error'].includes(record.state)
         }
       ]
     }

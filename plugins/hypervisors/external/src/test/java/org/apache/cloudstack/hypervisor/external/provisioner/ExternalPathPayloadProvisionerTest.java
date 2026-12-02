@@ -41,7 +41,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -869,10 +869,24 @@ public class ExternalPathPayloadProvisionerTest {
         Map<String, Object> details = Map.of("key", "value");
         Path existingDir = Paths.get(tempDataDir.getAbsolutePath(), extensionName);
         Files.createDirectories(existingDir);
-        try (MockedStatic<Files> filesMock = Mockito.mockStatic(Files.class)) {
-            filesMock.when(() -> Files.writeString(any(Path.class), anyString(), eq(StandardOpenOption.CREATE_NEW))).thenThrow(IOException.class);
-            provisioner.prepareExternalPayload(extensionName, details);
-        }
+        doNothing().when(provisioner).scheduleExtensionPayloadDirectoryCleanup(extensionName);
+        Mockito.doThrow(IOException.class).when(provisioner).writePayloadFile(any(Path.class), anyString());
+        provisioner.prepareExternalPayload(extensionName, details);
+    }
+
+    @Test
+    public void prepareExternalPayloadCreatesTheFileOwnerOnly() throws IOException {
+        Map<String, Object> details = Map.of("content", "c2VjcmV0");
+        Path payloadFile = Paths.get(provisioner.prepareExternalPayload("test-extension", details));
+        Assume.assumeTrue(payloadFile.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(payloadFile));
+        assertEquals("{\"content\":\"c2VjcmV0\"}", Files.readString(payloadFile));
+    }
+
+    @Test(expected = java.nio.file.FileAlreadyExistsException.class)
+    public void writePayloadFileNeverReusesAnExistingFile() throws IOException {
+        Path existing = Files.createFile(Paths.get(tempDataDir.getAbsolutePath(), "taken.json"));
+        provisioner.writePayloadFile(existing, "{}");
     }
 
     @Test
@@ -1569,5 +1583,28 @@ public class ExternalPathPayloadProvisionerTest {
         assertEquals("unknown", ExternalPathPayloadProvisioner.parseHostHealth(new Pair<>(false, "{\"status\":\"success\",\"health\":\"up\"}")));
         assertEquals("unknown", ExternalPathPayloadProvisioner.parseHostHealth(new Pair<>(true, "{\"status\":\"success\",\"health\":\"maybe\"}")));
         assertEquals("unknown", ExternalPathPayloadProvisioner.parseHostHealth(new Pair<>(true, "not json")));
+    }
+
+    @Test
+    public void guestAgentActionsMapToTheLeaseFreeNativeOperation() {
+        for (String action : new String[] {"guestping", "guestfilewrite", "guestexec"}) {
+            assertEquals(action, "", ExternalPathPayloadProvisioner.nativeOperation(action));
+        }
+        try {
+            ExternalPathPayloadProvisioner.nativeOperation("guestshell");
+            org.junit.Assert.fail("an unknown guest action must not map");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("guestshell"));
+        }
+    }
+
+    @Test
+    public void guestAgentActionPayloadsAreDeletedAtOnce() {
+        for (String action : new String[] {"guestping", "guestfilewrite", "guestexec"}) {
+            try (MockedStatic<FileUtil> fileUtilMock = Mockito.mockStatic(FileUtil.class)) {
+                provisioner.deleteExtensionPayloadFile("Proxmox", action, "/tmp/p-" + action + ".json");
+                fileUtilMock.verify(() -> FileUtil.deletePath("/tmp/p-" + action + ".json"));
+            }
+        }
     }
 }
