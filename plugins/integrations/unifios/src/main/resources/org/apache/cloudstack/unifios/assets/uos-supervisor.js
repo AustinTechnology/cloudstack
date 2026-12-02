@@ -160,7 +160,12 @@ async function pollSystem () {
   if (Date.now() - lastEventAt < 2 * POLL_MS) return
   try {
     const r = await fetch(`${CORE}/api/system`)
-    if (r.ok && absorbSystemState(await r.json())) scheduleConsoleState()
+    if (r.ok) {
+      const body = await r.json()
+      // A real console reports isSetup:false in /api/system only while unclaimed and omits the field afterwards (cks-test-137, DESIGN 10.4 item 8).
+      if (body && typeof body === 'object' && typeof body.isSetup !== 'boolean' && !(body.system && typeof body.system.isSetup === 'boolean')) body.isSetup = true
+      if (absorbSystemState(body)) scheduleConsoleState()
+    }
   } catch (_) { /* core not up yet */ }
 }
 setInterval(pollSystem, POLL_MS).unref()
@@ -206,6 +211,8 @@ async function connect () {
   })
   ucp.on('event', ev => {
     log('event', ev.name, short(redact(ev.body)))
+    // The console sends no systemState with isSetup:true after /api/setup; setupCompleted is the signal.
+    if (ev.name === 'setupCompleted') { consoleState.isSetup = true; scheduleConsoleState() }
     if (ev.name === 'systemState') {
       writeState('system-state.json', redact(ev.body))
       lastEventAt = Date.now()
