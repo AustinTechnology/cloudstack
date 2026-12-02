@@ -54,3 +54,12 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `SharedFS` enums (`Protocol.SMB`, `FileSystemType.BTRFS/NTFS`); `SharedFSProvider` default methods `getProtocol`, `getSupportedFileSystemTypes`,
 `isGenericCreateAllowed`; `SharedFSLifeCycle.Operation`, `authorizeOperation` and `onExpunge` (default no-ops, so the NFS provider is unchanged);
 `SharedFSServiceImpl` calls them (nine hook call sites, the operation decided before any write); `SharedFSProviderType.SMBGATEWAY`.
+
+## Health lane (DESIGN 9.4)
+
+Package `...smb.health`, context `spring-sharedfs-provider-smb-health-context.xml`. `FileSharesHealthManager` polls each running gateway with
+`FileServerAgent.refreshStatus` (not a job: no `fileshare_job` rows), raises alert 127 on transitions through `FileSharesAlerts` (`down:`, `directory:`,
+`capacity:` keys; never on the first evaluation, "Recovered" on the way back) and serves Prometheus `/metrics` on `fileshares.metrics.port` (0 = off) to
+`fileshares.metrics.allowed`. Other lanes add gauges and alert conditions by declaring a `HealthContributor` bean. Keys: `fileshares.health.interval`,
+`fileshares.health.down.failures`, `fileshares.capacity.alert.percent`, `fileshares.metrics.port`, `fileshares.metrics.allowed`. The flavour should report
+`smb_sessions` (a number) in its status JSON for `fileshares_smb_sessions`.
