@@ -30,6 +30,7 @@ import java.util.List;
 import org.apache.cloudstack.recoverylabs.core.JobSpecs;
 import org.apache.cloudstack.recoverylabs.core.RlModel.JobVm;
 import org.apache.cloudstack.recoverylabs.core.Redact;
+import org.apache.cloudstack.recoverylabs.core.RlConfig;
 import org.apache.cloudstack.recoverylabs.core.Versions;
 import org.apache.cloudstack.recoverylabs.engine.StatusRules.VmOutcome;
 import org.apache.cloudstack.recoverylabs.spi.RlTypes.Phase;
@@ -92,6 +93,23 @@ public class RulesTest {
         d.ramMb = ramMb;
         d.diskGb = diskGb;
         return d;
+    }
+
+    @Test
+    public void failoverReserveDefaultsToZeroSoASmallLabIsAdmitted() {
+        assertEquals("vcpu=0,ramgb=0,diskgb=0", RlConfig.FailoverReserve.defaultValue());
+        assertEquals("vcpu=0,ramgb=0,diskgb=0", new EngineSettings().failoverReserve);
+        Admission.Limits l = limits();
+        l.reserve = Admission.Reserve.parse(RlConfig.FailoverReserve.defaultValue());
+        assertEquals(0, l.reserve.vcpu);
+        assertEquals(0L, l.reserve.ramGb);
+        assertEquals(0L, l.reserve.diskGb);
+        // 16 GB free: with the old 124 GB reserve nothing fits; with the default an 8 GB job (x 1.2) is admitted
+        Admission.Snapshot small = new Admission.Snapshot();
+        small.capacity = new TargetCapacity();
+        small.capacity.freeRamMb = 16 * 1024;
+        assertTrue(Admission.decide(l, demand(1, 2, 8 * 1024, 0), small).admit);
+        assertFalse(Admission.decide(limits(), demand(1, 2, 8 * 1024, 0), small).admit);
     }
 
     @Test
