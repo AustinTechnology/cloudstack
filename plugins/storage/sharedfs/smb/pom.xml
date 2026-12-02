@@ -33,6 +33,12 @@
             <artifactId>cloud-engine-schema</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- The guest agent channel sends instance actions through the extensions manager. -->
+        <dependency>
+            <groupId>org.apache.cloudstack</groupId>
+            <artifactId>cloud-framework-extensions</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- The gateway VM is deployed, started, stopped and expunged exactly like a stock shared filesystem VM, so the lifecycle extends the stock one. -->
         <dependency>
             <groupId>org.apache.cloudstack</groupId>

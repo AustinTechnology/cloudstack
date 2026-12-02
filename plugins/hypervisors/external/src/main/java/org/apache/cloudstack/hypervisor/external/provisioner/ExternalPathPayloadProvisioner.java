@@ -205,7 +205,7 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     static final String HELD = "Rejected: the VM is under a migration hold";
     /** Read-only actions: a held VM may still be looked at. Everything else changes the guest at the provider. */
     private static final List<String> READ_ACTIONS = Arrays.asList("status", "statuses", "getipaddress", "health", "hoststats", "vmstats",
-            "liststorage", "getconfig", "console");
+            "liststorage", "getconfig", "console", "guestping");
 
     /** True when the VM (by UUID) is under a migration hold. Spring always injects the service; null only in unit tests. */
     protected boolean heldByUuid(String vmUuid) {
@@ -254,6 +254,8 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
             case "status": case "getconfig": case "getipaddress": case "ListSnapshots": return "";
             // Pool membership changes no guest configuration or power state, so it needs no lifecycle lease.
             case "setpool": return "";
+            // Guest agent actions (Managed File Shares): the extension checks ownership of the guest itself; no guest configuration or power state changes.
+            case "guestping": case "guestfilewrite": case "guestexec": return "";
             default: throw new IllegalArgumentException("Native adoption does not support action: " + action);
         }
     }
