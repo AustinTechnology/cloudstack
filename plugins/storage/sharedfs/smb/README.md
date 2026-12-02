@@ -54,3 +54,11 @@ Append-only shared files: `en.json`, this README. `plugins/pom.xml` and `client/
 `SharedFS` enums (`Protocol.SMB`, `FileSystemType.BTRFS/NTFS`); `SharedFSProvider` default methods `getProtocol`, `getSupportedFileSystemTypes`,
 `isGenericCreateAllowed`; `SharedFSLifeCycle.Operation`, `authorizeOperation` and `onExpunge` (default no-ops, so the NFS provider is unchanged);
 `SharedFSServiceImpl` calls them (nine hook call sites, the operation decided before any write); `SharedFSProviderType.SMBGATEWAY`.
+
+## Samba lane (flavour `samba`, package `...smb.samba`)
+
+`SambaFlavor` is the `FileServerFlavor` bean of the `samba` flavour (Debian 13 gateway, Samba on a btrfs data disk). The in-guest agent
+(`src/main/resources/.../samba/fsagent.py`, Python 3, one file) is shipped by the flavour on every bootstrap and converge; the template is plain
+Debian + Samba (`template/samba/`, recipe in its README). Agent command line and file paths for other lanes: `SambaAgent`. Fidelity spike results:
+`Docs/FileShares/S1-RESULTS.md`; as-built notes: DESIGN §3.4.1. The agent's pure parts have python unit tests
+(`src/test/python`, run by `SambaWiringTest` where python3 is installed): `python3 -B -m unittest discover -s src/test/python`.
