@@ -146,7 +146,7 @@ public final class Sql {
     public static final String CS_ACCOUNT_NAME = "SELECT id, uuid, account_name, domain_id FROM " + C + "`account` WHERE id = ?";
     public static final String CS_USER_NAME = "SELECT id, username FROM " + C + "`user` WHERE id = ?";
     public static final String CS_K8S = "SELECT id, uuid, name FROM " + C + "`kubernetes_cluster` WHERE id = ?";
-    public static final String CS_HALO_MAPPED = "SELECT COUNT(*) AS n FROM " + C + "`halo_customer_mapping` WHERE scope = 'domain' AND domain_id = ? AND valid_to IS NULL";
+    public static final String CS_HALO_MAPPED = "SELECT COUNT(*) AS n FROM " + C + "`halo_customer_mapping` WHERE scope = 'domain' AND domain_id = ? AND voided = 0 AND valid_to IS NULL";
     public static final String CS_PF_ON_IP = "SELECT f.id, f.uuid, f.state, f.protocol, f.start_port, f.end_port, p.dest_ip_address, p.dest_port_start, p.instance_id, "
             + "(SELECT t.`value` FROM " + C + "`resource_tags` t WHERE t.resource_id = f.id AND t.resource_type = 'PortForwardingRule' AND t.`key` = 'unifios.controller' LIMIT 1) AS controller_tag "
             + "FROM " + C + "`firewall_rules` f JOIN " + C + "`port_forwarding_rules` p ON p.id = f.id WHERE f.ip_address_id = ? AND f.purpose = 'PortForwarding' AND f.removed IS NULL";

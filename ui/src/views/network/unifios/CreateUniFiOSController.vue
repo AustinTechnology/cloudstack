@@ -55,6 +55,8 @@ under the License. -->
           </a-col>
         </a-row>
 
+        <a-alert v-if="canPickOwner && haloMapped === false" type="warning" showIcon :message="$t('message.unifios.halo.unmapped')" style="margin-bottom: 12px" />
+
         <a-form-item :label="$t('label.unifios.size')" required>
           <a-spin :spinning="offeringLoading">
             <a-radio-group v-model:value="form.offeringid" class="sizes">
@@ -221,6 +223,7 @@ export default {
       checking: false,
       domains: [],
       domainLoading: false,
+      haloMapped: null,
       accounts: [],
       accountLoading: false,
       offerings: [],
@@ -313,7 +316,19 @@ export default {
       getAPI('listDomains', { listall: true, details: 'min' }).then(json => {
         this.domains = asArray(json.listdomainsresponse.domain)
         this.fetchAccounts(this.form.domainid)
+        this.fetchHaloMapping(this.form.domainid)
       }).finally(() => { this.domainLoading = false })
+    },
+    // Admin only. Uses the HaloPSA module's mapping list; when that module or API is absent nothing is shown.
+    fetchHaloMapping (domainid) {
+      this.haloMapped = null
+      if (!domainid) return
+      getAPI('listHaloCustomerMappings', { domainid, state: 'current' }).then(json => {
+        const key = Object.keys(json).find(k => k.endsWith('response'))
+        const body = key ? json[key] : {}
+        const rows = Object.values(body).find(v => Array.isArray(v)) || []
+        if (domainid === this.form.domainid) this.haloMapped = rows.length > 0
+      }).catch(() => { this.haloMapped = null })
     },
     fetchAccounts (domainid) {
       this.accountLoading = true
@@ -325,6 +340,7 @@ export default {
     onDomain (domainid) {
       this.form.account = undefined
       this.fetchAccounts(domainid)
+      this.fetchHaloMapping(domainid)
     },
     // The live name check: 400 ms after the last keystroke, and straight away on blur.
     onNameInput () {

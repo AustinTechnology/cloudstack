@@ -5317,5 +5317,6 @@
 "message.unifios.firstlogin.existing": "Use your existing console login.",
 "message.unifios.firstlogin.generic": "Sign in with the owner username and password chosen at creation.",
 "message.unifios.newdevices": "SSH to the device and run:",
-"message.unifios.existingdevices": "Devices still point at the old host. In Network, open the path below and set Inform Host Override to this host name:"
+"message.unifios.existingdevices": "Devices still point at the old host. In Network, open the path below and set Inform Host Override to this host name:",
+"message.unifios.halo.unmapped": "This domain is not linked to a HaloPSA client, so this controller will not be billed."
 }
