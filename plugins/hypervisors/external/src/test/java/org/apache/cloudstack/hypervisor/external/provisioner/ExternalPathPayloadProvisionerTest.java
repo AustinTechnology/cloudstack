@@ -1583,4 +1583,14 @@ public class ExternalPathPayloadProvisionerTest {
             assertTrue(expected.getMessage().contains("guestshell"));
         }
     }
+
+    @Test
+    public void guestAgentActionPayloadsAreDeletedAtOnce() {
+        for (String action : new String[] {"guestping", "guestfilewrite", "guestexec"}) {
+            try (MockedStatic<FileUtil> fileUtilMock = Mockito.mockStatic(FileUtil.class)) {
+                provisioner.deleteExtensionPayloadFile("Proxmox", action, "/tmp/p-" + action + ".json");
+                fileUtilMock.verify(() -> FileUtil.deletePath("/tmp/p-" + action + ".json"));
+            }
+        }
+    }
 }

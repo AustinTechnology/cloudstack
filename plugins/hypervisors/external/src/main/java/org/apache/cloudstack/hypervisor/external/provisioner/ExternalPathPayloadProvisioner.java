@@ -191,7 +191,10 @@ public class ExternalPathPayloadProvisioner extends ManagerBase implements Exter
     private static final List<String> TRIVIAL_ACTIONS = Arrays.asList(
             // Read-only actions that run every minute or so: their payload (with the cluster's credentials) is
             // removed as soon as they answer instead of being kept for a day.
-            "status", "statuses", "getipaddress", "health", "hoststats", "vmstats", "liststorage"
+            "status", "statuses", "getipaddress", "health", "hoststats", "vmstats", "liststorage",
+            // Guest agent actions (Managed File Shares): their payload can carry a customer secret (a join password as file content or
+            // stdin), so it is never kept for the day-long debugging window (found by the P3 lab secret canary).
+            "guestping", "guestfilewrite", "guestexec"
     );
 
     // This is deliberately a status-only switch, not a lifecycle cutover.
