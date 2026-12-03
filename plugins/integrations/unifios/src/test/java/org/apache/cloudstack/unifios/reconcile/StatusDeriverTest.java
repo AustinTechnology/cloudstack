@@ -87,6 +87,17 @@ public class StatusDeriverTest {
     }
 
     @Test
+    public void failedSetupTellsTheCustomerWhyAndWhatToDo() {
+        Inputs in = healthy();
+        in.setupState = "failed";
+        in.setupFailure = "The restore did not finish in time";
+        StatusDeriver.Result r = StatusDeriver.derive(in);
+        assertEquals(Status.ERROR, r.status);
+        assertEquals("Setup didn't complete: The restore did not finish in time. Delete this controller and create it again; "
+                + "its name is free again as soon as the delete finishes.", r.detail);
+    }
+
+    @Test
     public void errorRows() {
         Inputs in = healthy();
         in.setupState = "failed";

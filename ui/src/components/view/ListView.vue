@@ -478,7 +478,11 @@
         />
       </template>
       <template v-if="column.key === 'status'">
+        <a-tooltip v-if="$route.path.startsWith('/unifioscontroller') && record.setupstate === 'failed'" :title="record.statusdetail">
+          <a-badge status="error" :text="$t('label.unifios.setup.failed')" />
+        </a-tooltip>
         <status
+          v-else
           :text="text ? text : ''"
           displayText
         />

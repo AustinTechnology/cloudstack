@@ -88,7 +88,7 @@ public class SetupJobs extends ManagerBase {
                     runSetup(c.id, cluster);
                 } catch (RuntimeException e) {
                     LOG.warn("UniFi OS setup of controller {} stopped: {}", c.name, e.getClass().getSimpleName());
-                    fail(c.id, "Setup failed: " + safe(e));
+                    fail(c.id, SetupFailure.reason(e));
                 } finally {
                     running.remove(c.id);
                 }
@@ -101,13 +101,6 @@ public class SetupJobs extends ManagerBase {
     public boolean stop() {
         executor.shutdownNow();
         return true;
-    }
-
-    private static String safe(RuntimeException e) {
-        if (e instanceof KubeException) {
-            return e.getMessage();
-        }
-        return e.getClass().getSimpleName();
     }
 
     void runSetup(long controllerId, ClusterRow cluster) {
@@ -269,8 +262,8 @@ public class SetupJobs extends ManagerBase {
         try {
             Db.update(Sql.CTL_WIPE_PASSWORD, controllerId);
             Db.update(Sql.CTL_UPDATE_SETUP_STATE, "failed", controllerId);
-            Db.update(Sql.CTL_UPDATE_STATUS_DETAIL, why, controllerId);
-            Events.record(controllerId, Events.SETUP_FAILED, why);
+            Db.update(Sql.CTL_UPDATE_STATUS_DETAIL, SetupFailure.guidance(why), controllerId);
+            Events.record(controllerId, Events.SETUP_FAILED, SetupFailure.EVENT_PREFIX + why);
         } catch (RuntimeException e) {
             LOG.warn("Could not record the setup failure of controller {}", controllerId);
         }

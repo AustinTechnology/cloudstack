@@ -59,6 +59,7 @@ import org.apache.cloudstack.unifios.kube.KubeException;
 import org.apache.cloudstack.unifios.kube.KubeObjects;
 import org.apache.cloudstack.unifios.kube.KubePaths;
 import org.apache.cloudstack.unifios.setup.BackupStaging;
+import org.apache.cloudstack.unifios.setup.SetupFailure;
 import org.apache.cloudstack.unifios.setup.SetupJobs;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -297,6 +298,10 @@ public class Reconciler extends ManagerBase {
         in.now = now;
         in.state = c.state;
         in.setupState = c.setupState;
+        if ("failed".equals(c.setupState)) {
+            Row last = Db.queryOne(Sql.EVENT_LAST_OF_TYPE, c.id, Events.SETUP_FAILED);
+            in.setupFailure = last == null ? null : SetupFailure.fromEvent(last.str("description"));
+        }
         in.setupStarted = c.setupStarted;
         in.setupTimeout = Duration.ofMinutes(UniFiOSConfig.SetupTimeoutMinutes.value());
         ConsoleState console = ConsoleState.parse(snap.stsAnnotation(c.namespace, KubeObjects.ANN_CONSOLE_STATE));
@@ -637,7 +642,12 @@ public class Reconciler extends ManagerBase {
             patch.add("spec", spec);
             api.mergePatch(KubePaths.statefulSet(c.namespace, "uos"), patch);
         }
-        if (pod == null) {
+        if (pod == null && "failed".equals(c.setupState)) {
+            // The setup never finished, so there is no customer data to keep and no devices were adopted: purge now, and the name is not quarantined.
+            Db.update(Sql.CTL_UPDATE_STATE, "purging", c.id);
+            c.state = "purging";
+            Events.record(c.id, Events.PURGE_STARTED, "The setup never finished, so nothing is kept: purging now");
+        } else if (pod == null) {
             Db.update(Sql.CTL_UPDATE_STATE, "retained", c.id);
             c.state = "retained";
             Db.update(Sql.CTL_UPDATE_STATUS, Status.STOPPED.label(), "Deleted, kept until purge", Instant.now(), c.id);

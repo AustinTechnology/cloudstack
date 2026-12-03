@@ -84,7 +84,7 @@ public final class Sql {
     public static final String CTL_LIST_EVERYTHING = "SELECT * FROM " + C + "`uos_controller` ORDER BY id";
     public static final String CTL_COUNT_LIVE_IN_DOMAIN = "SELECT COUNT(*) AS n FROM " + C + "`uos_controller` WHERE domain_id = ? AND state IN ('creating', 'active', 'error') FOR UPDATE";
     public static final String CTL_NAME_TAKEN = "SELECT COUNT(*) AS n FROM " + C + "`uos_controller` WHERE active_name = ?";
-    public static final String CTL_NAME_QUARANTINED = "SELECT COUNT(*) AS n FROM " + C + "`uos_controller` WHERE name = ? AND state = 'purged' AND removed > ?";
+    public static final String CTL_NAME_QUARANTINED = "SELECT COUNT(*) AS n FROM " + C + "`uos_controller` WHERE name = ? AND state = 'purged' AND setup_state = 'completed' AND removed > ?";
     public static final String CTL_INSERT = "INSERT INTO " + C + "`uos_controller` (uuid, name, active_name, domain_id, account_id, cluster_id, offering_id, namespace, uos_uuid, "
             + "version_requested, state, status, status_since, setup_mode, setup_state, setup_username, setup_password_enc, setup_console_name, backup_upload_id, stun_port, "
             + "created, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'creating', 'Creating', UTC_TIMESTAMP(), ?, 'pending', ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?)";
@@ -109,6 +109,7 @@ public final class Sql {
     public static final String EVENT_INSERT = "INSERT INTO " + C + "`uos_controller_event` (controller_id, created, type, description, user_id, account_id, details_json) "
             + "VALUES (?, UTC_TIMESTAMP(), ?, ?, ?, ?, ?)";
     public static final String EVENT_LIST = "SELECT * FROM " + C + "`uos_controller_event` WHERE controller_id = ? ORDER BY id DESC LIMIT ? OFFSET ?";
+    public static final String EVENT_LAST_OF_TYPE = "SELECT description FROM " + C + "`uos_controller_event` WHERE controller_id = ? AND type = ? ORDER BY id DESC LIMIT 1";
     public static final String EVENT_COUNT = "SELECT COUNT(*) AS n FROM " + C + "`uos_controller_event` WHERE controller_id = ?";
     public static final String EVENT_AFTER = "SELECT * FROM " + C + "`uos_controller_event` WHERE id > ? ORDER BY id LIMIT ?";
 

@@ -128,7 +128,7 @@ public class Purger {
         if (ret != null) {
             Db.update(Sql.RET_PURGED, result, ret.lng("id", 0));
         }
-        Events.record(c.id, Events.PURGED, "Purged: the volume and namespace are gone and the name is quarantined");
+        Events.record(c.id, Events.PURGED, "Purged: the volume and namespace are gone and the name is " + ("completed".equals(c.setupState) ? "quarantined" : "free again"));
         alerts.forget("controller/" + c.uuid);
     }
 }

@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import org.apache.cloudstack.unifios.core.Status;
+import org.apache.cloudstack.unifios.setup.SetupFailure;
 
 /** Derives the user-visible status of one controller from what the cycle observed (DESIGN 4.5). The first matching rule wins. */
 public final class StatusDeriver {
@@ -42,6 +43,8 @@ public final class StatusDeriver {
         public Instant now;
         public String state;
         public String setupState;
+        /** Why the setup failed, in plain words, once {@code setupState} is failed. */
+        public String setupFailure;
         public Instant setupStarted;
         public Duration setupTimeout = Duration.ofMinutes(30);
         /** The step shown while Creating, for example "Restoring backup 63%". */
@@ -95,10 +98,10 @@ public final class StatusDeriver {
         }
         // ---- Error
         if ("failed".equals(in.setupState)) {
-            return new Result(Status.ERROR, "Setup failed");
+            return new Result(Status.ERROR, SetupFailure.guidance(in.setupFailure));
         }
         if ("running".equals(in.setupState) && in.setupStarted != null && Duration.between(in.setupStarted, now).compareTo(in.setupTimeout) > 0) {
-            return new Result(Status.ERROR, "Setup timed out");
+            return new Result(Status.ERROR, SetupFailure.guidance("The setup took too long"));
         }
         if (pod != null && "CrashLoopBackOff".equals(pod.waitingReason)) {
             return new Result(Status.ERROR, "The console is crash-looping");

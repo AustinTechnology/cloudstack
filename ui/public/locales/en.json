@@ -5693,6 +5693,7 @@
 "label.unifios.history": "History",
 "label.unifios.create": "Create UniFi OS controller",
 "label.unifios.restart": "Restart controller",
+"label.unifios.setup.failed": "Setup failed",
 "label.unifios.delete": "Delete controller",
 "label.unifios.restore": "Restore controller",
 "label.unifios.purge": "Purge controller now",
