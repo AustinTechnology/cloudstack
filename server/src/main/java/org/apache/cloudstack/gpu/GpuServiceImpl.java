@@ -87,10 +87,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Component
 public class GpuServiceImpl extends ManagerBase implements GpuService, PluggableService, Configurable {
+
+    private static final String GPU_ALLOCATION_LOCK_PREFIX = "gpu.alloc.host.";
+    private static final int GPU_ALLOCATION_LOCK_TIMEOUT_SECONDS = 60;
 
     @Inject
     private GpuCardDao gpuCardDao;
@@ -764,15 +768,14 @@ public class GpuServiceImpl extends ManagerBase implements GpuService, Pluggable
     @Override
     @DB
     public GPUDeviceTO getGPUDevice(VirtualMachine vm, long hostId, VgpuProfile vgpuProfile, int gpuCount) {
-        return Transaction.execute(new TransactionCallback<GPUDeviceTO>() {
+        return doUnderHostAllocationLock(hostId, () -> Transaction.execute(new TransactionCallback<GPUDeviceTO>() {
             @Override
             public GPUDeviceTO doInTransaction(TransactionStatus status) {
                 if (vm.getHostId() == hostId) {
                     deallocateAllGpuDevicesForVm(vm.getId());
                 }
 
-                List<GpuDeviceVO> availableGpuDevices = gpuDeviceDao.listDevicesForAllocation(hostId,
-                        vgpuProfile.getId());
+                List<GpuDeviceVO> availableGpuDevices = lockDevicesForAllocation(hostId, vgpuProfile.getId());
 
                 if (availableGpuDevices.size() < gpuCount) {
                     logger.debug("Not enough GPU devices available for VM {}", vm);
@@ -808,7 +811,55 @@ public class GpuServiceImpl extends ManagerBase implements GpuService, Pluggable
                 HashMap<String, HashMap<String, VgpuTypesInfo>> groupDetails = getGpuGroupDetailsFromGpuDevicesOnHost(hostId);
                 return new GPUDeviceTO(gpuCard.getName(), vgpuProfile.getName(), gpuCount, groupDetails, vgpuInfoList);
             }
-        });
+        }));
+    }
+
+    /**
+     * Runs a GPU device allocation for one host while holding a cluster-wide lock for that host, so two
+     * management threads (or servers) starting or migrating VMs to the same host cannot both pick the same
+     * free device. The lock is held until the allocation's transaction has completed.
+     */
+    protected <T> T doUnderHostAllocationLock(long hostId, Supplier<T> allocation) {
+        GlobalLock lock = getHostAllocationLock(hostId);
+        try {
+            if (!lock.lock(GPU_ALLOCATION_LOCK_TIMEOUT_SECONDS)) {
+                throw new CloudRuntimeException(String.format(
+                        "Unable to acquire the GPU allocation lock for host %d, please retry", hostId));
+            }
+            try {
+                return allocation.get();
+            } finally {
+                lock.unlock();
+            }
+        } finally {
+            lock.releaseRef();
+        }
+    }
+
+    protected GlobalLock getHostAllocationLock(long hostId) {
+        return GlobalLock.getInternLock(GPU_ALLOCATION_LOCK_PREFIX + hostId);
+    }
+
+    /**
+     * Lists the free devices of a profile on a host and locks each candidate row (SELECT ... FOR UPDATE, rows
+     * of gpu_device only, in id order). A row that another, not yet committed, allocation took in the meantime
+     * is re-read after that transaction ends and dropped if it is no longer free.
+     */
+    protected List<GpuDeviceVO> lockDevicesForAllocation(long hostId, long vgpuProfileId) {
+        List<GpuDeviceVO> candidates = new ArrayList<>(gpuDeviceDao.listDevicesForAllocation(hostId, vgpuProfileId));
+        candidates.sort(Comparator.comparingLong(GpuDeviceVO::getId));
+        List<GpuDeviceVO> locked = new ArrayList<>();
+        for (GpuDeviceVO candidate : candidates) {
+            GpuDeviceVO device = gpuDeviceDao.lockRow(candidate.getId(), true);
+            if (device != null && GpuDevice.State.Free.equals(device.getState())
+                    && GpuDevice.ManagedState.Managed.equals(device.getManagedState())
+                    && device.getVmId() == null) {
+                locked.add(device);
+            } else {
+                logger.debug("GPU device {} on host {} was allocated concurrently, skipping it", candidate, hostId);
+            }
+        }
+        return locked;
     }
 
     @Override

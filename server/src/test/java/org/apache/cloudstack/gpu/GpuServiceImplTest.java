@@ -915,6 +915,8 @@ public class GpuServiceImplTest {
         when(gpuDeviceDao.listByHostId(HOST_ID)).thenReturn(availableDevices);
         when(vgpuProfileDao.findById(VGPU_PROFILE_ID)).thenReturn(mockVgpuProfile);
         when(serviceOfferingDao.findById(SERVICE_OFFERING_ID)).thenReturn(mockServiceOffering);
+        when(gpuDeviceDao.lockRow(GPU_DEVICE_ID_LONG, true)).thenReturn(mockGpuDevice);
+        GlobalLock lock = stubHostAllocationLock(true);
         try (MockedStatic<Transaction> transactionMock = Mockito.mockStatic(Transaction.class)) {
 
             transactionMock.when(() -> Transaction.execute(any(TransactionCallback.class))).thenAnswer(invocation -> {
@@ -926,6 +928,84 @@ public class GpuServiceImplTest {
 
             assertNotNull(result);
         }
+        verify(lock).unlock();
+        verify(lock).releaseRef();
+    }
+
+    private GlobalLock stubHostAllocationLock(boolean acquired) {
+        GlobalLock lock = mock(GlobalLock.class);
+        Mockito.lenient().when(lock.lock(Mockito.anyInt())).thenReturn(acquired);
+        doReturn(lock).when(gpuService).getHostAllocationLock(HOST_ID);
+        return lock;
+    }
+
+    @Test
+    public void testGetGPUDevice_SkipsDeviceAllocatedConcurrently() {
+        VirtualMachine vm = mock(VirtualMachine.class);
+        when(vm.getId()).thenReturn(VM_ID);
+        when(vm.getHostId()).thenReturn(HOST_ID);
+        when(vm.getServiceOfferingId()).thenReturn(SERVICE_OFFERING_ID);
+
+        VgpuProfile vgpuProfile = mock(VgpuProfile.class);
+        when(vgpuProfile.getId()).thenReturn(VGPU_PROFILE_ID);
+        when(vgpuProfile.getCardId()).thenReturn(GPU_CARD_ID);
+        when(vgpuProfile.getName()).thenReturn(TEST_PROFILE_NAME);
+
+        // Listed as free by the plain search, but another allocation took it before this one could lock the row.
+        GpuDeviceVO takenDevice = mock(GpuDeviceVO.class);
+        Mockito.lenient().when(takenDevice.getId()).thenReturn(2L);
+        GpuDeviceVO takenDeviceLocked = mock(GpuDeviceVO.class);
+        when(takenDeviceLocked.getState()).thenReturn(GpuDevice.State.Allocated);
+
+        when(gpuDeviceDao.listDevicesForAllocation(HOST_ID, VGPU_PROFILE_ID)).thenReturn(List.of(takenDevice, mockGpuDevice));
+        when(gpuDeviceDao.lockRow(2L, true)).thenReturn(takenDeviceLocked);
+        when(gpuDeviceDao.lockRow(GPU_DEVICE_ID_LONG, true)).thenReturn(mockGpuDevice);
+        when(gpuCardDao.findById(GPU_CARD_ID)).thenReturn(mockGpuCard);
+        when(gpuDeviceDao.persist(any(GpuDeviceVO.class))).thenReturn(mockGpuDevice);
+        when(gpuDeviceDao.listByHostId(HOST_ID)).thenReturn(List.of(mockGpuDevice));
+        when(vgpuProfileDao.findById(VGPU_PROFILE_ID)).thenReturn(mockVgpuProfile);
+        when(serviceOfferingDao.findById(SERVICE_OFFERING_ID)).thenReturn(mockServiceOffering);
+        GlobalLock lock = stubHostAllocationLock(true);
+        try (MockedStatic<Transaction> transactionMock = Mockito.mockStatic(Transaction.class)) {
+            transactionMock.when(() -> Transaction.execute(any(TransactionCallback.class))).thenAnswer(invocation -> {
+                TransactionCallback<GPUDeviceTO> callback = invocation.getArgument(0);
+                return callback.doInTransaction(null);
+            });
+
+            GPUDeviceTO result = gpuService.getGPUDevice(vm, HOST_ID, vgpuProfile, 1);
+
+            assertNotNull(result);
+            assertEquals(1, result.getGpuDevices().size());
+            assertEquals(GPU_BUS_ADDRESS, result.getGpuDevices().get(0).getBusAddress());
+        }
+        verify(mockGpuDevice).setVmId(VM_ID);
+        verify(takenDevice, never()).setVmId(anyLong());
+        verify(takenDeviceLocked, never()).setVmId(anyLong());
+        // the allocation runs, and completes, while the host lock is held
+        org.mockito.InOrder order = Mockito.inOrder(gpuDeviceDao, lock);
+        order.verify(lock).lock(Mockito.anyInt());
+        order.verify(gpuDeviceDao).lockRow(GPU_DEVICE_ID_LONG, true);
+        order.verify(gpuDeviceDao).persist(mockGpuDevice);
+        order.verify(lock).unlock();
+        verify(lock).releaseRef();
+    }
+
+    @Test
+    public void testGetGPUDevice_LockNotAcquired() {
+        VirtualMachine vm = mock(VirtualMachine.class);
+        Mockito.lenient().when(vm.getHostId()).thenReturn(HOST_ID);
+        VgpuProfile vgpuProfile = mock(VgpuProfile.class);
+        GlobalLock lock = stubHostAllocationLock(false);
+        try {
+            gpuService.getGPUDevice(vm, HOST_ID, vgpuProfile, 1);
+            org.junit.Assert.fail("expected a CloudRuntimeException");
+        } catch (CloudRuntimeException e) {
+            assertTrue(e.getMessage().contains("GPU allocation lock"));
+        }
+        verify(gpuDeviceDao, never()).listDevicesForAllocation(anyLong(), anyLong());
+        verify(gpuDeviceDao, never()).persist(any(GpuDeviceVO.class));
+        verify(lock, never()).unlock();
+        verify(lock).releaseRef();
     }
 
     @Test(expected = CloudRuntimeException.class)
@@ -937,6 +1017,7 @@ public class GpuServiceImplTest {
         VgpuProfile vgpuProfile = mock(VgpuProfile.class);
         when(vgpuProfile.getId()).thenReturn(VGPU_PROFILE_ID);
 
+        GlobalLock lock = stubHostAllocationLock(true);
         try (MockedStatic<Transaction> transactionMock = Mockito.mockStatic(Transaction.class)) {
             when(gpuDeviceDao.listDevicesForAllocation(HOST_ID, VGPU_PROFILE_ID)).thenReturn(new ArrayList<>());
 
@@ -946,6 +1027,9 @@ public class GpuServiceImplTest {
             });
 
             gpuService.getGPUDevice(vm, HOST_ID, vgpuProfile, 2);
+        } finally {
+            verify(lock).unlock();
+            verify(lock).releaseRef();
         }
     }
 
